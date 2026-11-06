@@ -34,4 +34,4 @@ This repository stores official URLs, metadata, structured summaries, and short 
 
 ## Important limitation of the initial corpus
 
-The initial corpus covers seven major scholarly publishers and five representative journal profiles. It is a maintained starting set, not an exhaustive index of every journal. Several publisher websites restrict automated access; affected sources are explicitly marked for live re-check. A profile never replaces the current official guide at the time of submission.
+The initial corpus covers seven major scholarly publishers and five representative journal profiles. It is a maintained starting set, not an exhaustive index of every journal. Several publisher websites restrict automated access; affected sources are explicitly marked for live re-check. A profile never replaces the current official guide at the time of submission. AI policy links are retained for the human author's reference only; AI-use classification and disclosure decisions are expressly outside Worker C's audit.
