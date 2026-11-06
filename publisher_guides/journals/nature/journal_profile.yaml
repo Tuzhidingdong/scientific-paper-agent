@@ -6,7 +6,7 @@ article_type: "Article"
 submission_stage: "initial"
 last_reviewed_at: "2026-11-06"
 profile_status: "VERIFIED_OFFICIAL_INDEXED_RECHECK_REQUIRED"
-source_ids: [NATURE-FMT-001, NATURE-SUB-001, NATURE-SI-001, SPRINGER-AI-001]
+source_ids: [NATURE-FMT-001, NATURE-SUB-001, NATURE-SI-001]
 source_registry_path: "publisher_guides/source_registry.yaml"
 requirements:
   - id: NAT-001
@@ -28,10 +28,3 @@ requirements:
     current_status: "NEEDS_LIVE_RECHECK"
     notes: "Re-check current file format, size, and content requirements directly."
     source_id: NATURE-SI-001
-  - id: NAT-004
-    item: "AI use in manuscript preparation"
-    class: "CONDITIONAL"
-    condition: "If AI assistance falls within Springer Nature's disclosure policy."
-    current_status: "PUBLISHER_POLICY_LIVE_JOURNAL_RECHECK"
-    notes: "Apply the publisher's current risk-tiered policy, then confirm Nature-specific disclosure requirements."
-    source_id: SPRINGER-AI-001
