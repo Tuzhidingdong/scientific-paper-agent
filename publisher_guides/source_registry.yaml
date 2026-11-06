@@ -1,0 +1,16 @@
+version: 1
+sources: []
+# Example structure (do not populate until the official page/document is checked):
+# sources:
+#   - publisher: Example Publisher
+#     journal: Example Journal
+#     source_scope: journal_specific
+#     title: Guide for Authors
+#     url: https://official-publisher-domain.example/...
+#     retrieved_at: 2026-11-06T00:00:00Z
+#     effective_date: null
+#     sha256: null
+#     local_cache_path: null
+#     article_types: []
+#     submission_stages: [initial]
+#     verification_status: pending

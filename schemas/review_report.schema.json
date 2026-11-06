@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/review_report.schema.json",
+  "title": "SMAF Scientific Review Report",
+  "type": "object",
+  "required": ["review_id", "reviewer_role", "overall_assessment", "major_issues", "minor_issues", "recommendation"],
+  "properties": {
+    "review_id": {"type": "string"},
+    "reviewer_role": {"const": "worker_b_critical_reviewer"},
+    "manuscript_version": {"type": "string"},
+    "overall_assessment": {"type": "string"},
+    "major_issues": {"type": "array", "items": {"$ref": "#/$defs/issue"}},
+    "minor_issues": {"type": "array", "items": {"$ref": "#/$defs/issue"}},
+    "strengths": {"type": "array", "items": {"type": "string"}},
+    "unavailable_evidence": {"type": "array", "items": {"type": "string"}},
+    "recommendation": {"enum": ["major_revision", "minor_revision", "no_major_scientific_issues_identified"]}
+  },
+  "$defs": {
+    "issue": {
+      "type": "object",
+      "required": ["issue_id", "location", "finding", "recommendation"],
+      "properties": {
+        "issue_id": {"type": "string"},
+        "location": {"type": "string"},
+        "finding": {"type": "string"},
+        "evidence_or_reason": {"type": "string"},
+        "recommendation": {"type": "string"},
+        "severity": {"enum": ["blocker", "major", "minor"]}
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

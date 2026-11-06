@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/journal_profile.schema.json",
+  "title": "SMAF Journal Profile",
+  "type": "object",
+  "required": ["journal_name", "publisher", "article_type", "submission_stage", "source_registry"],
+  "properties": {
+    "journal_name": {"type": "string"},
+    "journal_url": {"type": "string", "format": "uri"},
+    "publisher": {"type": "string"},
+    "article_type": {"type": "string"},
+    "submission_stage": {"enum": ["initial", "revision", "resubmission"]},
+    "last_verified_at": {"type": "string", "format": "date-time"},
+    "source_registry": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["url", "source_scope", "retrieved_at"], "properties": {
+      "url": {"type": "string", "format": "uri"},
+      "source_scope": {"enum": ["journal_specific", "publisher_wide", "submission_system"]},
+      "retrieved_at": {"type": "string", "format": "date-time"},
+      "effective_date": {"type": "string"},
+      "sha256": {"type": "string"},
+      "local_cache_path": {"type": "string"},
+      "applicability_notes": {"type": "string"}
+    }, "additionalProperties": false}},
+    "requirements": {"type": "array", "items": {"type": "object", "required": ["requirement_id", "description", "classification", "source_url"], "properties": {
+      "requirement_id": {"type": "string"},
+      "description": {"type": "string"},
+      "classification": {"enum": ["mandatory", "conditional", "optional"]},
+      "condition": {"type": "string"},
+      "source_url": {"type": "string", "format": "uri"},
+      "source_location": {"type": "string"},
+      "verification_method": {"type": "string"}
+    }, "additionalProperties": false}}
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/submission_manifest.schema.json",
+  "title": "SMAF Submission File Manifest",
+  "type": "object",
+  "required": ["journal", "article_type", "submission_stage", "files"],
+  "properties": {
+    "journal": {"type": "string"},
+    "article_type": {"type": "string"},
+    "submission_stage": {"enum": ["initial", "revision", "resubmission", "unknown"]},
+    "journal_profile_path": {"type": "string"},
+    "files": {"type": "array", "items": {"type": "object", "required": ["path", "role", "requirement"], "properties": {
+      "path": {"type": "string"},
+      "role": {"type": "string"},
+      "requirement": {"enum": ["mandatory", "conditional", "optional"]},
+      "condition_applies": {"type": ["boolean", "null"]},
+      "expected_sha256": {"type": "string", "pattern": "^[a-fA-F0-9]{64}$"},
+      "max_size_mb": {"type": "number", "exclusiveMinimum": 0},
+      "notes": {"type": "string"}
+    }, "additionalProperties": false}}
+  },
+  "additionalProperties": false
+}

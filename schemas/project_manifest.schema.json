@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/project_manifest.schema.json",
+  "title": "SMAF Project Manifest",
+  "type": "object",
+  "required": ["project_id", "title", "research_materials", "scope"],
+  "properties": {
+    "project_id": {"type": "string", "minLength": 1},
+    "title": {"type": "string", "minLength": 1},
+    "target_journal": {"type": ["string", "null"]},
+    "article_type": {"type": ["string", "null"]},
+    "submission_stage": {"enum": ["initial", "revision", "resubmission", "unknown"]},
+    "research_brief": {"type": ["string", "null"]},
+    "research_materials": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "material_type"],
+        "properties": {
+          "path": {"type": "string", "minLength": 1},
+          "material_type": {"enum": ["experimental_data", "computational_result", "ml_result", "figure", "table", "manuscript", "literature", "supporting_information", "notes", "other"]},
+          "description": {"type": "string"},
+          "provenance": {"type": "string"},
+          "sha256": {"type": "string", "pattern": "^[a-fA-F0-9]{64}$"}
+        },
+        "additionalProperties": false
+      }
+    },
+    "scope": {
+      "type": "object",
+      "required": ["analyse_supplied_results", "conduct_literature_review", "write_manuscript"],
+      "properties": {
+        "analyse_supplied_results": {"type": "boolean"},
+        "conduct_literature_review": {"type": "boolean"},
+        "write_manuscript": {"type": "boolean"},
+        "autonomous_experimentation": {"const": false},
+        "autonomous_computation": {"const": false},
+        "autonomous_model_training": {"const": false}
+      },
+      "additionalProperties": false
+    },
+    "author_queries": {"type": "array", "items": {"type": "string"}},
+    "notes": {"type": "string"}
+  },
+  "additionalProperties": false
+}

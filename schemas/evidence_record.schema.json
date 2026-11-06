@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/evidence_record.schema.json",
+  "title": "SMAF Evidence Record",
+  "type": "object",
+  "required": ["evidence_id", "evidence_type", "description", "source", "verification_status"],
+  "properties": {
+    "evidence_id": {"type": "string", "pattern": "^EVD-[A-Za-z0-9._-]+$"},
+    "evidence_type": {"enum": ["supplied_data", "derived_analysis", "computational_output", "ml_output", "literature", "author_statement", "interpretation"]},
+    "description": {"type": "string", "minLength": 1},
+    "source": {
+      "type": "object",
+      "required": ["path_or_identifier"],
+      "properties": {
+        "path_or_identifier": {"type": "string"},
+        "doi": {"type": "string"},
+        "url": {"type": "string", "format": "uri"},
+        "page": {"type": ["string", "integer"]},
+        "figure": {"type": "string"},
+        "table": {"type": "string"},
+        "supporting_information_location": {"type": "string"},
+        "sha256": {"type": "string", "pattern": "^[a-fA-F0-9]{64}$"}
+      },
+      "additionalProperties": false
+    },
+    "extraction_or_analysis_method": {"type": "string"},
+    "units": {"type": "string"},
+    "conditions": {"type": "object"},
+    "limitations": {"type": "array", "items": {"type": "string"}},
+    "verification_status": {"enum": ["verified", "partially_verified", "unverified", "not_applicable"]},
+    "verified_by": {"type": "string"},
+    "verified_at": {"type": "string", "format": "date-time"}
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,27 @@
+{
+  "journal": "Replace with exact target journal",
+  "article_type": "Research Article",
+  "submission_stage": "initial",
+  "journal_profile_path": "publisher_guides/journals/example/journal_profile.yaml",
+  "files": [
+    {
+      "path": "manuscript/main_manuscript.docx",
+      "role": "Main manuscript",
+      "requirement": "mandatory"
+    },
+    {
+      "path": "submission/cover_letter.docx",
+      "role": "Cover letter",
+      "requirement": "conditional",
+      "condition_applies": true,
+      "notes": "Confirm against the selected journal's current official instructions."
+    },
+    {
+      "path": "submission/graphical_abstract.tif",
+      "role": "Graphical abstract",
+      "requirement": "conditional",
+      "condition_applies": null,
+      "notes": "Set condition_applies only after checking official journal instructions."
+    }
+  ]
+}

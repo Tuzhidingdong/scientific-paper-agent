@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/compliance_report.schema.json",
+  "title": "SMAF Journal Compliance Report",
+  "type": "object",
+  "required": ["report_id", "journal", "article_type", "submission_stage", "sources", "checks", "overall_status"],
+  "properties": {
+    "report_id": {"type": "string"},
+    "journal": {"type": "string"},
+    "article_type": {"type": "string"},
+    "submission_stage": {"enum": ["initial", "revision", "resubmission", "unknown"]},
+    "audited_package_hash": {"type": "string"},
+    "sources": {"type": "array", "items": {"type": "object", "required": ["url", "retrieved_at", "scope"], "properties": {
+      "url": {"type": "string", "format": "uri"},
+      "retrieved_at": {"type": "string", "format": "date-time"},
+      "version_or_effective_date": {"type": "string"},
+      "scope": {"enum": ["journal_specific", "publisher_wide", "submission_system"]},
+      "sha256": {"type": "string"},
+      "notes": {"type": "string"}
+    }, "additionalProperties": false}},
+    "checks": {"type": "array", "items": {"type": "object", "required": ["check_id", "item", "requirement_class", "status"], "properties": {
+      "check_id": {"type": "string"},
+      "item": {"type": "string"},
+      "requirement_class": {"enum": ["mandatory", "conditional", "optional", "not_applicable", "unknown"]},
+      "condition_applies": {"type": ["boolean", "null"]},
+      "status": {"enum": ["pass", "fail", "needs_author_input", "not_applicable", "unknown"]},
+      "severity": {"enum": ["blocker", "major", "minor", "info"]},
+      "official_source_url": {"type": "string", "format": "uri"},
+      "official_source_location": {"type": "string"},
+      "affected_file": {"type": "string"},
+      "finding": {"type": "string"},
+      "required_action": {"type": "string"}
+    }, "additionalProperties": false}},
+    "overall_status": {"enum": ["not_ready", "needs_author_input", "ready_for_submission", "incomplete_source_verification"]},
+    "unresolved_author_inputs": {"type": "array", "items": {"type": "string"}}
+  },
+  "additionalProperties": false
+}

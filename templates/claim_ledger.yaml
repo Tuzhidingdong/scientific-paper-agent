@@ -1,0 +1,12 @@
+claims:
+  - claim_id: CLM-001
+    statement: "Replace with one concise manuscript claim."
+    claim_type: observed_fact
+    status: author_confirmation_required
+    supporting_evidence_ids: []
+    contradictory_evidence_ids: []
+    analysis_or_reasoning: ""
+    limitations:
+      - "Record what the available evidence cannot establish."
+    manuscript_location: "Results and Discussion, paragraph 1"
+    author_action_required: "Specify missing evidence or confirm the statement."

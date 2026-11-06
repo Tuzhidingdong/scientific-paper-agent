@@ -1,0 +1,86 @@
+workflow_id: manuscript_from_results
+name: Manuscript from Research Results
+version: 0.1.0
+purpose: >-
+  Produce an evidence-grounded natural-science manuscript and a journal-specific
+  submission package from research materials already supplied by the user.
+scope:
+  autonomous_experiment_design: false
+  autonomous_experiment_execution: false
+  autonomous_dft_md_execution: false
+  autonomous_model_training: false
+  analyse_supplied_results: true
+  literature_research: true
+  manuscript_writing: true
+roles:
+  orchestrator: antigravity
+  primary: worker_a_scientific_analyst_writer
+  scientific_review: worker_b_critical_reviewer
+  journal_compliance: worker_c_journal_compliance_editor
+  deterministic_checks: python_validators
+execution_policy:
+  default_parallel_workers: 2
+  maximum_parallel_workers: 3
+  worker_a_owns_manuscript_writes: true
+  workers_b_c_write_reports_only: true
+  pass_file_references_not_chat_histories: true
+  immutable_original_inputs: true
+stages:
+  - id: intake
+    role: antigravity
+    action: create_project_manifest_and_inventory
+    outputs: [project_manifest.yaml, intake_report.md]
+    gate: input_inventory_recorded
+  - id: source_and_data_audit
+    role: worker_a
+    action: inspect_inputs_and_identify_gaps
+    outputs: [data_inventory.csv, data_audit.md, author_queries.md]
+    gate: no_silent_assumptions
+  - id: literature_and_analysis
+    role: worker_a
+    action: investigate_literature_and_analyse_supplied_results
+    parallel_subtasks_allowed: true
+    outputs: [literature/source_registry.jsonl, evidence/evidence_records.jsonl, analysis/, results/]
+    gate: key_results_traceable
+  - id: narrative_and_draft
+    role: worker_a
+    action: build_scientific_narrative_and_write_manuscript
+    outputs: [manuscript/, evidence/claim_ledger.yaml]
+    gate: claims_have_evidence_or_are_labelled_interpretations
+  - id: scientific_review
+    role: worker_b
+    action: independently_review_scientific_content
+    inputs: [manuscript/, evidence/, analysis/, literature/]
+    outputs: [reviews/scientific_review.yaml, reviews/scientific_review.md]
+    gate: major_scientific_issues_resolved_or_disclosed
+  - id: journal_compliance
+    role: worker_c
+    action: audit_current_official_journal_requirements
+    condition: target_journal_selected
+    inputs: [manuscript/, submission/, publisher_guides/]
+    outputs: [audits/compliance_report.yaml, audits/compliance_report.md]
+    gate: mandatory_requirements_passed_and_author_inputs_resolved
+  - id: revision
+    role: worker_a
+    action: revise_against_scientific_and_compliance_reports
+    outputs: [manuscript/, revision_log.md]
+    gate: all_actionable_findings_addressed
+  - id: final_validation
+    role: antigravity
+    action: run_deterministic_validators_and_confirm_gates
+    outputs: [audits/final_audit.md, submission_package/]
+    gate: scientific_and_compliance_gates_passed
+  - id: handoff
+    role: antigravity
+    action: produce_author_review_package
+    outputs: [FINAL_HANDOFF.md]
+    gate: unresolved_author_actions_explicit
+stop_conditions:
+  - INSUFFICIENT_EVIDENCE
+  - missing_required_author_information
+  - unverified_or_conflicting_official_journal_rules
+  - repeated_failure_after_revision_limit
+revision_policy:
+  max_revision_cycles: 2
+  do_not_repeat_unchanged_tasks: true
+  every_revision_must_reference_finding_ids: true

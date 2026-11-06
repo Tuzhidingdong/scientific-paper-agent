@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/claim_record.schema.json",
+  "title": "SMAF Manuscript Claim",
+  "type": "object",
+  "required": ["claim_id", "statement", "claim_type", "status", "supporting_evidence_ids", "limitations"],
+  "properties": {
+    "claim_id": {"type": "string", "pattern": "^CLM-[A-Za-z0-9._-]+$"},
+    "statement": {"type": "string", "minLength": 1},
+    "claim_type": {"enum": ["observed_fact", "derived_finding", "literature_statement", "mechanistic_interpretation", "hypothesis", "methodological_statement"]},
+    "status": {"enum": ["supported", "partially_supported", "insufficient_evidence", "contradicted", "author_confirmation_required"]},
+    "supporting_evidence_ids": {"type": "array", "items": {"type": "string"}},
+    "contradictory_evidence_ids": {"type": "array", "items": {"type": "string"}},
+    "analysis_or_reasoning": {"type": "string"},
+    "limitations": {"type": "array", "items": {"type": "string"}},
+    "manuscript_location": {"type": "string"},
+    "author_action_required": {"type": "string"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"status": {"const": "insufficient_evidence"}}},
+      "then": {"properties": {"limitations": {"minItems": 1}}}
+    }
+  ],
+  "additionalProperties": false
+}

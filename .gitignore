@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Local environments and secrets
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+*_token*
+*_credentials*
+
+# Research inputs and potentially sensitive data
+data/raw/
+private_data/
+local_cache/
+publisher_guides/**/cache/
+*.sqlite
+*.db
+
+# Generated outputs
+runs/
+outputs/
+submission_package/
