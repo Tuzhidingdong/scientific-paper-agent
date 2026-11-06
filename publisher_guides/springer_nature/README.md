@@ -5,10 +5,11 @@
 ## Official source
 - [AI policies for manuscript preparation](https://www.springernature.com/gp/policies/editorial-policies/ai-manuscript-preparation)
 
+## Human-reference note on AI policy
+The AI policy link above is for the human author's own reference. Worker C must not ask about AI usage, classify AI involvement, assess disclosure obligations, or place AI disclosure in its audit checklist. The human author makes disclosure decisions independently.
+
 ## Operational notes for Worker C
-- The reviewed policy distinguishes low-risk language assistance, AI drafting based on author-provided input with transparency, and prohibited independent generation of scientific claims/interpretations or Results/Discussion content.
-- Do not use a one-line generic AI declaration. Determine the actual use (language editing, outline, drafting based on author input, data analysis, figure generation) and apply the selected journal's disclosure placement and wording.
-- For visual material, preserve source data, verify the output manually, and document the model/tool and role where required.
+- Worker C does not apply Springer Nature AI-use or disclosure rules. The human author may consult the official policy directly.
 - This policy does not replace the exact journal's Guide for Authors.
 
 ## Nature-specific caution
