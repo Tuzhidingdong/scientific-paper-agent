@@ -27,10 +27,3 @@ requirements:
     current_status: "CHECK_JOURNAL_POLICY_TIER"
     notes: "Determine the AFM data policy tier and applicable article category; do not infer a universal statement rule from Wiley's publisher-wide policy."
     source_id: WILEY-DATA-001
-  - id: AFM-004
-    item: "AI-use declaration"
-    class: "CONDITIONAL"
-    condition: "If substantive AI assistance covered by Wiley's current policy was used."
-    current_status: "PUBLISHER_POLICY_LIVE_JOURNAL_RECHECK"
-    notes: "Choose disclosure location according to actual use (manuscript drafting/editing, Methods/data work, or visual material); confirm journal-level wording."
-    source_id: WILEY-ETHICS-001
