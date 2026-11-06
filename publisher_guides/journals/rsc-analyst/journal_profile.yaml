@@ -1,0 +1,49 @@
+profile_version: "1.0"
+journal_name: "Analyst"
+publisher: "Royal Society of Chemistry"
+journal_url: "https://pubs.rsc.org/en/journals/journalissues/an"
+article_type: "Paper"
+submission_stage: "initial"
+last_reviewed_at: "2026-11-06"
+profile_status: "OFFICIAL_JOURNAL_GUIDE_LIVE_REVIEWED"
+source_ids: [RSC-ANALYST-001, RSC-SI-001, RSC-EXP-001, RSC-DATA-001, RSC-AI-001, RSC-AUTH-001]
+source_registry_path: "publisher_guides/source_registry.yaml"
+requirements:
+  - id: AN-001
+    item: "Artwork files and figure legibility"
+    class: "MANDATORY"
+    current_status: "GUIDE_LIVE_REVIEWED_RECHECK_NUMERIC_DETAILS"
+    notes: "The Analyst-specific guide discusses TIFF/EPS/PDF and figure dimensions/resolution. Confirm exact figures and current wording from the live page for each submission."
+    source_id: RSC-ANALYST-001
+  - id: AN-002
+    item: "Third-party artwork permission"
+    class: "CONDITIONAL"
+    condition: "If third-party material is reproduced or adapted."
+    current_status: "GUIDE_LIVE_REVIEWED"
+    notes: "Check permission and attribution requirements for each reused item."
+    source_id: RSC-ANALYST-001
+  - id: AN-003
+    item: "Supporting Information"
+    class: "CONDITIONAL"
+    condition: "If SI is provided or cited."
+    current_status: "PUBLISHER_POLICY_LIVE_REVIEWED"
+    notes: "RSC general guidance says SI accompanies original submission, is peer-reviewed, and is published as supplied; verify journal-specific variations."
+    source_id: RSC-SI-001
+  - id: AN-004
+    item: "Reproducible experimental reporting and uncertainty"
+    class: "MANDATORY"
+    current_status: "PUBLISHER_POLICY_LIVE_REVIEWED"
+    notes: "Report sufficient methodological detail, measurement accuracy, uncertainty/error bars, and significant figures as relevant."
+    source_id: RSC-EXP-001
+  - id: AN-005
+    item: "Data Availability Statement and research data"
+    class: "MANDATORY"
+    current_status: "PUBLISHER_POLICY_LIVE_REVIEWED"
+    notes: "Make data needed to verify the work available and include the required data statement; verify journal-specific wording."
+    source_id: RSC-DATA-001
+  - id: AN-006
+    item: "AI assistance disclosure"
+    class: "UNKNOWN"
+    current_status: "CHECK_JOURNAL_POLICY"
+    notes: "The general RSC AI principles page is not a complete universal author disclosure specification. Confirm the current Analyst/editorial policy before deciding whether and where to disclose."
+    source_id: RSC-AI-001

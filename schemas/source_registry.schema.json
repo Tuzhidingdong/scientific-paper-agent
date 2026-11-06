@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/source_registry.schema.json",
+  "title": "SMAF Official Source Registry",
+  "type": "object",
+  "required": ["registry_version", "registry_name", "registry_retrieved_at", "sources"],
+  "properties": {
+    "registry_version": {"type": "string"},
+    "registry_name": {"type": "string"},
+    "registry_retrieved_at": {"type": "string", "format": "date"},
+    "hash_policy": {"type": "string"},
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "publisher", "scope", "title", "url", "retrieved_at", "verification_status", "topics", "applicability"],
+        "properties": {
+          "id": {"type": "string"},
+          "publisher": {"type": "string"},
+          "journal": {"type": "string"},
+          "journal_code": {"type": "string"},
+          "scope": {"enum": ["publisher_wide", "journal_specific", "submission_system"]},
+          "title": {"type": "string"},
+          "url": {"type": "string", "format": "uri"},
+          "retrieved_at": {"type": "string", "format": "date"},
+          "last_updated": {"type": ["string", "null"]},
+          "verification_status": {"enum": ["VERIFIED_OFFICIAL_LIVE", "VERIFIED_OFFICIAL_INDEXED_RECHECK_REQUIRED", "PENDING_JOURNAL_SELECTION", "SUPERSEDED"]},
+          "access_note": {"type": "string"},
+          "topics": {"type": "array", "items": {"type": "string"}},
+          "applicability": {"type": "string"},
+          "sha256": {"type": ["string", "null"], "pattern": "^[a-fA-F0-9]{64}$"}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

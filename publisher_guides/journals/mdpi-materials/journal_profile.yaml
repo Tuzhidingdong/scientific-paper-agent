@@ -1,0 +1,42 @@
+profile_version: "1.0"
+journal_name: "Materials"
+publisher: "MDPI"
+journal_url: "https://www.mdpi.com/journal/materials"
+article_type: "Article"
+submission_stage: "initial"
+last_reviewed_at: "2026-11-06"
+profile_status: "VERIFIED_OFFICIAL_INDEXED_RECHECK_REQUIRED"
+source_ids: [MDPI-MATERIALS-001, MDPI-LAYOUT-001, MDPI-ETHICS-001]
+source_registry_path: "publisher_guides/source_registry.yaml"
+requirements:
+  - id: MAT-001
+    item: "Article structure and section requirements"
+    class: "MANDATORY"
+    current_status: "NEEDS_LIVE_RECHECK"
+    notes: "Use the current Materials Instructions for Authors. Do not apply the indexed abstract/keyword or back-matter limits until live verification."
+    source_id: MDPI-MATERIALS-001
+  - id: MAT-002
+    item: "Cover letter"
+    class: "MANDATORY"
+    current_status: "NEEDS_LIVE_RECHECK"
+    notes: "Indexed guide identifies a cover letter; re-check current journal instructions."
+    source_id: MDPI-MATERIALS-001
+  - id: MAT-003
+    item: "Figures and artwork"
+    class: "MANDATORY"
+    current_status: "NEEDS_LIVE_RECHECK"
+    notes: "Check current figure format, resolution, colour, numbering, and upload rules directly. Do not use general MDPI style guidance as the only authority."
+    source_id: MDPI-MATERIALS-001
+  - id: MAT-004
+    item: "Back-matter statements including data availability, funding, and conflicts"
+    class: "MANDATORY"
+    current_status: "NEEDS_LIVE_RECHECK"
+    notes: "Indexed guide lists these sections; verify their current required wording and applicability."
+    source_id: MDPI-MATERIALS-001
+  - id: MAT-005
+    item: "AI-use disclosure"
+    class: "CONDITIONAL"
+    condition: "If AI was used for substantive text, data, figure, design, collection, analysis, or interpretation work covered by the ethics policy."
+    current_status: "NEEDS_LIVE_RECHECK"
+    notes: "The ethics source was indexed but not directly accessible during this review. Re-open and confirm disclosure location and exceptions."
+    source_id: MDPI-ETHICS-001

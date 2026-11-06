@@ -1,16 +1,342 @@
-version: 1
-sources: []
-# Example structure (do not populate until the official page/document is checked):
-# sources:
-#   - publisher: Example Publisher
-#     journal: Example Journal
-#     source_scope: journal_specific
-#     title: Guide for Authors
-#     url: https://official-publisher-domain.example/...
-#     retrieved_at: 2026-11-06T00:00:00Z
-#     effective_date: null
-#     sha256: null
-#     local_cache_path: null
-#     article_types: []
-#     submission_stages: [initial]
-#     verification_status: pending
+registry_version: "1.1"
+registry_name: "SMAF Official Publisher and Journal Source Registry"
+registry_retrieved_at: "2026-11-06"
+hash_policy: "sha256 is null when no local source file was lawfully cached; never invent a hash from a URL or search snippet."
+sources:
+  - id: ELSEVIER-POLICY-001
+    publisher: "Elsevier"
+    scope: publisher_wide
+    title: "Researcher author policies and guidelines"
+    url: "https://www.elsevier.com/researcher/author/policies-and-guidelines"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_LIVE
+    access_note: "Official policy hub directly inspected."
+    topics: [author_ethics, generative_ai, artwork, data, authorship]
+    applicability: "Publisher-wide navigation hub; exact journal Guide for Authors remains controlling."
+  - id: ELSEVIER-AI-001
+    publisher: "Elsevier"
+    scope: publisher_wide
+    title: "Generative AI policies for journals"
+    url: "https://www.elsevier.com/about/policies-and-standards/generative-ai-policies-for-journals"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_LIVE
+    topics: [generative_ai, disclosure, human_oversight, figures, graphical_abstract]
+    applicability: "Publisher policy; confirm exact journal and current revision."
+  - id: ELSEVIER-ART-001
+    publisher: "Elsevier"
+    scope: publisher_wide
+    title: "Artwork formats checklist"
+    url: "https://www.elsevier.com/about/policies-and-standards/author/artwork-and-media-instructions/artwork-formats-checklist"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_LIVE
+    topics: [figure_file_formats, color_mode, dimensions, separate_files, permissions]
+    applicability: "General artwork guidance; exact journal requirements may override."
+  - id: ELSEVIER-ART-002
+    publisher: "Elsevier"
+    scope: publisher_wide
+    title: "Artwork sizing"
+    url: "https://www.elsevier.com/about/policies-and-standards/author/artwork-and-media-instructions/artwork-sizing"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_LIVE
+    topics: [figure_dimensions, typography, legibility]
+    applicability: "General technical guidance; verify against selected journal."
+  - id: SPRINGER-AI-001
+    publisher: "Springer Nature"
+    scope: publisher_wide
+    title: "AI policies for manuscript preparation"
+    url: "https://www.springernature.com/gp/policies/editorial-policies/ai-manuscript-preparation"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_LIVE
+    topics: [generative_ai, authorship, disclosure, text, figures, data]
+    applicability: "Publisher-level policy; confirm exact journal/portfolio applicability."
+  - id: NATURE-FMT-001
+    publisher: "Springer Nature"
+    journal: "Nature"
+    scope: journal_specific
+    title: "Nature formatting guide"
+    url: "https://www.nature.com/nature/for-authors/formatting-guide"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_INDEXED_RECHECK_REQUIRED
+    access_note: "Official page identified; direct retrieval was blocked by the site gateway. Exact limits must be live-verified."
+    topics: [manuscript_structure, abstract, title, figures, methods, references]
+    applicability: "Nature only; do not apply to other Springer Nature journals."
+  - id: NATURE-SUB-001
+    publisher: "Springer Nature"
+    journal: "Nature"
+    scope: journal_specific
+    title: "Nature initial submission instructions"
+    url: "https://www.nature.com/nature/for-authors/initial-submission"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_INDEXED_RECHECK_REQUIRED
+    access_note: "Official page identified; direct retrieval was blocked. Confirm current instructions."
+    topics: [initial_submission, manuscript_file, line_numbers, title, abstract, ai_disclosure]
+    applicability: "Nature initial submissions."
+  - id: NATURE-SI-001
+    publisher: "Springer Nature"
+    journal: "Nature"
+    scope: journal_specific
+    title: "Nature supplementary information"
+    url: "https://www.nature.com/nature/for-authors/supp-info"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_INDEXED_RECHECK_REQUIRED
+    access_note: "Official page identified; direct retrieval was blocked. Exact file rules need live verification."
+    topics: [supplementary_information, file_formats, file_size]
+    applicability: "Nature SI."
+  - id: WILEY-AUTH-001
+    publisher: "Wiley"
+    scope: publisher_wide
+    title: "Prepare your manuscript"
+    url: "https://authors.wiley.com/author-resources/Journal-Authors/Prepare/index.html"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_LIVE
+    topics: [journal_specific_guidelines, manuscript_preparation, figures, supporting_information, ethics, data]
+    applicability: "General author guidance; exact journal Instructions for Authors control."
+  - id: WILEY-MAN-001
+    publisher: "Wiley"
+    scope: publisher_wide
+    title: "Manuscript preparation guidelines"
+    url: "https://authors.wiley.com/author-resources/Journal-Authors/Prepare/manuscript-preparation-guidelines.html/index.html"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_LIVE
+    topics: [manuscript_format, journal_instructions, supporting_information, figures]
+    applicability: "General guidance; Free Format and journal-level variations must be checked per journal."
+  - id: WILEY-FIG-001
+    publisher: "Wiley"
+    scope: publisher_wide
+    title: "Figure preparation"
+    url: "https://authors.wiley.com/author-resources/Journal-Authors/Prepare/manuscript-preparation-guidelines.html/figure-preparation.html"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_LIVE
+    topics: [figure_resolution, file_formats, file_naming, file_size, dimensions]
+    applicability: "General technical guidance; exact journal instructions may supersede."
+  - id: WILEY-DATA-001
+    publisher: "Wiley"
+    scope: publisher_wide
+    title: "Data sharing policy"
+    url: "https://authors.wiley.com/author-resources/Journal-Authors/open-access/data-sharing-citation/data-sharing-policy.html"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_LIVE
+    topics: [data_availability, data_statement, data_citation, repositories]
+    applicability: "Policy framework; identify the selected journal's policy tier."
+  - id: WILEY-ETHICS-001
+    publisher: "Wiley"
+    scope: publisher_wide
+    title: "Ethics guidelines"
+    url: "https://authors.wiley.com/ethics-guidelines/index.html"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_LIVE
+    topics: [generative_ai, human_oversight, disclosure, research_ethics]
+    applicability: "Publisher-level ethics guidance; confirm journal implementation."
+  - id: WILEY-AI-001
+    publisher: "Wiley"
+    scope: publisher_wide
+    title: "AI guidelines"
+    url: "https://www.wiley.com/en-ae/publishing/article/ai-guidelines"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_INDEXED_RECHECK_REQUIRED
+    access_note: "Official Wiley AI policy page identified; re-open before applying exact disclosure placement."
+    topics: [generative_ai, disclosure, acknowledgements, methods, figure_captions]
+    applicability: "Publisher-level AI guidance; journal-specific rules may add requirements."
+  - id: WILEY-AFM-001
+    publisher: "Wiley"
+    journal: "Advanced Functional Materials"
+    scope: journal_specific
+    title: "Advanced Functional Materials author guidelines"
+    url: "https://onlinelibrary.wiley.com/page/journal/16163028/homepage/Covers_FAQ/index.html"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_INDEXED_RECHECK_REQUIRED
+    access_note: "Official journal guideline identified via Wiley indexing; direct re-check required."
+    topics: [free_format, manuscript_files, declarations, figures]
+    applicability: "Advanced Functional Materials only."
+  - id: ACS-AUTH-001
+    publisher: "American Chemical Society"
+    scope: publisher_wide
+    title: "ACS Author Guidelines portal"
+    url: "https://researcher-resources.acs.org/publish/author_guidelines"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_LIVE
+    topics: [journal_specific_guidelines, manuscript_types, manuscript_preparation, editorial_policy]
+    applicability: "Resolve the exact journal and coden using the official portal."
+  - id: ACS-AI-001
+    publisher: "American Chemical Society"
+    scope: publisher_wide
+    title: "ACS Publications AI policy"
+    url: "https://researcher-resources.acs.org/publish/aipolicy"
+    retrieved_at: "2026-11-06"
+    last_updated: "2024-12-13"
+    verification_status: VERIFIED_OFFICIAL_LIVE
+    access_note: "Official page states last updated 2024-12-13; re-check for later amendments."
+    topics: [generative_ai, disclosure, methods, figures, graphical_abstract, authorship]
+    applicability: "ACS policy; exact journal guide still needs checking."
+  - id: ACS-GUIDE-001
+    publisher: "American Chemical Society"
+    journal_code: "orlef7"
+    scope: journal_specific
+    title: "ACS author-guideline page example (coden orlef7)"
+    url: "https://researcher-resources.acs.org/publish/author_guidelines?coden=orlef7"
+    retrieved_at: "2026-11-06"
+    last_updated: "2026-10-05"
+    verification_status: VERIFIED_OFFICIAL_LIVE
+    access_note: "Official page states last updated 2026-10-05. Coden retained; journal title is not inferred."
+    topics: [fast_format, manuscript_sections, references, supporting_information, figures, data]
+    applicability: "Only the coden-selected journal; an example, not a universal ACS template."
+  - id: ACS-ESTW-001
+    publisher: "American Chemical Society"
+    journal: "ACS ES&T Water"
+    journal_code: "aewcaa"
+    scope: journal_specific
+    title: "ACS ES&T Water author guidelines"
+    url: "https://researcher-resources.acs.org/publish/author_guidelines?coden=aewcaa"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_INDEXED_RECHECK_REQUIRED
+    access_note: "Official journal-specific guide identified; direct retrieval was restricted."
+    topics: [cover_letter, title_page, abstract, main_manuscript, figures, graphical_abstract, supporting_information, references]
+    applicability: "ACS ES&T Water only."
+  - id: ACS-ESTW-002
+    publisher: "American Chemical Society"
+    journal: "ACS ES&T Water"
+    journal_code: "aewcaa"
+    scope: journal_specific
+    title: "ACS ES&T Water author guidelines PDF"
+    url: "https://researcher-resources.acs.org/publish/author_guidelines/pdf?coden=aewcaa"
+    retrieved_at: "2026-11-06"
+    last_updated: "2026-03-11"
+    verification_status: VERIFIED_OFFICIAL_INDEXED_RECHECK_REQUIRED
+    access_note: "Official indexed PDF states last updated 2026-03-11; binary not archived. Retrieve current PDF before audit."
+    topics: [submission_checklist, cover_letter, title_page, abstract, figures, supporting_information, toc_graphic]
+    applicability: "ACS ES&T Water only."
+  - id: ACS-ESTW-003
+    publisher: "American Chemical Society"
+    journal: "ACS ES&T Water"
+    journal_code: "aewcaa"
+    scope: journal_specific
+    title: "ACS ES&T Water information for authors"
+    url: "https://pubs.acs.org/aewcaa/pages/info-for-authors"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_INDEXED_RECHECK_REQUIRED
+    access_note: "Official journal information page identified; live access restricted."
+    topics: [submission_system, manuscript_type, toc_graphic]
+    applicability: "ACS ES&T Water only."
+  - id: RSC-ANALYST-001
+    publisher: "Royal Society of Chemistry"
+    journal: "Analyst"
+    scope: journal_specific
+    title: "Analyst author guidelines"
+    url: "https://www.rsc.org/publishing/publish-with-us/publish-a-journal-article/analyst"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_LIVE
+    topics: [manuscript_preparation, figures, artwork, permissions]
+    applicability: "Analyst only."
+  - id: RSC-SI-001
+    publisher: "Royal Society of Chemistry"
+    scope: publisher_wide
+    title: "Preparing supplementary information"
+    url: "https://www.rsc.org/publishing/publish-with-us/publish-a-journal-article/preparing-supplementary-information"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_LIVE
+    topics: [supporting_information, peer_review, file_formats, references]
+    applicability: "General RSC guidance; check journal-specific variations."
+  - id: RSC-EXP-001
+    publisher: "Royal Society of Chemistry"
+    scope: publisher_wide
+    title: "Experimental reporting"
+    url: "https://www.rsc.org/publishing/publish-with-us/publish-a-journal-article/experimental-reporting"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_LIVE
+    topics: [methods_reproducibility, measurement_accuracy, uncertainty, significant_figures]
+    applicability: "General RSC reporting guidance."
+  - id: RSC-DATA-001
+    publisher: "Royal Society of Chemistry"
+    scope: publisher_wide
+    title: "Data sharing"
+    url: "https://www.rsc.org/publishing/publish-with-us/publish-a-journal-article/data-sharing"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_LIVE
+    topics: [data_availability, data_statement, repositories, software_citation]
+    applicability: "General policy; subject-specific and journal requirements may override."
+  - id: RSC-AI-001
+    publisher: "Royal Society of Chemistry"
+    scope: publisher_wide
+    title: "Guiding principles for artificial intelligence"
+    url: "https://www.rsc.org/publishing/journals/processes-and-policies/guiding-principles-for-artificial-intelligence"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_LIVE
+    access_note: "General principles page; not a complete author disclosure template."
+    topics: [artificial_intelligence, ethics, responsible_use]
+    applicability: "Use as principles only; verify actual current journal author policy."
+  - id: RSC-AUTH-001
+    publisher: "Royal Society of Chemistry"
+    scope: publisher_wide
+    title: "Author responsibilities"
+    url: "https://www.rsc.org/publishing/journals/processes-and-policies/author-responsibilities"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_LIVE
+    topics: [authorship, ethics, author_accountability]
+    applicability: "General RSC author responsibilities."
+  - id: TF-PREP-001
+    publisher: "Taylor & Francis"
+    scope: publisher_wide
+    title: "Preparing your article for submission"
+    url: "https://authorservices.taylorandfrancis.com/researcher-services/preparing-your-article-for-submission/"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_LIVE
+    topics: [journal_specific_instructions, manuscript_format, word_count, files]
+    applicability: "General navigation guidance; exact journal IFA controls."
+  - id: TF-IFA-001
+    publisher: "Taylor & Francis"
+    scope: publisher_wide
+    title: "Get familiar with the Instructions for Authors"
+    url: "https://authorservices.taylorandfrancis.com/publishing-your-research/making-your-submission/get-familiar-with-the-instructions-for-authors/"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_LIVE
+    topics: [journal_selection, manuscript_format, article_types, submission]
+    applicability: "Explains the need to use exact journal instructions."
+  - id: TF-AI-001
+    publisher: "Taylor & Francis"
+    scope: publisher_wide
+    title: "Using AI in research and manuscript preparation"
+    url: "https://authorservices.taylorandfrancis.com/editorial-policies/using-ai-in-your-research-and-manuscript-preparations/"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_LIVE
+    topics: [generative_ai, disclosure, methods, figures, literature_review]
+    applicability: "Publisher-level guidance; journal policies may add requirements."
+  - id: TF-AUTH-001
+    publisher: "Taylor & Francis"
+    scope: publisher_wide
+    title: "Defining authorship in a research paper"
+    url: "https://authorservices.taylorandfrancis.com/editorial-policies/defining-authorship-research-paper/"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_LIVE
+    topics: [authorship, ai_authorship, disclosure]
+    applicability: "Publisher-level authorship policy."
+  - id: MDPI-LAYOUT-001
+    publisher: "MDPI"
+    scope: publisher_wide
+    title: "Layout and style guide"
+    url: "https://www.mdpi.com/authors/layout"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_INDEXED_RECHECK_REQUIRED
+    access_note: "Official page identified but direct access was rate-limited."
+    topics: [manuscript_layout, figures, tables, supplementary_information]
+    applicability: "General style guide; exact journal instructions control."
+  - id: MDPI-ETHICS-001
+    publisher: "MDPI"
+    scope: publisher_wide
+    title: "Publication ethics"
+    url: "https://www.mdpi.com/ethics"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_INDEXED_RECHECK_REQUIRED
+    access_note: "Official page identified but direct access was rate-limited. Re-open before audit."
+    topics: [generative_ai, disclosure, methods, acknowledgements, authorship]
+    applicability: "Publisher-level policy; verify current text and journal applicability."
+  - id: MDPI-MATERIALS-001
+    publisher: "MDPI"
+    journal: "Materials"
+    scope: journal_specific
+    title: "Materials Instructions for Authors"
+    url: "https://www.mdpi.com/journal/materials/instructions"
+    retrieved_at: "2026-11-06"
+    verification_status: VERIFIED_OFFICIAL_INDEXED_RECHECK_REQUIRED
+    access_note: "Official guide identified through indexing; direct access was rate-limited. Exact numeric limits require live confirmation."
+    topics: [article_structure, word_limits, keywords, figures, declarations, data_availability, cover_letter, submission_files]
+    applicability: "Materials only."

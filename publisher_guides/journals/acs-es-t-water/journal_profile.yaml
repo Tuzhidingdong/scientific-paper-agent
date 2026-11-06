@@ -1,0 +1,55 @@
+profile_version: "1.0"
+journal_name: "ACS ES&T Water"
+publisher: "American Chemical Society"
+journal_url: "https://pubs.acs.org/journal/aewcaa"
+article_type: "Research Article"
+submission_stage: "initial"
+last_reviewed_at: "2026-11-06"
+profile_status: "VERIFIED_OFFICIAL_INDEXED_RECHECK_REQUIRED"
+source_ids: [ACS-ESTW-001, ACS-ESTW-002, ACS-ESTW-003, ACS-AI-001]
+source_registry_path: "publisher_guides/source_registry.yaml"
+requirements:
+  - id: ESTW-001
+    item: "Cover letter"
+    class: "MANDATORY"
+    current_status: "NEEDS_LIVE_RECHECK"
+    notes: "Official indexed journal guide identifies a cover letter; verify current author guide before submission."
+    source_id: ACS-ESTW-001
+  - id: ESTW-002
+    item: "Title and author/affiliation metadata consistency"
+    class: "MANDATORY"
+    current_status: "NEEDS_LIVE_RECHECK"
+    notes: "Compare manuscript, title page, and submission-system metadata where available."
+    source_id: ACS-ESTW-002
+  - id: ESTW-003
+    item: "Abstract and main manuscript components"
+    class: "MANDATORY"
+    current_status: "NEEDS_LIVE_RECHECK"
+    notes: "Use the current journal-specific guide for section order and exact abstract requirements."
+    source_id: ACS-ESTW-001
+  - id: ESTW-004
+    item: "Table of Contents graphic"
+    class: "MANDATORY"
+    current_status: "NEEDS_LIVE_RECHECK"
+    notes: "Indexed official author information identifies a TOC graphic requirement; confirm current dimensions and format."
+    source_id: ACS-ESTW-003
+  - id: ESTW-005
+    item: "Supporting Information"
+    class: "CONDITIONAL"
+    condition: "If SI is submitted or the manuscript refers to supplementary files."
+    current_status: "NEEDS_LIVE_RECHECK"
+    notes: "Submit as a separate file and describe contents according to the current guide."
+    source_id: ACS-ESTW-001
+  - id: ESTW-006
+    item: "Figure legibility, resolution, and numbering"
+    class: "MANDATORY"
+    current_status: "NEEDS_LIVE_RECHECK"
+    notes: "Check all figures against current journal artwork instructions; do not import another ACS journal's numeric thresholds."
+    source_id: ACS-ESTW-002
+  - id: ESTW-007
+    item: "AI-use disclosure"
+    class: "CONDITIONAL"
+    condition: "If AI was used in a way covered by ACS policy."
+    current_status: "PUBLISHER_POLICY_LIVE_JOURNAL_RECHECK"
+    notes: "Apply the current ACS Publications AI policy and confirm any journal-level instructions."
+    source_id: ACS-AI-001

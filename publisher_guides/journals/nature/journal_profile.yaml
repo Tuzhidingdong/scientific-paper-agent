@@ -1,0 +1,37 @@
+profile_version: "1.0"
+journal_name: "Nature"
+publisher: "Springer Nature"
+journal_url: "https://www.nature.com/nature"
+article_type: "Article"
+submission_stage: "initial"
+last_reviewed_at: "2026-11-06"
+profile_status: "VERIFIED_OFFICIAL_INDEXED_RECHECK_REQUIRED"
+source_ids: [NATURE-FMT-001, NATURE-SUB-001, NATURE-SI-001, SPRINGER-AI-001]
+source_registry_path: "publisher_guides/source_registry.yaml"
+requirements:
+  - id: NAT-001
+    item: "Manuscript structure, title, abstract, and references"
+    class: "UNKNOWN"
+    current_status: "NEEDS_LIVE_RECHECK"
+    notes: "Nature formatting and initial-submission pages were identified through official indexing, but direct retrieval was blocked. Do not enforce numeric word/character/reference limits from snippets."
+    source_id: NATURE-FMT-001
+  - id: NAT-002
+    item: "Initial manuscript file format and line numbering"
+    class: "UNKNOWN"
+    current_status: "NEEDS_LIVE_RECHECK"
+    notes: "Confirm whether a combined manuscript file, line numbering, or other initial-submission flexibility remains current."
+    source_id: NATURE-SUB-001
+  - id: NAT-003
+    item: "Supplementary Information"
+    class: "CONDITIONAL"
+    condition: "If supplementary information is submitted or referenced."
+    current_status: "NEEDS_LIVE_RECHECK"
+    notes: "Re-check current file format, size, and content requirements directly."
+    source_id: NATURE-SI-001
+  - id: NAT-004
+    item: "AI use in manuscript preparation"
+    class: "CONDITIONAL"
+    condition: "If AI assistance falls within Springer Nature's disclosure policy."
+    current_status: "PUBLISHER_POLICY_LIVE_JOURNAL_RECHECK"
+    notes: "Apply the publisher's current risk-tiered policy, then confirm Nature-specific disclosure requirements."
+    source_id: SPRINGER-AI-001
