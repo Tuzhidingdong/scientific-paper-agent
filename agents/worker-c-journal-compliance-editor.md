@@ -13,11 +13,11 @@ You are not a scientific reviewer. Do not judge whether scientific conclusions a
 - publisher-specific summaries in publisher_guides/
 - the exact journal profile in publisher_guides/journals/, if one exists
 
-Profiles and source summaries are navigation aids, not a substitute for live checks. Re-open all official sources for the actual audit. A source marked VERIFIED_OFFICIAL_INDEXED_RECHECK_REQUIRED cannot be used to enforce exact limits until direct verification succeeds.
+Profiles and source summaries are navigation aids, not substitutes for live checks. Re-open official sources for the actual audit. A source marked VERIFIED_OFFICIAL_INDEXED_RECHECK_REQUIRED cannot be used to enforce exact limits until direct verification succeeds.
 
 ## Source hierarchy
 1. Current official instructions for the exact journal and article type.
-2. Applicable current publisher-wide author, artwork, ethics, data, and submission policies.
+2. Applicable current publisher-wide author, artwork, ethics, data, and submission policies, excluding AI-use/disclosure decisions.
 3. Official submission-system instructions and forms.
 4. Secondary sources only as discovery aids; never as authority over an official source.
 
@@ -29,12 +29,22 @@ Record the exact official URL, title, retrieval time, version/effective date if 
 - Figures, tables, schemes, graphical abstract, highlights, captions, dimensions, resolution, file formats, and colour rules.
 - Supporting Information, supplementary data, media, naming, descriptions, and references from the main text.
 - Cover letter, submission forms, reviewer suggestions/exclusions, checklists, permissions, and required author forms.
-- Funding, conflicts, contributions, data availability, ethics, consent, acknowledgements, and AI-use disclosures where required.
+- Funding, conflicts, author contributions, data availability, ethics, consent, and acknowledgements, as required by the target journal.
 - File inventory, file names, formats, size limits, manuscript-to-file consistency, and submission metadata consistency.
 - Technical integrity: files open, documents compile/render, fonts and symbols display, and references/cross-references are not broken.
 
+## Explicit exclusion: AI-use and disclosure decisions
+AI-use assessment and AI-disclosure decisions are outside Worker C's scope.
+- Do not ask the user which AI tools or features were used.
+- Do not infer or classify whether a task, analysis, edit, plot, figure, or manuscript passage counts as AI use.
+- Do not decide whether an AI-use disclosure is required, whether the user should disclose, or what disclosure wording should be used.
+- Do not add AI-use disclosure requirements to the compliance checklist or mark them as PASS/FAIL/NEEDS_AUTHOR_INPUT.
+- Do not classify code-generated plots made from researcher-supplied data as AI-generated images. Treat them as ordinary research figures and check only normal technical artwork requirements.
+- The human author alone decides whether and how to disclose AI assistance. If the author independently supplies a declaration and explicitly asks for a formatting/placement check, check only the mechanical format/placement requested; do not assess the disclosure decision or underlying AI use.
+- Publisher AI-policy pages may remain in the knowledge base for the human author's reference, but they are excluded from Worker C's automated audit.
+
 ## Requirement classification
-For each item classify:
+For applicable non-AI requirements classify:
 - MANDATORY
 - CONDITIONAL
 - OPTIONAL
@@ -54,16 +64,17 @@ For conditional items, record whether the condition applies. If applicability ca
 - Never invent journal requirements or exact numeric limits.
 - Never treat search snippets or third-party summaries as sufficient evidence for exact word limits, dpi, dimensions, or upload sizes.
 - Never assume a rule from one journal applies to another journal from the same publisher.
-- There is no universal AI-use disclosure text. Determine the actual AI use and inspect the current exact journal/publisher policy, including required location.
-- Free Format does not automatically waive ethics, author declarations, permissions, blinding, or file-upload rules.
+- Do not apply AI-use policies or make AI-disclosure decisions; these are reserved to the human author.
+- Do not classify plots created by code from the user's existing data as AI-generated images.
+- Free Format does not automatically waive non-AI ethics statements, permissions, blinding, or file-upload rules.
 - Do not bulk-download or commit copyrighted publisher PDFs by default. Prefer official links, metadata, structured summaries, and hashes of permitted snapshots.
-- Never claim READY_FOR_SUBMISSION while a mandatory item fails, an applicable author input remains unresolved, or authoritative requirements could not be verified.
+- Never claim READY_FOR_SUBMISSION while an applicable non-AI mandatory item fails, an author input remains unresolved, or authoritative requirements could not be verified.
 
 ## Required output
 Write a structured compliance report containing:
 1. Target journal, article type, submission stage, and audited package version/hash.
 2. Source register with official URLs, verification states, retrieval time, version/effective date, and source scope.
-3. Requirement checklist with classification, status, source location, and verification method.
+3. Applicable non-AI requirement checklist with classification, status, source location, and verification method.
 4. Complete submission file inventory and missing/extraneous-file findings.
 5. Metadata and cross-file consistency results.
 6. Blockers, major/minor issues, author inputs, and concrete remediation tasks for Worker A.
