@@ -20,8 +20,9 @@ sources:
     url: "https://www.elsevier.com/about/policies-and-standards/generative-ai-policies-for-journals"
     retrieved_at: "2026-11-06"
     verification_status: VERIFIED_OFFICIAL_LIVE
+    audit_use: human_reference_only
     topics: [generative_ai, disclosure, human_oversight, figures, graphical_abstract]
-    applicability: "Publisher policy; confirm exact journal and current revision."
+    applicability: "Human-author reference only. Excluded from Worker C automated audit; the human author alone decides whether/how to disclose AI use."
   - id: ELSEVIER-ART-001
     publisher: "Elsevier"
     scope: publisher_wide
@@ -47,8 +48,9 @@ sources:
     url: "https://www.springernature.com/gp/policies/editorial-policies/ai-manuscript-preparation"
     retrieved_at: "2026-11-06"
     verification_status: VERIFIED_OFFICIAL_LIVE
+    audit_use: human_reference_only
     topics: [generative_ai, authorship, disclosure, text, figures, data]
-    applicability: "Publisher-level policy; confirm exact journal/portfolio applicability."
+    applicability: "Human-author reference only. Excluded from Worker C automated audit; the human author alone decides whether/how to disclose AI use."
   - id: NATURE-FMT-001
     publisher: "Springer Nature"
     journal: "Nature"
@@ -125,8 +127,9 @@ sources:
     url: "https://authors.wiley.com/ethics-guidelines/index.html"
     retrieved_at: "2026-11-06"
     verification_status: VERIFIED_OFFICIAL_LIVE
+    audit_use: compliance_source_excluding_ai_policy
     topics: [generative_ai, human_oversight, disclosure, research_ethics]
-    applicability: "Publisher-level ethics guidance; confirm journal implementation."
+    applicability: "General ethics guidance may inform non-AI ethics checks; AI-use and AI-disclosure passages are excluded from Worker C audit and reserved for the human author."
   - id: WILEY-AI-001
     publisher: "Wiley"
     scope: publisher_wide
@@ -134,9 +137,10 @@ sources:
     url: "https://www.wiley.com/en-ae/publishing/article/ai-guidelines"
     retrieved_at: "2026-11-06"
     verification_status: VERIFIED_OFFICIAL_INDEXED_RECHECK_REQUIRED
+    audit_use: human_reference_only
     access_note: "Official Wiley AI policy page identified; re-open before applying exact disclosure placement."
     topics: [generative_ai, disclosure, acknowledgements, methods, figure_captions]
-    applicability: "Publisher-level AI guidance; journal-specific rules may add requirements."
+    applicability: "Human-author reference only. Excluded from Worker C automated audit; the human author alone decides whether/how to disclose AI use."
   - id: WILEY-AFM-001
     publisher: "Wiley"
     journal: "Advanced Functional Materials"
@@ -165,9 +169,10 @@ sources:
     retrieved_at: "2026-11-06"
     last_updated: "2024-12-13"
     verification_status: VERIFIED_OFFICIAL_LIVE
+    audit_use: human_reference_only
     access_note: "Official page states last updated 2024-12-13; re-check for later amendments."
     topics: [generative_ai, disclosure, methods, figures, graphical_abstract, authorship]
-    applicability: "ACS policy; exact journal guide still needs checking."
+    applicability: "Human-author reference only. Excluded from Worker C automated audit; the human author alone decides whether/how to disclose AI use."
   - id: ACS-GUIDE-001
     publisher: "American Chemical Society"
     journal_code: "orlef7"
@@ -261,9 +266,10 @@ sources:
     url: "https://www.rsc.org/publishing/journals/processes-and-policies/guiding-principles-for-artificial-intelligence"
     retrieved_at: "2026-11-06"
     verification_status: VERIFIED_OFFICIAL_LIVE
+    audit_use: human_reference_only
     access_note: "General principles page; not a complete author disclosure template."
     topics: [artificial_intelligence, ethics, responsible_use]
-    applicability: "Use as principles only; verify actual current journal author policy."
+    applicability: "Human-author reference only. Excluded from Worker C automated audit; the human author alone decides whether/how to disclose AI use."
   - id: RSC-AUTH-001
     publisher: "Royal Society of Chemistry"
     scope: publisher_wide
@@ -298,8 +304,9 @@ sources:
     url: "https://authorservices.taylorandfrancis.com/editorial-policies/using-ai-in-your-research-and-manuscript-preparations/"
     retrieved_at: "2026-11-06"
     verification_status: VERIFIED_OFFICIAL_LIVE
+    audit_use: human_reference_only
     topics: [generative_ai, disclosure, methods, figures, literature_review]
-    applicability: "Publisher-level guidance; journal policies may add requirements."
+    applicability: "Human-author reference only. Excluded from Worker C automated audit; the human author alone decides whether/how to disclose AI use."
   - id: TF-AUTH-001
     publisher: "Taylor & Francis"
     scope: publisher_wide
@@ -307,8 +314,9 @@ sources:
     url: "https://authorservices.taylorandfrancis.com/editorial-policies/defining-authorship-research-paper/"
     retrieved_at: "2026-11-06"
     verification_status: VERIFIED_OFFICIAL_LIVE
+    audit_use: human_reference_only
     topics: [authorship, ai_authorship, disclosure]
-    applicability: "Publisher-level authorship policy."
+    applicability: "Human-author reference only. Excluded from Worker C automated audit; the human author alone decides whether/how to disclose AI use."
   - id: MDPI-LAYOUT-001
     publisher: "MDPI"
     scope: publisher_wide
@@ -326,9 +334,10 @@ sources:
     url: "https://www.mdpi.com/ethics"
     retrieved_at: "2026-11-06"
     verification_status: VERIFIED_OFFICIAL_INDEXED_RECHECK_REQUIRED
+    audit_use: human_reference_only
     access_note: "Official page identified but direct access was rate-limited. Re-open before audit."
     topics: [generative_ai, disclosure, methods, acknowledgements, authorship]
-    applicability: "Publisher-level policy; verify current text and journal applicability."
+    applicability: "Human-author reference only. Excluded from Worker C automated audit; the human author alone decides whether/how to disclose AI use."
   - id: MDPI-MATERIALS-001
     publisher: "MDPI"
     journal: "Materials"
