@@ -6,7 +6,7 @@ article_type: "Research Article"
 submission_stage: "initial"
 last_reviewed_at: "2026-11-06"
 profile_status: "VERIFIED_OFFICIAL_INDEXED_RECHECK_REQUIRED"
-source_ids: [ACS-ESTW-001, ACS-ESTW-002, ACS-ESTW-003, ACS-AI-001]
+source_ids: [ACS-ESTW-001, ACS-ESTW-002, ACS-ESTW-003]
 source_registry_path: "publisher_guides/source_registry.yaml"
 requirements:
   - id: ESTW-001
@@ -46,10 +46,3 @@ requirements:
     current_status: "NEEDS_LIVE_RECHECK"
     notes: "Check all figures against current journal artwork instructions; do not import another ACS journal's numeric thresholds."
     source_id: ACS-ESTW-002
-  - id: ESTW-007
-    item: "AI-use disclosure"
-    class: "CONDITIONAL"
-    condition: "If AI was used in a way covered by ACS policy."
-    current_status: "PUBLISHER_POLICY_LIVE_JOURNAL_RECHECK"
-    notes: "Apply the current ACS Publications AI policy and confirm any journal-level instructions."
-    source_id: ACS-AI-001
