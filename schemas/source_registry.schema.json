@@ -25,6 +25,7 @@
           "retrieved_at": {"type": "string", "format": "date"},
           "last_updated": {"type": ["string", "null"]},
           "verification_status": {"enum": ["VERIFIED_OFFICIAL_LIVE", "VERIFIED_OFFICIAL_INDEXED_RECHECK_REQUIRED", "PENDING_JOURNAL_SELECTION", "SUPERSEDED"]},
+          "audit_use": {"enum": ["compliance_audit", "compliance_source_excluding_ai_policy", "human_reference_only"]},
           "access_note": {"type": "string"},
           "topics": {"type": "array", "items": {"type": "string"}},
           "applicability": {"type": "string"},
