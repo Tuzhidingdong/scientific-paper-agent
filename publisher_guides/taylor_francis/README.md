@@ -8,8 +8,9 @@
 - [Using AI in research and manuscript preparation](https://authorservices.taylorandfrancis.com/editorial-policies/using-ai-in-your-research-and-manuscript-preparations/)
 - [Defining authorship in a research paper](https://authorservices.taylorandfrancis.com/editorial-policies/defining-authorship-research-paper/)
 
+## Human-reference note on AI policy
+The AI policy and authorship links above are retained for the human author's independent reference. Worker C must not ask about AI usage, classify it, decide whether disclosure is required, or draft AI-use statements. The human author makes that decision.
+
 ## Operational notes for Worker C
 - The publisher explicitly directs authors to the journal-specific Instructions for Authors for article types, word count, style, templates, file rules, and submission policies.
-- The AI policy is use-case-dependent. It discusses disclosure for AI-assisted text and visual material and the need to describe the tool and use. Do not use one universal disclosure placement for all AI uses.
-- AI tools cannot be listed as authors under the reviewed authorship guidance.
-- The reviewed policy places limits on using AI to conduct or interpret an entire literature review/meta-analysis or to generate a whole bibliography. Worker A must retain responsibility for source verification and scholarly synthesis.
+- Worker C does not apply Taylor & Francis AI-use or AI-authorship policy. AI-use and disclosure decisions remain with the human author.
