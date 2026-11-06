@@ -9,10 +9,12 @@
 - [Artwork formats checklist](https://www.elsevier.com/about/policies-and-standards/author/artwork-and-media-instructions/artwork-formats-checklist) — recommended/accepted formats, separate artwork, colour, captions, and permissions.
 - [Artwork sizing](https://www.elsevier.com/about/policies-and-standards/author/artwork-and-media-instructions/artwork-sizing) — general legibility and size guidance.
 
+## Human-reference note on AI policy
+The generative AI policy link above is retained for the human author's own review. Worker C must not ask about AI usage, classify it, decide whether disclosure is required, or add AI disclosure to its checklist. The human author makes that decision independently.
+
 ## Operational notes for Worker C
 - For substantive AI-assisted manuscript preparation, inspect the current policy and determine whether a declaration is required. The reviewed policy distinguishes ordinary language correction from more substantial preparation assistance.
-- Do not use generative AI to fabricate data or alter primary experimental images. AI-derived figures and data visualisations require transparent disclosure and faithful, reproducible source-data handling.
-- The reviewed policy does not permit general-purpose generative AI tools to create graphical abstracts. Re-check the current official page and exact journal requirements before applying this rule.
+- For plots created by code from researcher-supplied data, Worker C checks ordinary artwork requirements only (file type, dimensions, resolution, legibility, captions, and naming). It must not classify these plots as AI-generated images.
 - The artwork checklist lists formats such as TIFF, JPEG, EPS, PDF, and office-document formats, but the exact journal guide determines which are accepted for a particular submission.
 - General artwork typography guidance is not a journal-specific mandatory threshold.
 
