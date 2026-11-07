@@ -107,7 +107,11 @@ Prepare the task contract with the appropriate target. For example:
 
     smaf-bridge prepare --project-root "E:\Research\Paper1" --request-id CR-... --target worker_a --objective "Analyse the current XRD interpretation and revise only Results paragraph 2." --input-file "analysis\xrd_summary.json" --input-file "manuscript\main.md"
 
-The default lane is model_worker. Antigravity passes the project-relative handoff path and concise instruction to the existing Worker Manager using its configured start/wait mechanism. Do not duplicate its job database or repeatedly poll status. Worker A reads the contract and returns:
+The default lane is model_worker. Antigravity passes the project-relative handoff path and concise instruction to the existing Worker Manager using its configured start/wait mechanism. Do not duplicate its job database or repeatedly poll status.
+
+For writing task types (`draft_section`, `revise_section`, `update_figure_table`, `update_claims` and `integrate_changes`), the bridge requires the newest manuscript blueprint to have explicit author approval. The packet pins the approved blueprint ID/version. Collection rechecks that the same approved blueprint is still current; a newer proposal suspends the old approval. See docs/manuscript_blueprint.md. Planning tasks of type `manuscript_blueprint` are not gated because they must create the proposal before any prose-writing task.
+
+Worker A reads the contract and returns:
 
     smaf-bridge complete --project-root "E:\Research\Paper1" --handoff-id HND-... --status completed --summary "Results paragraph 2 revised against the current XRD analysis." --output manuscript_content=manuscript\main_v0.4.md --changed-node-id TXT-RESULTS-02 --model-name "actual-model-id" --input-tokens 12000 --output-tokens 2400
 
