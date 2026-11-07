@@ -26,6 +26,25 @@
           "decided_by": {"enum": ["author", "approved_study_rule"]}
         }
       }
+    },
+    {
+      "if": {"properties": {"decided_by": {"const": "author"}}},
+      "then": {
+        "required": ["author_approval"],
+        "properties": {"author_approval": {"const": true}}
+      }
+    },
+    {
+      "if": {"properties": {"decided_by": {"const": "approved_study_rule"}}},
+      "then": {
+        "required": ["rule_or_protocol_reference"]
+      }
+    },
+    {
+      "if": {"properties": {"decision_type": {"const": "exact_duplicate"}}},
+      "then": {
+        "properties": {"decided_by": {"const": "deterministic_tool"}}
+      }
     }
   ]
 }

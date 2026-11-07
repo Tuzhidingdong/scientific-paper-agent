@@ -43,7 +43,7 @@ Every user-supplied file is preserved as an immutable original_as_received artif
 
 Failed, suspect, duplicated and unused data remain in the project record. The agent may flag concerns but cannot silently discard data. Exclusion requires an author decision or a pre-approved study rule, with reason and provenance retained.
 
-The data governance policy and schemas are present. The automated append-only artifact registry/decision manager is not yet implemented as a complete CLI; this limitation is documented rather than hidden.
+The initial append-only local artifact registry is implemented through smaf-register-data, smaf-data-status and smaf-data-decide. It copies source files, verifies hashes, detects exact duplicates and preserves decision history. Automatic dependency propagation and full project-state materialization remain future implementation work.
 
 ### 3. Core academic baseline and journal rules
 SMAF has a framework-wide academic baseline in docs/academic_baseline.md. It requires authentic and independently verifiable references, complete available bibliographic metadata, correct in-text citation/reference correspondence, truthful and reproducible Methods, data and figure provenance, accurate statistics/units, transparent data exclusions and evidence-proportionate claims.

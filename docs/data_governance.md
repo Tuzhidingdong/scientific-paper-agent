@@ -115,7 +115,22 @@ Use content hashes and version relationships to:
 
 A cache hit is a computational optimization, not a scientific approval.
 
-## 7. Confidentiality and storage
+## 7. Available registry commands
+
+The current Python package provides three local commands:
+- smaf-register-data: copy supplied files into data/original_received/, verify byte hashes, create artifact records and detect exact duplicates.
+- smaf-data-status: reconstruct current quality, eligibility, manuscript-use and duplicate states from the artifact record plus decision history.
+- smaf-data-decide: append an author-approved or pre-approved-rule decision. The command refuses agent-originated decisions to include/exclude data from analysis or manuscript use.
+
+Example:
+
+    smaf-register-data --project-root PROJECT --file INCOMING_FOLDER --source-class instrument_raw --received-from instrument_system
+    smaf-data-status --project-root PROJECT
+    smaf-data-decide --project-root PROJECT --artifact-id ART-ID --decision-type manuscript_use --new-value not_used --reason "Author rationale" --decided-by author --author-approval
+
+The registry stores one JSON artifact record, decision record or event per file. These records are not edited in place. This is the initial local registry implementation; automatic dependency propagation and full project-state materialization are not yet implemented.
+
+## 8. Confidentiality and storage
 
 Research data remain in the user's project workspace and do not belong in the SMAF framework repository. Use .gitignore and/or a separate private project repository. Do not publish original datasets, author information, credentials, or confidential manuscripts as part of framework development.
 

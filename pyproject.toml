@@ -18,6 +18,9 @@ dev = ["pytest>=8.0", "ruff>=0.6"]
 [project.scripts]
 smaf-audit-submission = "smaf.audit_submission:main"
 smaf-inventory = "smaf.ingestion.inventory:main"
+smaf-register-data = "smaf.project.registry:register_main"
+smaf-data-decide = "smaf.project.registry:decide_main"
+smaf-data-status = "smaf.project.registry:status_main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

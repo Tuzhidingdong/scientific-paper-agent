@@ -35,7 +35,21 @@ All user-supplied files are registered as original_as_received and must remain b
 
 SMAF must retain failed, suspect, duplicated and unused files. Quality status, analysis eligibility and manuscript-use status are independent fields. An exclusion needs a reason and author approval or a pre-approved study rule.
 
-Current release provides the governance policy, record schemas and templates. The automated append-only artifact registry/decision manager is a separate implementation item; do not claim it is already an installed CLI.
+Register files from a folder or individual files:
+
+    smaf-register-data --project-root "E:\Research\Paper1" --file "E:\Incoming\Batch1" --source-class instrument_raw --received-from instrument_system --instrument "Instrument name"
+
+For a previously processed author file, use --source-class author_processed. The command copies each file into the immutable source store and records its hash. It does not decide whether the data are good or should be used in the manuscript.
+
+Inspect current records:
+
+    smaf-data-status --project-root "E:\Research\Paper1"
+
+Record an author decision only after the author has decided:
+
+    smaf-data-decide --project-root "E:\Research\Paper1" --artifact-id ART-... --decision-type manuscript_use --new-value not_used --reason "Outside the scope of this manuscript" --decided-by author --author-approval
+
+The data registry is append-only. The dependency-state engine and automatic reconciliation of manuscript text/figures after data replacement remain future implementation work.
 
 ## 4. Core academic baseline
 

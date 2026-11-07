@@ -51,7 +51,7 @@ Worker A is the only manuscript content writer. Create a new version or traceabl
 
 ## 5. Data registry and decision authority
 
-Read docs/data_governance.md and use schemas/data_artifact.schema.json and schemas/data_decision.schema.json.
+Read docs/data_governance.md and use schemas/data_artifact.schema.json and schemas/data_decision.schema.json. Register incoming files with smaf-register-data, inspect state with smaf-data-status, and record human/approved-rule decisions with smaf-data-decide.
 
 Distinguish:
 - scientific source class (instrument raw, instrument export, author-processed, computational result, etc.);

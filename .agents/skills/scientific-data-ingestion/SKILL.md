@@ -28,15 +28,16 @@ Use this skill whenever new files arrive in an existing manuscript project or th
 ## Intake sequence
 
 1. Identify new files or directories and create an intake batch ID.
-2. Copy bytes into the project's immutable source store without moving/deleting the author's supplied files. Verify source and stored-copy hashes match.
-3. Create one artifact record per file using schemas/data_artifact.schema.json. Link sidecars, sample/experiment IDs and exact duplicates when known.
-4. Do not set quality, analysis eligibility or manuscript-use status to accepted merely because a file parsed successfully.
-5. Run deterministic inventory and conservative format identification.
-6. For OpenReadout-compatible files, batch files with the same action using multiple paths and --jsonl. Preserve per-file reports and non-zero exit codes.
-7. Route specialist formats only through registered tools. If parsing is partial or ambiguous, retain the source and create an author-action item.
-8. Create derived artifacts for exports/conversions and record all parent artifact IDs, methods, tool versions, configs and output hashes.
-9. Write an ingestion report showing new files, duplicates, changed files, unknowns, parse failures, warnings and metadata gaps.
-10. Leave data eligibility and manuscript inclusion undecided until the applicable quality review and author decisions are recorded.
+2. Register new inputs through smaf-register-data. The command copies bytes into data/original_received/ without moving/deleting the author's supplied files, verifies source and stored-copy SHA-256 values, and creates one immutable artifact record per file.
+3. Directories are traversed recursively. Exact byte duplicates receive an exact_duplicate relationship while their source copies and intake records are retained. A changed file with the same name receives a new artifact ID.
+4. Inspect current records using smaf-data-status. Use smaf-data-decide only for an explicit author decision or an approved study rule.
+5. Do not set quality, analysis eligibility or manuscript-use status to accepted merely because a file parsed successfully.
+6. Run deterministic inventory and conservative format identification.
+7. For OpenReadout-compatible files, batch files with the same action using multiple paths and --jsonl. Preserve per-file reports and non-zero exit codes.
+8. Route specialist formats only through registered tools. If parsing is partial or ambiguous, retain the source and create an author-action item.
+9. Create derived artifacts for exports/conversions and record all parent artifact IDs, methods, tool versions, configs and output hashes.
+10. Write an ingestion report showing new files, duplicates, changed files, unknowns, parse failures, warnings and metadata gaps.
+11. Leave data eligibility and manuscript inclusion undecided until the applicable quality review and author decisions are recorded.
 
 ## Duplicate and exclusion policy
 
