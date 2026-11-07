@@ -21,6 +21,19 @@ Use this skill when the user requests scientific interpretation, data analysis, 
 11. If the user requests integration or a full-paper draft, reconcile all current project materials and stale dependencies before drafting the requested scope.
 12. Worker A alone edits manuscript content. Respond to Worker B/Worker C findings only when those reports are part of the current task or author instruction.
 
+## Figure appearance standard — mandatory
+
+Before generating or editing any figure, read and apply docs/scientific_figure_standard.md. This is a framework-wide hard default, not optional aesthetic advice.
+
+- Use styles/smaf_publication.mplstyle for Matplotlib figures. Do not recreate the style by memory or invent per-figure typography, palette, line widths or export settings.
+- Set physical dimensions explicitly to the standard single-column (89 mm) or double-column (183 mm) width, with height no greater than 170 mm unless the target journal requires otherwise.
+- Use Arial (with documented Helvetica/Liberation Sans fallback), 7 pt ordinary text, 5 pt minimum, 8 pt bold panel letters, the Wong palette, and the prescribed line/marker settings.
+- Keep recurring sample/material/condition colours stable across all figures in the same manuscript.
+- Export editable PDF/SVG for vector content. Retain high-resolution raster output when needed; use the content-specific resolution requirements in the standard.
+- Preserve the plotting source, figure specification, source artifact IDs/hashes, software versions and QC result with each generated figure.
+- Do not override the global style for convenience. Any exception must be justified in the figure specification and checked against the selected journal's official instructions.
+- Do not claim a figure passed visual quality checks merely because the script ran. Mark non-automatable layout/legibility checks NEEDS_VISUAL_REVIEW.
+
 ## Data and modality safeguards
 - Keep file ingestion, numerical processing and scientific interpretation as separate recorded stages.
 - Never modify original_as_received artifacts. Derived outputs must record their parent artifact IDs.
