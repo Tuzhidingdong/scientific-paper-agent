@@ -77,6 +77,146 @@ def _parse_output(value: str) -> tuple[str, str]:
     return kind, path
 
 
+FIGURE_EXTENSIONS = {".pdf", ".svg", ".tif", ".tiff", ".png"}
+FIGURE_WIDTHS_MM = {"one_third": 61.0, "single_column": 89.0, "double_column": 183.0}
+
+
+def _safe_report_path(root: Path, value: str | Path) -> Path:
+    candidate = Path(value).expanduser()
+    if not candidate.is_absolute():
+        candidate = root / candidate
+    return _safe_file(root, candidate)
+
+
+def _is_figure_output(output: dict[str, Any]) -> bool:
+    path = Path(output["relative_path"])
+    if path.suffix.lower() not in FIGURE_EXTENSIONS:
+        return False
+    if output.get("kind") == "figure":
+        return True
+    if any(part.casefold() in {"figure", "figures"} for part in path.parts[:-1]):
+        return True
+    return bool(re.match(r"^(?:figure|fig)[-_. ]?\\d+", path.stem, re.IGNORECASE))
+
+
+def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]]) -> list[str]:
+    """Hard-gate every delivered figure on its real companion QC report.
+
+    This deliberately detects image outputs by kind, folder, and filename so
+    changing KIND=figure to KIND=other does not bypass the gate.
+    """
+    candidates = [item for item in outputs if _is_figure_output(item)]
+    if not candidates:
+        return []
+
+    output_paths = {item["relative_path"] for item in outputs}
+    stems = {Path(item["relative_path"]).with_suffix("").as_posix() for item in candidates}
+    verified: list[str] = []
+    for stem_text in sorted(stems):
+        stem = Path(stem_text)
+        qc_relative = stem.with_suffix(".qc.json").as_posix()
+        if qc_relative not in output_paths:
+            raise PermissionError(
+                f"FIGURE_QC_GATE: figure {stem_text} has no companion {qc_relative} in the worker result. "
+                "Use smaf.figures.quality.export_figure; direct savefig output is not deliverable."
+            )
+        qc_path = _safe_file(project_root, qc_relative)
+        try:
+            report = json.loads(qc_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            raise ValueError(f"FIGURE_QC_GATE: cannot read {qc_relative}: {exc}") from exc
+
+        if report.get("status") != "PASS_WITH_VISUAL_REVIEW":
+            raise PermissionError(
+                f"FIGURE_QC_GATE: {qc_relative} status must be PASS_WITH_VISUAL_REVIEW."
+            )
+        profile = report.get("profile")
+        if profile not in FIGURE_WIDTHS_MM:
+            raise ValueError(f"FIGURE_QC_GATE: invalid width profile in {qc_relative}: {profile!r}")
+        width = report.get("width_mm")
+        height = report.get("height_mm")
+        dpi = report.get("raster_dpi")
+        if not isinstance(width, (int, float)) or abs(width - FIGURE_WIDTHS_MM[profile]) > 0.5:
+            raise ValueError(f"FIGURE_QC_GATE: wrong physical width in {qc_relative}")
+        if not isinstance(height, (int, float)) or not 0 < height <= 230:
+            raise ValueError(f"FIGURE_QC_GATE: figure height exceeds 230 mm or is invalid in {qc_relative}")
+        if not isinstance(dpi, (int, float)) or dpi < 600:
+            raise ValueError(f"FIGURE_QC_GATE: raster DPI must be at least 600 in {qc_relative}")
+        if (
+            report.get("font_family") != "Arial"
+            or report.get("text_pt") != 7.0
+            or report.get("panel_label_pt") != 8.0
+            or str(report.get("text_colour", "")).upper() != "#000000"
+        ):
+            raise ValueError(f"FIGURE_QC_GATE: typography/colour declaration is invalid in {qc_relative}")
+
+        artifact_ids = report.get("source_artifact_ids")
+        source_hashes = report.get("source_hashes")
+        if (
+            not isinstance(artifact_ids, list) or not artifact_ids
+            or not isinstance(source_hashes, list) or len(source_hashes) != len(artifact_ids)
+            or any(not isinstance(h, str) or not re.fullmatch(r"[a-f0-9]{64}", h) for h in source_hashes)
+        ):
+            raise ValueError(f"FIGURE_QC_GATE: source artifact provenance is missing/invalid in {qc_relative}")
+        if not isinstance(report.get("figure_spec"), dict) or not report["figure_spec"]:
+            raise ValueError(f"FIGURE_QC_GATE: figure_spec is missing in {qc_relative}")
+
+        source_script_value = report.get("source_script")
+        if not isinstance(source_script_value, str) or not source_script_value.strip():
+            raise ValueError(f"FIGURE_QC_GATE: source_script is missing in {qc_relative}")
+        source_script = _safe_report_path(project_root, source_script_value)
+        source_script_relative = source_script.relative_to(project_root).as_posix()
+        if source_script_relative not in output_paths:
+            raise PermissionError(
+                f"FIGURE_QC_GATE: plotting script {source_script_relative} must be included in the worker result."
+            )
+
+        files = report.get("files")
+        if not isinstance(files, dict):
+            raise ValueError(f"FIGURE_QC_GATE: files map is missing in {qc_relative}")
+        for extension in ("pdf", "svg", "tif", "png"):
+            expected = stem.with_suffix(f".{extension}").as_posix()
+            if expected not in output_paths:
+                raise PermissionError(
+                    f"FIGURE_QC_GATE: missing required {extension.upper()} output {expected}."
+                )
+            reported = files.get(extension)
+            if not isinstance(reported, str):
+                raise ValueError(f"FIGURE_QC_GATE: {extension} path missing in {qc_relative}")
+            reported_path = _safe_report_path(project_root, reported)
+            if reported_path.relative_to(project_root).as_posix() != expected:
+                raise ValueError(
+                    f"FIGURE_QC_GATE: {extension} path in {qc_relative} does not match {expected}."
+                )
+            if not reported_path.is_file() or reported_path.stat().st_size == 0:
+                raise ValueError(f"FIGURE_QC_GATE: missing/empty {extension} output: {expected}")
+
+        tif_path = _safe_file(project_root, stem.with_suffix(".tif"))
+        try:
+            from PIL import Image
+            with Image.open(tif_path) as image:
+                actual_dpi = image.info.get("dpi", (0, 0))
+                expected_px = (round(width / 25.4 * dpi), round(height / 25.4 * dpi))
+                if image.mode not in {"RGB", "RGBA"}:
+                    raise ValueError(f"FIGURE_QC_GATE: TIFF must be RGB/RGBA, found {image.mode}")
+                if not actual_dpi or min(actual_dpi) < dpi * 0.98:
+                    raise ValueError(f"FIGURE_QC_GATE: TIFF DPI metadata is below {dpi}")
+                if abs(image.width - expected_px[0]) > 2 or abs(image.height - expected_px[1]) > 2:
+                    raise ValueError(
+                        f"FIGURE_QC_GATE: TIFF pixel dimensions {image.size} differ from expected {expected_px}"
+                    )
+        except ImportError as exc:
+            raise RuntimeError(
+                'FIGURE_QC_GATE: Pillow is required; install SMAF with the "plotting" extra.'
+            ) from exc
+        except OSError as exc:
+            raise ValueError(f"FIGURE_QC_GATE: TIFF cannot be read: {exc}") from exc
+
+        verified.append(qc_relative)
+    return verified
+
+
+
 class SMAFBridge:
     """Create immutable task contracts and verify immutable worker results."""
 
@@ -235,6 +375,13 @@ class SMAFBridge:
                 "status_polling": False,
                 "acknowledgement_round_trips": 0,
             },
+            "quality_gates": {
+                "figure_export": "smaf.figures.quality.export_figure",
+                "figure_qc_report_required": True,
+                "figure_qc_status": "PASS_WITH_VISUAL_REVIEW",
+                "required_exports": ["pdf", "svg", "tif", "png"],
+                "no_direct_savefig_delivery": True,
+            },
             "routing": {
                 "model_call_required": execution_lane != "deterministic_local",
                 "worker_manager_required": execution_lane == "model_worker",
@@ -280,6 +427,7 @@ class SMAFBridge:
             "constraints": packet["constraints"],
             "manuscript_blueprint": packet.get("manuscript_blueprint"),
             "communication_policy": packet["communication_policy"],
+            "quality_gates": packet.get("quality_gates", {}),
         }
 
     @staticmethod
@@ -349,6 +497,8 @@ class SMAFBridge:
                 "sha256": _sha256(path),
             })
 
+        figure_qc_reports = _validate_figure_qc_outputs(self.project_root, outputs)
+
         result_path = self.results_root / f"{handoff_id}.json"
         if result_path.exists():
             raise FileExistsError(f"result already recorded for handoff: {handoff_id}")
@@ -377,6 +527,7 @@ class SMAFBridge:
             "status": status,
             "summary": summary.strip(),
             "output_files": outputs,
+            "quality_gate_results": {"figure_qc_reports_verified": figure_qc_reports},
             "changed_node_ids": sorted(set(changed_node_ids)),
             "stale_node_ids": sorted(set(stale_node_ids)),
             "open_items": list(open_items),
@@ -472,6 +623,7 @@ class SMAFBridge:
             if actual_size != output["size_bytes"] or actual_hash != output["sha256"]:
                 raise IOError(f"worker output changed after result creation: {output['relative_path']}")
             verified_outputs.append(output["relative_path"])
+        figure_qc_reports = _validate_figure_qc_outputs(self.project_root, result.get("output_files", []))
         return {
             **result,
             "verification": {
@@ -479,6 +631,7 @@ class SMAFBridge:
                 "worker_role_matches": True,
                 "output_files_verified": len(verified_outputs),
                 "verified_output_paths": verified_outputs,
+                "figure_qc_reports_verified": figure_qc_reports,
                 "ready_for_antigravity_integration": result["status"] == "completed",
             },
         }
