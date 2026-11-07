@@ -5,6 +5,8 @@ import argparse
 import json
 import math
 import sys
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -47,13 +49,20 @@ def validate_figure(fig: Any, profile: str, *, allow_title: bool = False) -> lis
     except Exception:
         errors.append({"code": "FONT_NOT_AVAILABLE", "detail": "Arial is not installed or discoverable"})
 
+    if _rgba(fig.get_facecolor()) != (1.0, 1.0, 1.0, 1.0):
+        errors.append({"code": "FIGURE_BACKGROUND", "detail": "figure background must be opaque white"})
     for ax_index, ax in enumerate(fig.axes):
+        if _rgba(ax.get_facecolor()) != (1.0, 1.0, 1.0, 1.0):
+            errors.append({"code": "AXES_BACKGROUND", "detail": f"axes[{ax_index}] background must be opaque white"})
         if ax.get_title().strip() and not allow_title:
             errors.append({"code": "IN_PLOT_TITLE", "detail": f"axes[{ax_index}] has an overall title"})
-        artists = [ax.xaxis.label, ax.yaxis.label, *ax.get_xticklabels(), *ax.get_yticklabels()]
+        artists = [ax.xaxis.label, ax.yaxis.label, ax.xaxis.get_offset_text(), ax.yaxis.get_offset_text(),
+                   *ax.get_xticklabels(), *ax.get_yticklabels()]
         artists.extend(ax.texts)
         if ax.get_legend():
             artists.extend(ax.get_legend().get_texts())
+            if ax.get_legend().get_title().get_text().strip():
+                artists.append(ax.get_legend().get_title())
         for item in artists:
             if not item.get_visible() or not item.get_text().strip():
                 continue
@@ -105,6 +114,9 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
     fig.savefig(paths["tif"], format="tiff", dpi=dpi)
     fig.savefig(paths["png"], format="png", dpi=dpi)
     with Image.open(paths["tif"]) as image:
+        expected_px = (round(fig.get_figwidth() * dpi), round(fig.get_figheight() * dpi))
+        if image.size != expected_px:
+            raise ValueError(f"TIFF_PIXEL_DIMENSIONS_FAILED: found {image.size}, expected {expected_px}")
         dpi_info = image.info.get("dpi", (0, 0))
         if not dpi_info or min(dpi_info) < dpi * 0.98:
             raise ValueError(f"TIFF_DPI_CHECK_FAILED: found {dpi_info}, expected {dpi}")
@@ -113,6 +125,13 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
     for path in paths.values():
         if not path.exists() or path.stat().st_size == 0:
             raise ValueError(f"OUTPUT_MISSING_OR_EMPTY: {path}")
+    font_audit = "NEEDS_EXTERNAL_CHECK"
+    pdffonts = shutil.which("pdffonts")
+    if pdffonts:
+        result = subprocess.run([pdffonts, str(paths["pdf"])], capture_output=True, text=True, check=False)
+        if result.returncode != 0 or "Arial" not in result.stdout:
+            raise ValueError("PDF_FONT_EMBEDDING_FAILED: pdffonts did not confirm Arial")
+        font_audit = "Arial detected by pdffonts; inspect embedding flags"
     report = {
         "status": "PASS_WITH_VISUAL_REVIEW",
         "profile": profile,
@@ -128,6 +147,7 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
         "figure_spec": metadata.get("figure_spec"),
         "files": {key: str(path) for key, path in paths.items()},
         "visual_review": "NEEDS_VISUAL_REVIEW",
+        "pdf_font_audit": font_audit,
         "notes": metadata.get("notes", []),
     }
     stem.with_suffix(".qc.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -147,7 +167,16 @@ def main() -> int:
     files = report.get("files", {})
     missing = sorted(required - set(files))
     invalid = [name for name in required if name in files and (not Path(files[name]).is_file() or Path(files[name]).stat().st_size == 0)]
-    if report.get("status") != "PASS_WITH_VISUAL_REVIEW" or missing or invalid:
+     tiff_dpi_ok = False
+    if "tif" in files and Path(files["tif"]).is_file():
+        try:
+            from PIL import Image
+            with Image.open(files["tif"]) as image:
+                dpi = image.info.get("dpi", (0, 0))
+                tiff_dpi_ok = bool(dpi and min(dpi) >= float(report.get("raster_dpi", 600)) * 0.98)
+        except Exception:
+            tiff_dpi_ok = False
+    if report.get("status") != "PASS_WITH_VISUAL_REVIEW" or missing or invalid or not tiff_dpi_ok:
         print(json.dumps({"status": "FAIL", "missing": missing, "invalid": invalid}, indent=2))
         return 1
     print(json.dumps(report, ensure_ascii=False, indent=2))
