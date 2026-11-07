@@ -13,6 +13,7 @@
     "status",
     "summary",
     "output_files",
+    "quality_gate_results",
     "changed_node_ids",
     "stale_node_ids",
     "open_items"
@@ -106,6 +107,17 @@
         },
         "additionalProperties": false
       }
+    },
+    "quality_gate_results": {
+      "type": "object",
+      "required": ["figure_qc_reports_verified"],
+      "properties": {
+        "figure_qc_reports_verified": {
+          "type": "array",
+          "items": {"type": "string"}
+        }
+      },
+      "additionalProperties": false
     },
     "changed_node_ids": {
       "type": "array",
