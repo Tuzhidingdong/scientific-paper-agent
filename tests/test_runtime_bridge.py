@@ -12,7 +12,9 @@ from smaf.runtime.bridge import SMAFBridge
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _project(tmp_path: Path) -> tuple[Path, str]:
+def _project(
+    tmp_path: Path, manuscript_output_contract: dict | None = None
+) -> tuple[Path, str]:
     root = tmp_path / "paper"
     root.mkdir()
     manager = ProjectState(root)
@@ -22,6 +24,7 @@ def _project(tmp_path: Path) -> tuple[Path, str]:
         scope={"artifact_ids": ["ART-XRD-1"], "manuscript_locations": []},
         expected_outputs=["analysis report"],
         constraints=["Do not modify manuscript content."],
+        manuscript_output_contract=manuscript_output_contract,
     )
     manager.transition_change_request(
         request["request_id"], new_status="in_progress", reason="Dispatching the requested task."
@@ -739,7 +742,13 @@ def test_figure_qc_gate_rejects_style_loaded_after_plot_creation(tmp_path: Path)
 def test_worker_a_docx_rejects_internal_qc_material_even_when_labelled_other(tmp_path: Path) -> None:
     from docx import Document
 
-    root, request_id = _project(tmp_path)
+    contract = {
+        "document_class": "academic_section", "article_type": "original_research",
+        "requested_components": ["results"],
+        "explicit_exclusions": [], "journal_profile": None,
+        "no_unrequested_components": True, "no_internal_production_or_audit_material": True,
+    }
+    root, request_id = _project(tmp_path, contract)
     bridge = SMAFBridge(root)
     receipt = bridge.prepare(
         request_id=request_id, target="worker_a", objective="Create a scoped manuscript fragment."
@@ -766,7 +775,13 @@ def test_worker_a_docx_rejects_blue_or_non_tnr_runs(tmp_path: Path) -> None:
     from docx.shared import RGBColor
     from smaf.manuscript.formatting import create_template
 
-    root, request_id = _project(tmp_path)
+    contract = {
+        "document_class": "academic_section", "article_type": "original_research",
+        "requested_components": ["results"],
+        "explicit_exclusions": [], "journal_profile": None,
+        "no_unrequested_components": True, "no_internal_production_or_audit_material": True,
+    }
+    root, request_id = _project(tmp_path, contract)
     bridge = SMAFBridge(root)
     receipt = bridge.prepare(
         request_id=request_id, target="worker_a", objective="Create a scoped manuscript fragment."
@@ -788,14 +803,27 @@ def test_worker_a_docx_rejects_blue_or_non_tnr_runs(tmp_path: Path) -> None:
 
 
 def test_worker_a_accepts_normalised_academic_docx_and_records_both_gates(tmp_path: Path) -> None:
-    from smaf.manuscript.formatting import create_template, audit_docx_typography
+    from docx import Document
+    from smaf.manuscript.formatting import normalise_document_file, audit_docx_typography
 
-    root, request_id = _project(tmp_path)
+    contract = {
+        "document_class": "academic_section", "article_type": "original_research",
+        "requested_components": ["results"],
+        "explicit_exclusions": [], "journal_profile": None,
+        "no_unrequested_components": True, "no_internal_production_or_audit_material": True,
+    }
+    root, request_id = _project(tmp_path, contract)
     bridge = SMAFBridge(root)
     receipt = bridge.prepare(
         request_id=request_id, target="worker_a", objective="Create a scoped manuscript fragment."
     )
-    output = create_template(root / "manuscript" / "clean_fragment.docx")
+    source = root / "manuscript" / "source_fragment.docx"
+    source.parent.mkdir(parents=True, exist_ok=True)
+    document = Document()
+    document.add_paragraph("Results", style="Heading 1")
+    document.add_paragraph("The requested result is reported here.")
+    document.save(source)
+    output = normalise_document_file(source, root / "manuscript" / "clean_fragment.docx")
     assert audit_docx_typography(output)["status"] == "PASS"
     bridge.complete(
         handoff_id=receipt["handoff_id"],
