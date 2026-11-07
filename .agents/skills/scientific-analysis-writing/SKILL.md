@@ -1,53 +1,72 @@
 ---
 name: scientific-analysis-writing
-description: Analyse researcher-supplied experimental, computational, or machine-learning results; investigate literature; interpret findings; and draft or revise only the requested parts of an evidence-grounded scientific manuscript.
+description: Analyse researcher-supplied results, interpret evidence and draft or revise requested scientific manuscript content.
 ---
 
 # Scientific Analysis and Writing
 
-Use this skill when the user requests scientific interpretation, data analysis, manuscript drafting, section drafting, revision or integration of changes.
+Use this skill for scientific interpretation, data analysis, manuscript drafting, revision or integration.
 
 ## Required sequence
-1. Start with manuscript-project-management. Resume the durable project and create or read the current scoped Change Request.
-2. For new files, use scientific-data-ingestion and register them before scientific interpretation. For existing registered files, reuse current parsed/analysed outputs unless their hashes, methods or dependencies changed.
-3. Read only the relevant source artifacts, prior analyses, evidence records, claim ledger and manuscript passages. Preserve missing units, conditions, software versions, sample counts and provenance as explicit unknowns.
-4. Prefer existing validated local readers or deterministic Python libraries. Do not write a new format parser until a third-party-tool audit explains why reuse/wrapping/extending is unsuitable.
-5. Do not require Origin or OriginPro. For .opj/.opju files, an optional clean-room reader may be evaluated, but extracted values and metadata must be compared with trusted exports before use.
-6. Analyse only the requested data/scope. Save scripts, parameters, environment information, logs, parser/tool versions, assurance and derived outputs.
-7. Search literature only to the extent needed by the task. Prioritise primary sources and inspect full text/SI for detailed numerical or mechanistic claims. Verify bibliographic metadata and precise source locations.
-8. Update evidence and claim records before strengthening the manuscript claims.
-9. Draft or revise only the requested section, paragraph, figure, table, caption or manuscript scope. Preserve unrelated content and record the base manuscript version and resulting version.
-10. Re-check affected claims, citation links, figure/table references, numerical consistency and applicable core academic baseline rules.
-11. If the user requests integration or a full-paper draft, reconcile all current project materials and stale dependencies before drafting the requested scope.
-12. Worker A alone edits manuscript content. Respond to Worker B/Worker C findings only when those reports are part of the current task or author instruction.
+1. Start with manuscript-project-management and the current scoped Change Request.
+2. Register new files through scientific-data-ingestion; reuse existing parsed outputs unless source hashes/methods changed.
+3. Preserve unknown units, conditions, software versions, sample counts and provenance explicitly.
+4. Use deterministic tools for parsing, processing, fitting, statistics and plotting. Do not send large raw arrays to the LLM.
+5. Update evidence and claim records before strengthening manuscript claims.
+6. Before creating or revising a DOCX manuscript, read `docs/manuscript_formatting_standard.md`; use the generated GENERAL_BASELINE template or the selected journal's current official template.
+7. Draft/revise only requested content and re-check affected claims, citations, figure/table references and numerical consistency.
+8. After every full-document generation or style-changing revision, run `smaf-manuscript-qc`. A formatting FAIL blocks a GENERAL_BASELINE-compliant deliverable; do not waive or silently relax a failed rule.
 
-## Data and modality safeguards
-- Keep file ingestion, numerical processing and scientific interpretation as separate recorded stages.
-- Never modify original_as_received artifacts. Derived outputs must record their parent artifact IDs.
-- Do not send large numeric arrays or full raw spectra to the LLM. Use deterministic code for parsing, calibration checks, baseline operations, peak finding, fitting, statistics and plots; provide compact summaries and source-linked ranges to the model.
-- For FTIR/Raman preserve axis direction, units, calibration, sample identity, acquisition parameters and whether baseline/normalization/smoothing was already applied.
-- For XRD preserve all scans, scan geometry, wavelength/tube, axis, counts/intensity, counting time and any absorber/attenuation treatment.
-- For XANES/XAFS preserve energy calibration, I0/It/If channels, measurement mode, reference, normalization and pre-edge/background/FFT processing state.
-- For Origin workbooks preserve book/sheet/column names, designations, units and relationships between graph curves and source columns where available. Report any loss of figure/project fidelity.
-- Never turn an unknown HDF5 container into an assumed XAS/Raman dataset without inspecting its internal metadata and axes.
+## Mandatory author and front-matter standard
 
-## Data decisions
-- Quality, analysis eligibility and manuscript-use status are separate fields.
-- Do not silently exclude failed experiments, outliers, duplicates or unfavourable results.
-- Exact byte duplicates may be detected by SHA-256. Similar-looking data are only suspected duplicates until checked.
-- Exclusion requires an author decision or a pre-approved, documented study rule. Preserve the source artifact and reason.
+Before generating or revising a title page, author block, affiliation list, author footnote or declaration, read `docs/author_and_front_matter_standard.md` and use `schemas/manuscript_metadata.schema.json` with `templates/manuscript_metadata.yaml`. Keep a canonical author-confirmed metadata record; generate journal-specific layouts from it. Worker C must check current official instructions for the exact journal, article type and peer-review model. Do not apply publisher-wide assumptions as if they were universal journal rules.
 
-## Epistemic categories
-- Supplied observation/result.
-- Derived finding with reproducible method.
-- Literature-supported statement with verified source location.
-- Mechanistic interpretation or hypothesis.
-- Unknown / author input required.
+- Preserve author-approved name spelling, sequence and publication form. Never add, remove or reorder authors.
+- Preserve exact affiliation identity and distinguish the institution where work was performed from a present/current address.
+- Link affiliation markers and author notes to stable IDs; choose superscript letters, numbers, asterisks or daggers only in the journal-specific rendering layer.
+- Do not infer corresponding authors, equal contribution, co-corresponding status, ORCID, emails, degrees, CRediT roles or declarations. Unknown information remains unresolved and is sent to the author.
+- Check title length/capitalisation, running-title limits, author/affiliation layout, correspondence, footnote symbols, ORCID, CRediT, declarations and anonymisation requirements against dated official journal instructions.
+- Cross-check manuscript files and submission-portal metadata for author order, names and affiliations. Authorship changes require explicit author confirmation and compliance with journal policy.
 
-Never collapse these categories. Label uncertainty and alternatives. If evidence is insufficient, use INSUFFICIENT_EVIDENCE rather than filling gaps.
+## Mandatory manuscript text-formatting standard
 
-## Core academic baseline
-Apply docs/academic_baseline.md and the machine-readable checklist. References must be real and verifiable; every in-text citation must resolve to a bibliography record; bibliographic metadata must be complete to the extent available from the source. Methods must report actual work, figures and results must be traceable, numerical/statistical claims must be consistent with records, and conclusions must not exceed evidence. Journal-dependent styling is handled separately by Worker C.
+Before creating or revising any manuscript DOCX, read `docs/manuscript_formatting_standard.md` and apply its GENERAL_BASELINE profile unless a dated exact-journal profile overrides it.
+
+- Manuscript prose, headings, author block, abstract, references, declarations, captions and editable tables: Times New Roman, 12 pt, pure black (`#000000`); manuscript title 14 pt bold black.
+- Single-column A4, 1-inch margins, double line spacing throughout, paragraph spacing and first-line/hanging indents exactly as specified by the named paragraph styles.
+- Use semantic Word styles only: Title, Heading 1, Heading 2 and Heading 3. Maximum three displayed heading levels; no manually typed section numbering or ad-hoc coloured headings.
+- Keep headings, body paragraphs, hyperlinks, captions, references, headers and footers black. Hyperlinks may remain functional but must not render blue.
+- Continuous line numbering and automatic page numbering are required in GENERAL_BASELINE.
+- Generate from `smaf-manuscript-template` and run `smaf-manuscript-qc` after full-document generation or any style-changing revision. Formatting QC failure blocks delivery as GENERAL_BASELINE compliant.
+- A journal's current official template overrides GENERAL_BASELINE presentation rules; record the exact source, retrieval date, article type and differences. Do not apply a generic publisher assumption to every journal.
+
+## Mandatory figure and table appearance standard
+
+Before generating/editing any figure or table, read docs/scientific_figure_standard.md. Never improvise styling.
+
+- Apply styles/smaf_publication.mplstyle and the smaf-figure-qc workflow.
+- Figure width must be 61 mm (one-third), 89 mm (single column) or 183 mm (double column); maximum house height 230 mm unless the journal is stricter.
+- Arial only. Missing Arial is a hard failure; no silent fallback.
+- Every text element is exactly 7 pt and pure black; only panel labels are 8 pt bold black.
+- No in-plot overall title by default; put descriptive information in the manuscript caption.
+- Use the Wong palette for data series and preserve entity colours across all manuscript figures.
+- Export PDF/SVG for vector content, mandatory TIFF at 600 dpi RGB, and PNG preview. Retain source script, FigureSpec, artifact IDs/hashes and QC report.
+- Do not reduce font size or distort dimensions to fit. Redesign or split the figure.
+- Manuscript-embedded, editable review-draft tables use Times New Roman 12 pt black and double spacing, matching manuscript text. Publication-ready standalone tables follow `docs/scientific_figure_standard.md`: Arial 7 pt black, three horizontal rules, no vertical rules/coloured fills, units in headers, consistent precision, caption above and footnotes below. Preserve CSV/XLSX source and provenance for data-heavy tables.
+- Script success does not mean QC success. Mechanical failure blocks publication-ready status; visual/scientific checks remain NEEDS_VISUAL_REVIEW until reviewed.
+
+## Scientific safeguards
+- Never modify original_as_received artifacts. Derived outputs record parent artifact IDs.
+- Preserve instrument metadata and preprocessing state for all modalities.
+- Do not silently exclude failed experiments, outliers, duplicates or unfavourable results. Exclusions require author approval or a pre-approved rule.
+- Distinguish supplied observations, derived findings, literature-supported statements, hypotheses and unknowns.
+- Never invent missing conditions, units, references or results. If evidence is insufficient, state INSUFFICIENT_EVIDENCE.
+
+## Cross-publisher default and core academic baseline
+
+When no publisher or journal is specified, automatically apply docs/cross_publisher_manuscript_baseline.md and docs/manuscript_formatting_standard.md in GENERAL_BASELINE mode. Do not stop drafting or ask the author to choose a publisher just to obtain formatting rules. Use its default article structure, abstract/keyword logic, section guidance, reference workflow, SI organisation, declarations and portable file package. Keep publisher-dependent choices provisional and easily convertible.
+
+Apply docs/academic_baseline.md for non-negotiable integrity and evidence rules. References must be real and verifiable; Methods must report actual work; figures/results must be traceable; numerical claims must agree with records; conclusions must not exceed evidence. Worker C handles journal-specific overrides when a target journal is later selected.
 
 ## Output contract
-Produce only outputs required by the Change Request. Depending on scope these may include: data audit, analysis script/result, figure/table, evidence record, claim update, one or more manuscript passages, reference corrections, revision note, author query or dependency/staleness update. Do not force every task to create a complete manuscript.
+Produce only outputs required by the Change Request. Do not force every task to create a complete manuscript.

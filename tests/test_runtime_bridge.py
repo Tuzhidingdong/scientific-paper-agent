@@ -333,7 +333,14 @@ def test_worker_a_writing_handoff_requires_and_pins_current_approved_blueprint(t
         "research_question": "Can the model predict the target property?",
         "research_gap": "To be verified against the literature.",
         "proposed_thesis": "The supplied results support a candidate data-driven relationship.",
+        "narrative_arc": [{
+            "step": "Establish the evidence base.",
+            "argument": "The supplied training dataset provides the initial evidence.",
+            "supporting_artifact_ids": [artifact_id],
+            "limitations": ["The broader validity requires separate testing."]
+        }],
         "registered_artifact_ids": [artifact_id],
+        "author_selected_artifact_ids": [artifact_id],
         "potential_contributions": [{
             "statement": "Candidate contribution.",
             "status": "requires_literature_verification",

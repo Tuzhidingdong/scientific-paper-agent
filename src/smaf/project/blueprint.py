@@ -16,6 +16,7 @@ REQUIRED_FIELDS = {
     "research_question",
     "research_gap",
     "proposed_thesis",
+    "narrative_arc",
     "potential_contributions",
     "artifact_assignments",
     "methods_map",
@@ -109,6 +110,12 @@ class BlueprintManager:
                 f"missing={missing}, unknown={unknown}"
             )
 
+        selected = payload.get("author_selected_artifact_ids")
+        if not isinstance(selected, list) or not selected or len(selected) != len(set(selected)):
+            raise ValueError("author_selected_artifact_ids must be a non-empty unique array")
+        if not set(selected).issubset(registered):
+            raise ValueError("author_selected_artifact_ids must refer only to registered artifacts")
+
         assignments = payload.get("artifact_assignments")
         if not isinstance(assignments, list):
             raise ValueError("artifact_assignments must be an array")
@@ -119,6 +126,19 @@ class BlueprintManager:
             raise ValueError(
                 "every registered artifact must be assigned or explicitly marked unassigned; "
                 f"missing={sorted(registered - set(assigned))}, unknown={sorted(set(assigned) - registered)}"
+            )
+        unselected_roles = {
+            item["artifact_id"]: item["proposed_role"]
+            for item in assignments
+            if item["artifact_id"] not in set(selected)
+        }
+        incorrectly_assigned = sorted(
+            artifact_id for artifact_id, role in unselected_roles.items() if role != "unassigned"
+        )
+        if incorrectly_assigned:
+            raise ValueError(
+                "artifacts outside author_selected_artifact_ids must remain unassigned for this manuscript; "
+                f"found={incorrectly_assigned}"
             )
 
         def visit(value: Any, key: str = "") -> None:
@@ -144,12 +164,14 @@ class BlueprintManager:
             if not isinstance(payload[field], str) or not payload[field].strip():
                 raise ValueError(f"{field} must be a non-empty string")
         for field in (
-            "registered_artifact_ids", "potential_contributions", "artifact_assignments",
+            "registered_artifact_ids", "author_selected_artifact_ids", "narrative_arc", "potential_contributions", "artifact_assignments",
             "methods_map", "figure_plan", "paper_outline", "unassigned_artifact_ids",
             "open_questions", "limitations",
         ):
             if not isinstance(payload.get(field), list):
                 raise ValueError(f"{field} must be an array")
+        if not payload["narrative_arc"]:
+            raise ValueError("narrative_arc must contain at least one proposed reasoning step")
         if not payload["paper_outline"]:
             raise ValueError("paper_outline must contain at least one proposed section")
         if not set(payload["unassigned_artifact_ids"]).issubset(

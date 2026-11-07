@@ -122,3 +122,16 @@ Transition the Change Request with smaf-change transition. Do not state that the
 - Pass artifact IDs, file paths, concise summaries and exact task contracts rather than large arrays or entire chat histories.
 - Do not open new model sessions for deterministic per-file operations.
 - Keep the existing Worker Manager as the only worker execution backend.
+
+
+## 10. Author-selected assets and interactive logic revisions (v0.7)
+
+For the complete author-facing interaction protocol, follow the manuscript-logic-design Skill and docs/interactive_manuscript_logic_workflow.md.
+
+The author selects which registered assets are in scope for the proposed paper. Resolve the selection to artifact IDs and show it before semantic interpretation. Do not silently include every registered asset when the author named a subset.
+
+Before any model-assisted image/document interpretation, check the persistent interpretation registry. Reuse a valid record when the source hash, interpretation type, provider/model, prompt version and schema version match. Only interpret selected assets without a valid record. Persist new outputs through smaf-interpretation record. This cache is separate from deterministic extraction cache and does not itself invoke or select a model.
+
+Present the blueprint as a readable scientific argument and a figure/panel map. Every panel needs its proposed source asset(s), intended observation or claim, rationale, confidence and unresolved questions. For each revision requested by the author, explain which claims, narrative steps, figures, captions, methods and manuscript sections are affected, then store a new immutable blueprint version.
+
+Do not produce final publication figures or manuscript prose before explicit approval of the latest blueprint. After approval, use deterministic code for numerical processing and plotting, preserve plotting scripts and provenance, and draft only against the approved evidence map. If the central argument or figure sequence changes, return to blueprint review and approval.

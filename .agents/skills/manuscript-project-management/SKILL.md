@@ -38,6 +38,8 @@ The command captures a metadata snapshot. Supply --manuscript-file for each rele
 
 ## 3. Create and approve the manuscript blueprint before writing
 
+For the author-facing scientific argument and figure/panel allocation, follow the dedicated manuscript-logic-design Skill. It governs selected-asset scope, interpretation-cache reuse, readable blueprint presentation and iterative author revisions. The blueprint is the collaboration surface; do not make the author inspect JSON or source code to understand the proposal.
+
 For a new manuscript, or when the author asks to change the scientific story or figure allocation, do not start prose drafting immediately.
 
 1. Complete deterministic intake and content extraction using the scientific-data-ingestion Skill. Preserve every supplied file and register it.
@@ -128,3 +130,11 @@ Choose the least expensive safe lane:
 Batch related files and operations. Default to file references (project-relative path, size, SHA-256), not inline data or chat history. Use a short brief, compact summary and output files for details. Do not create one handoff per file.
 
 Do not use bridge-level polling or intermediate acknowledgements. The bridge does not launch processes or replace the Worker Manager. Actual token usage is optional and must never be estimated or fabricated.
+
+## 10. Reuse model-assisted asset interpretations
+
+Before any vision or semantic model call, check the saved interpretation registry for the selected artifact and matching source hash, interpretation type, provider/model, prompt version and schema version. Reuse a valid match. Do not call a model again merely because a new manuscript session or Change Request has started.
+
+After a successful interpretation, persist the structured result with smaf-interpretation record. The registry rejects an exact duplicate. It does not invoke models or intercept arbitrary host calls; this Skill and the manuscript-logic-design Skill must enforce lookup-before-call. Never store unpublished research files in the framework repository.
+
+Use deterministic readers and Python for numeric extraction, data validation, statistical calculations and plotting. Use a vision-capable model only for selected images whose visual description is needed. Do not install local models or configure additional providers. OpenCode Go is the only permitted model pool unless the author explicitly authorizes another route.

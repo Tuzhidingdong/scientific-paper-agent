@@ -1,6 +1,6 @@
 # Scientific Manuscript Automation Framework (SMAF)
 
-**A long-lived, evidence-governed workspace for iterative scientific manuscript development.**
+**A long-lived, evidence-governed workspace for interactive scientific manuscript development.**
 
 SMAF supports many rounds of data intake, analysis, writing, correction, evidence replacement, independent review and journal preparation. It is not a one-shot "give it data and submit a paper" generator, nor an autonomous research-execution system.
 
@@ -8,7 +8,7 @@ SMAF supports many rounds of data intake, analysis, writing, correction, evidenc
 
 ## Project-first working model
 
-A manuscript is a persistent project. Each user interaction becomes a scoped Change Request. For a new manuscript, SMAF first inventories and maps the supplied materials, proposes an evidence-linked manuscript blueprint and waits for the author's approval before prose writing. The default is incremental work:
+A manuscript is a persistent project. Each user interaction becomes a scoped Change Request. The author selects the images, datasets and other evidence to consider. SMAF reuses saved asset interpretations, then collaborates with the author on an evidence-linked argument and figure/panel plan. Only after the author approves that logic blueprint does figure production and prose writing begin. The default is incremental work:
 - analyse one dataset without drafting a paper;
 - draft one paragraph or section;
 - add newly received data without reprocessing unrelated materials;
@@ -59,24 +59,30 @@ Failed, suspect, duplicated and unused data remain in the project record. The ag
 The append-only local artifact registry is implemented through smaf-register-data, smaf-data-status and smaf-data-decide. It copies source files, verifies hashes, detects exact duplicates and preserves decision history. Data registration does not automatically infer or create scientific dependency links.
 
 ### 3. Core academic baseline and journal rules
-SMAF has a framework-wide academic baseline in docs/academic_baseline.md. It requires authentic and independently verifiable references, complete available bibliographic metadata, correct in-text citation/reference correspondence, truthful and reproducible Methods, data and figure provenance, accurate statistics/units, transparent data exclusions and evidence-proportionate claims.
+SMAF has a framework-wide academic integrity baseline in docs/academic_baseline.md and a default cross-publisher manuscript preparation standard in docs/cross_publisher_manuscript_baseline.md. When no target journal is specified, Worker A uses the latter in GENERAL_BASELINE mode rather than waiting for publisher selection. It defines portable default structure, title/abstract/keywords, section logic, references workflow, SI, declarations and file packaging; it is not presented as universal journal compliance. It requires authentic and independently verifiable references, complete available bibliographic metadata, correct in-text citation/reference correspondence, truthful and reproducible Methods, data and figure provenance, accurate statistics/units, transparent data exclusions and evidence-proportionate claims.
+
+**Author/title-page metadata is governed by [the SMAF Author and Front-Matter Standard](docs/author_and_front_matter_standard.md) and its canonical [JSON Schema](schemas/manuscript_metadata.schema.json) and [YAML template](templates/manuscript_metadata.yaml).** It preserves author-confirmed facts and applies exact journal-specific rules. **Manuscript text appearance is governed by [the SMAF Manuscript Formatting Standard](docs/manuscript_formatting_standard.md)** (Times New Roman 12 pt black, double-spaced, A4/one-column, fixed named paragraph styles, three heading levels, line/page numbering and DOCX QC). **Figure appearance is governed separately by [the SMAF Scientific Figure Standard](docs/scientific_figure_standard.md).** It defines a common Nature-informed, cross-publisher default for typography, colours, dimensions, line work, resolution and export. Matplotlib workers must use [the shared publication style](styles/smaf_publication.mplstyle); per-figure style improvisation is not allowed. Worker C checks official journal-specific overrides before final submission.
 
 Study-design-specific requirements (ethics, consent, permits, clinical registration, biosafety, specialised reporting) apply conditionally. Worker C separately checks journal-dependent styles and submission rules such as word limits, citation formatting, artwork specifications, headings, file types and upload forms. Journal style cannot waive the core academic baseline.
 
 ## Executable local commands
 
-Install with python -m pip install -e ".[dev,validation]":
+Install with python -m pip install -e ".[dev,validation,manuscript]":
 
+- smaf-audit-submission — existing submission-package mechanical checks.
+- smaf-inventory — file inventory, SHA-256 and conservative format hints.
+- smaf-register-data, smaf-data-status and smaf-data-decide — immutable data intake and decision history.
 - smaf-change create|show|list|transition|snapshot — project snapshots and scoped request lifecycle.
+- smaf-blueprint propose|show|list|status|approve|request-changes — source-linked paper outline, artifact/method/figure mapping and append-only author approval.
+- smaf-interpretation record|show|list|status — persist and reuse model-assisted image/document interpretations without repeating the model call.
 - smaf-dependency add-node|add-edge|remove-edge|mark-current|status — explicit dependency graph.
 - smaf-impact — deterministic STALE propagation to reachable downstream nodes.
-- smaf-register-data, smaf-data-status and smaf-data-decide — immutable data intake and decision history.
-- smaf-blueprint propose|show|list|status|approve|request-changes — source-linked paper outline, artifact/method/figure mapping and append-only author approval.
-- smaf-inventory — file inventory, SHA-256 and conservative format hints.
-- smaf-audit-submission — existing submission-package mechanical checks.
 - smaf-bridge prepare|inspect|complete|collect — low-overhead task/result protocol between Antigravity, OpenCode and Workers.
+- smaf-figure-qc — validate and export publication figures against the SMAF house standard.
+- smaf-manuscript-template — generate an editable Times New Roman GENERAL_BASELINE Word template.
+- smaf-manuscript-qc — mechanically audit DOCX fonts, colour, spacing, margins, line/page numbering and heading hierarchy.
 
-See docs/project_state_and_dependencies.md for state/dependency operations and docs/runtime_bridge.md for the runtime communication policy.
+The author and front-matter standard covers title, author order/names, affiliations, author markers and notes, corresponding authors, ORCID and author declarations. The canonical metadata record is separate from journal-specific display rules; Worker C must check the exact journal and article type against current official instructions. The template contains placeholders only and must never be treated as real author information.\n\nThe manuscript formatter generates editable DOCX drafts and mechanically audits formatting; it does not replace visual review or the exact journal template. The figure style is a reusable Matplotlib profile; it does not yet constitute a standalone plotting engine or an automatic visual-layout validator. See docs/scientific_figure_standard.md for the required workflow and quality-control checklist.
 
 ## Scientific data ingestion
 
@@ -91,7 +97,7 @@ External readers remain optional and are not installed automatically. The existe
 
 ## Repository layout
 
-- .agents/skills/ — project management, scientific data ingestion, analysis/writing and review skills.
+- .agents/skills/ — project management, manuscript logic design, scientific data ingestion, analysis/writing and review skills.
 - agents/ — role definitions.
 - workflows/ — request-scoped manuscript project workflow.
 - schemas/ — contracts for project, data, change requests, handoffs, evidence, claims, review, compliance and tool/format registries.
@@ -99,16 +105,19 @@ External readers remain optional and are not installed automatically. The existe
 - src/smaf/project/ — append-only data registry, project snapshots, Change Requests and dependency graph.
 - src/smaf/runtime/ — immutable task/result handoff protocol.
 - src/smaf/ingestion/ — deterministic inventory, SHA-256 cache and optional OpenReadout wrapper.
+- styles/ — shared plotting style profiles.
 - publisher_guides/ — curated official publisher guidance and journal profiles.
 - templates/ — project, task, data and academic-baseline templates.
 - tests/ — schema, data-registry, project-state, dependency-graph and runtime-bridge tests.
-- docs/ — architecture, project workflow, data governance, academic baseline and tool audits.
+- docs/ — architecture, project workflow, data governance, academic baseline, strict manuscript formatting and figure standard.
 
 Research projects, private data and manuscript materials should live in separate project workspaces/repositories, not in this reusable framework repository.
 
 ## Status
 
-SMAF v0.6 implements the append-only data registry, Change Request/snapshot manager, explicit dependency graph and a filesystem runtime handoff protocol with role-aware result validation. Three execution lanes separate deterministic local work, direct OpenCode agent work and Worker A/B/C jobs. The bridge does not launch processes or replace the existing Worker Manager. Manuscript blueprint proposals account for every registered artifact, record proposed methods/figure/story mappings and require an explicit author approval before Worker A writing handoffs. The bridge pins the approved blueprint and rejects dispatch/collection against a missing or changed approval. Scientific dependency inference, automatic recomputation/manuscript reconciliation, complete citation authenticity resolution and platform-specific process invocation remain future work. The framework is not yet a fully autonomous or production-validated end-to-end manuscript system.
+SMAF v0.7 adds an append-only model-assisted interpretation registry keyed by source hash, interpretation type, model, prompt and schema version; exact duplicate interpretations are rejected. The dedicated manuscript-logic-design Skill defines author-selected asset scope, interpretation reuse, readable figure/panel reasoning and iterative blueprint revision. SMAF v0.7 retains the v0.6 append-only data registry, Change Request/snapshot manager, explicit dependency graph and a filesystem runtime handoff protocol with role-aware result validation. Three execution lanes separate deterministic local work, direct OpenCode agent work and Worker A/B/C jobs. The bridge does not launch processes or replace the existing Worker Manager. Manuscript blueprint proposals account for every registered artifact, record proposed methods/figure/story mappings and require an explicit author approval before Worker A writing handoffs. The bridge pins the approved blueprint and rejects dispatch/collection against a missing or changed approval. Scientific dependency inference, automatic recomputation/manuscript reconciliation, complete citation authenticity resolution and platform-specific process invocation remain future work. The framework is not yet a fully autonomous or production-validated end-to-end manuscript system.
+
+The Manuscript Formatting Standard v1.0 adds a strict Times New Roman 12 pt, black, double-spaced DOCX working-template profile and mechanical formatting QC. The Author and Front-Matter Compliance Standard v1.0 defines canonical author/title/affiliation metadata, publisher-aware profiles and strict no-invention rules. The Cross-Publisher Manuscript Preparation Baseline v1.0 defines default writing and preparation rules when no publisher/journal is named; exact journal instructions override it when later selected. Its schema and template support consistent generation and journal-specific validation. The Scientific Figure and Table Standard v1.1 defines strict Arial 7 pt black text (8 pt bold panel labels), 61/89/183 mm width profiles, 230 mm house height limit, no in-plot title by default, Wong series colours, and mandatory PDF/SVG/TIFF/PNG deliverables. The Matplotlib QC/export module enforces deterministic appearance checks and retains provenance; human visual review remains mandatory. Install it with the optional plotting extra and follow docs/scientific_figure_qc.md for the export workflow.
 
 ## License
 

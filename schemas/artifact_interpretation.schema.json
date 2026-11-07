@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/artifact_interpretation.schema.json",
+  "title": "SMAF Reusable Artifact Interpretation",
+  "type": "object",
+  "required": [
+    "source_artifact_id",
+    "source_sha256",
+    "interpretation_type",
+    "model_provider",
+    "model_id",
+    "prompt_version",
+    "schema_version",
+    "interpretation",
+    "confidence",
+    "limitations"
+  ],
+  "properties": {
+    "source_artifact_id": {
+      "type": "string",
+      "pattern": "^ART-[A-Za-z0-9._-]+$"
+    },
+    "source_sha256": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$"
+    },
+    "interpretation_type": {
+      "enum": [
+        "image_description",
+        "figure_panel_mapping",
+        "document_semantic_summary",
+        "dataset_semantic_summary",
+        "other"
+      ]
+    },
+    "model_provider": {
+      "type": "string",
+      "minLength": 1
+    },
+    "model_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "prompt_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "schema_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "interpreted_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "interpretation": {
+      "type": "object"
+    },
+    "confidence": {
+      "enum": [
+        "high",
+        "medium",
+        "low",
+        "unknown"
+      ]
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "human_verified": {
+      "type": "boolean"
+    },
+    "human_verification_notes": {
+      "type": "string"
+    },
+    "model_usage": {
+      "type": "object",
+      "properties": {
+        "input_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "output_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cached_tokens": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

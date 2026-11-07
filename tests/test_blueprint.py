@@ -25,7 +25,16 @@ def _project(tmp_path: Path) -> tuple[Path, Path, str]:
         "research_question": "Can the model predict the target property?",
         "research_gap": "The gap requires literature verification.",
         "proposed_thesis": "The supplied results may support a data-driven relationship.",
+        "narrative_arc": [
+            {
+                "step": "Establish the evidence base",
+                "argument": "The supplied data identify the system under study.",
+                "supporting_artifact_ids": [artifact_id],
+                "limitations": ["Sample identity requires author confirmation."]
+            }
+        ],
         "registered_artifact_ids": [artifact_id],
+        "author_selected_artifact_ids": [artifact_id],
         "potential_contributions": [
             {
                 "statement": "A candidate contribution from the supplied work.",
@@ -179,3 +188,33 @@ def test_newly_registered_artifacts_make_an_approved_blueprint_stale(tmp_path: P
         manager.require_approved()
     status = manager.latest()
     assert status["current_approval_status"] == "approved"
+
+
+def test_non_selected_registered_artifacts_remain_unassigned(tmp_path: Path) -> None:
+    root, proposal_path, selected_id = _project(tmp_path)
+    other_id = "ART-EXAMPLE-002"
+    artifact_dir = root / "data" / "registry" / "artifacts"
+    (artifact_dir / f"{other_id}.json").write_text(
+        json.dumps({"artifact_id": other_id}), encoding="utf-8"
+    )
+    payload = json.loads(proposal_path.read_text(encoding="utf-8"))
+    payload["registered_artifact_ids"].append(other_id)
+    payload["artifact_assignments"].append({
+        "artifact_id": other_id,
+        "asset_kind": "figure_image",
+        "proposed_role": "unassigned",
+        "rationale": "The author did not select this asset for the current manuscript.",
+        "confidence": "unknown",
+    })
+    payload["unassigned_artifact_ids"].append(other_id)
+    proposal_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    manager = BlueprintManager(root)
+    proposed = manager.propose(proposal_path)
+    assert proposed["proposal"]["author_selected_artifact_ids"] == [selected_id]
+
+    payload["artifact_assignments"][-1]["proposed_role"] = "figure_candidate"
+    payload["unassigned_artifact_ids"].remove(other_id)
+    proposal_path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="outside author_selected_artifact_ids"):
+        manager.propose(proposal_path)

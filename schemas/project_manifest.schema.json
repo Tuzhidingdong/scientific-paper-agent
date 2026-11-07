@@ -3,62 +3,177 @@
   "$id": "https://example.org/smaf/schemas/project_manifest.schema.json",
   "title": "SMAF Long-lived Manuscript Project Manifest",
   "type": "object",
-  "required": ["project_id", "title", "research_materials", "scope"],
+  "required": [
+    "project_id",
+    "title",
+    "research_materials",
+    "scope"
+  ],
   "properties": {
-    "project_id": {"type": "string", "minLength": 1},
-    "title": {"type": "string", "minLength": 1},
-    "project_status": {"enum": ["active", "paused", "archived", "closed"]},
-    "current_snapshot_id": {"type": "string"},
-    "current_manuscript_version": {"type": "string"},
-    "target_journal": {"type": ["string", "null"]},
-    "article_type": {"type": ["string", "null"]},
-    "submission_stage": {"enum": ["initial", "revision", "resubmission", "unknown"]},
-    "research_brief": {"type": ["string", "null"]},
+    "project_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "project_status": {
+      "enum": [
+        "active",
+        "paused",
+        "archived",
+        "closed"
+      ]
+    },
+    "current_snapshot_id": {
+      "type": "string"
+    },
+    "current_manuscript_version": {
+      "type": "string"
+    },
+    "target_journal": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "article_type": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "submission_stage": {
+      "enum": [
+        "initial",
+        "revision",
+        "resubmission",
+        "unknown"
+      ]
+    },
+    "research_brief": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "data_registry": {
       "type": "object",
       "properties": {
-        "artifact_records": {"type": "string"},
-        "decision_records": {"type": "string"},
-        "event_records": {"type": "string"},
-        "original_storage": {"type": "string"},
-        "derived_storage": {"type": "string"}
+        "artifact_records": {
+          "type": "string"
+        },
+        "decision_records": {
+          "type": "string"
+        },
+        "event_records": {
+          "type": "string"
+        },
+        "original_storage": {
+          "type": "string"
+        },
+        "derived_storage": {
+          "type": "string"
+        }
       },
       "additionalProperties": false
     },
-    "change_request_log": {"type": "string"},
-    "dependency_graph": {"type": "string"},
-    "academic_baseline_version": {"type": "string"},
-    "submission_requires_explicit_author_approval": {"const": true},
+    "change_request_log": {
+      "type": "string"
+    },
+    "dependency_graph": {
+      "type": "string"
+    },
+    "academic_baseline_version": {
+      "type": "string"
+    },
+    "submission_requires_explicit_author_approval": {
+      "const": true
+    },
     "research_materials": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["path", "material_type"],
+        "required": [
+          "path",
+          "material_type"
+        ],
         "properties": {
-          "path": {"type": "string", "minLength": 1},
-          "material_type": {"enum": ["experimental_data", "computational_result", "ml_result", "figure", "table", "manuscript", "literature", "supporting_information", "notes", "other"]},
-          "description": {"type": "string"},
-          "provenance": {"type": "string"},
-          "sha256": {"type": "string", "pattern": "^[a-fA-F0-9]{64}$"}
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "material_type": {
+            "enum": [
+              "experimental_data",
+              "computational_result",
+              "ml_result",
+              "figure",
+              "table",
+              "manuscript",
+              "literature",
+              "supporting_information",
+              "notes",
+              "other"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "provenance": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{64}$"
+          }
         },
         "additionalProperties": false
       }
     },
     "scope": {
       "type": "object",
-      "required": ["analyse_supplied_results", "conduct_literature_review", "write_manuscript"],
+      "required": [
+        "analyse_supplied_results",
+        "conduct_literature_review",
+        "write_manuscript"
+      ],
       "properties": {
-        "analyse_supplied_results": {"type": "boolean"},
-        "conduct_literature_review": {"type": "boolean"},
-        "write_manuscript": {"type": "boolean"},
-        "autonomous_experimentation": {"const": false},
-        "autonomous_computation": {"const": false},
-        "autonomous_model_training": {"const": false}
+        "analyse_supplied_results": {
+          "type": "boolean"
+        },
+        "conduct_literature_review": {
+          "type": "boolean"
+        },
+        "write_manuscript": {
+          "type": "boolean"
+        },
+        "autonomous_experimentation": {
+          "const": false
+        },
+        "autonomous_computation": {
+          "const": false
+        },
+        "autonomous_model_training": {
+          "const": false
+        }
       },
       "additionalProperties": false
     },
-    "author_queries": {"type": "array", "items": {"type": "string"}},
-    "notes": {"type": "string"}
+    "author_queries": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "notes": {
+      "type": "string"
+    },
+    "manuscript_metadata": {
+      "type": "string",
+      "description": "Project-relative path to the canonical author/title/affiliation/declarations metadata record, normally metadata/manuscript_metadata.yaml."
+    }
   },
   "additionalProperties": false
 }
