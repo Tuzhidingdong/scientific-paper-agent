@@ -35,12 +35,16 @@ def test_format_registry_routes_only_to_registered_tools_or_explicit_manual_revi
                 assert tool_id in known, (item["format_id"], key, tool_id)
 
 
-def test_workflow_places_deterministic_ingestion_before_scientific_audit() -> None:
+def test_workflow_is_request_first_and_incremental() -> None:
     workflow = yaml.safe_load((ROOT / "workflows" / "manuscript_from_results.yaml").read_text(encoding="utf-8"))
-    stage_ids = [stage["id"] for stage in workflow["stages"]]
-    assert stage_ids.index("deterministic_inventory") < stage_ids.index("scientific_data_ingestion")
-    assert stage_ids.index("scientific_data_ingestion") < stage_ids.index("source_and_data_audit")
+    entry_ids = [entry["id"] for entry in workflow["entry"]]
+    assert entry_ids[0] == "resume_project_state"
+    assert entry_ids[1] == "classify_user_request"
+    assert workflow["project_model"]["default_execution_mode"] == "incremental"
     assert workflow["execution_policy"]["model_calls_for_inventory_and_hashing"] is False
+    assert workflow["execution_policy"]["auto_invoke_worker_b"] is False
+    assert workflow["execution_policy"]["auto_invoke_worker_c"] is False
+    assert workflow["execution_policy"]["auto_prepare_submission"] is False
 
 
 def test_registry_and_format_profiles_are_snapshotted_with_audit_date() -> None:

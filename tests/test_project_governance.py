@@ -104,7 +104,7 @@ def test_management_skill_is_connected_to_analysis_and_data_ingestion_skills() -
     management = (ROOT / ".agents" / "skills" / "manuscript-project-management" / "SKILL.md").read_text(encoding="utf-8")
     analysis = (ROOT / ".agents" / "skills" / "scientific-analysis-writing" / "SKILL.md").read_text(encoding="utf-8")
     ingestion = (ROOT / ".agents" / "skills" / "scientific-data-ingestion" / "SKILL.md").read_text(encoding="utf-8")
-    assert "scoped Change Request" in management
+    assert "Create a Change Request record" in management
     assert "Start with manuscript-project-management" in analysis
     assert "original_as_received" in ingestion
 
