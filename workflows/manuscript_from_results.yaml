@@ -120,7 +120,7 @@ entry:
   - id: author_blueprint_decision
     role: author
     action: approve_or_request_changes_to_the_latest_blueprint
-    commands: [smaf-blueprint_approve, smaf-blueprint_request-changes]
+    commands: ["smaf-blueprint approve", "smaf-blueprint request-changes"]
     condition: latest_blueprint_status_is_pending_author_approval
     gate: writing_allowed_only_after_explicit_author_approval
   - id: map_or_update_dependencies
