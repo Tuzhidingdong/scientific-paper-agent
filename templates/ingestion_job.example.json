@@ -1,0 +1,31 @@
+{
+  "job_id": "INGEST-001",
+  "project_root": ".",
+  "input_paths": ["data/raw/"],
+  "inventory_output": "metadata/data_inventory.jsonl",
+  "cache_directory": "metadata/extraction_cache/",
+  "output_directory": "data/processed/",
+  "policy": {
+    "preserve_originals": true,
+    "hash_algorithm": "sha256",
+    "hash_files": true,
+    "skip_ambiguous_format_autorouting": true,
+    "model_calls_for_inventory": false,
+    "allow_tool_installation": false,
+    "allow_vendor_software_automation": false
+  },
+  "reader_preferences": {
+    "general_instrument_files": "openreadout",
+    "origin_opj_opju": "quantized_candidate",
+    "xrd_fallback": "fairmat-readers-xrd",
+    "xanes_xafs": "xraylarch",
+    "raman_processing": "ramanspy_optional"
+  },
+  "validation": {
+    "require_per_file_assurance": true,
+    "compare_with_independent_export_when_available": true,
+    "record_reader_version": true,
+    "record_parser_config": true,
+    "record_output_hashes": true
+  }
+}

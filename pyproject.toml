@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "scientific-paper-agent"
-version = "0.1.0"
+version = "0.2.0"
 description = "Evidence-based scientific manuscript production from existing research results"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -17,6 +17,7 @@ dev = ["pytest>=8.0", "ruff>=0.6"]
 
 [project.scripts]
 smaf-audit-submission = "smaf.audit_submission:main"
+smaf-inventory = "smaf.ingestion.inventory:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

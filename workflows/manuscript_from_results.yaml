@@ -1,6 +1,6 @@
 workflow_id: manuscript_from_results
 name: Manuscript from Research Results
-version: 0.1.0
+version: 0.2.0
 purpose: >-
   Produce an evidence-grounded natural-science manuscript and a journal-specific
   submission package from research materials already supplied by the user.
@@ -14,6 +14,7 @@ scope:
   manuscript_writing: true
 roles:
   orchestrator: antigravity
+  data_engineering: opencode_local_execution
   primary: worker_a_scientific_analyst_writer
   scientific_review: worker_b_critical_reviewer
   journal_compliance: worker_c_journal_compliance_editor
@@ -25,16 +26,33 @@ execution_policy:
   workers_b_c_write_reports_only: true
   pass_file_references_not_chat_histories: true
   immutable_original_inputs: true
+  deterministic_ingestion_before_llm_interpretation: true
+  prefer_existing_tools_before_new_parsers: true
+  model_calls_for_inventory_and_hashing: false
+  optional_tools_installed_automatically: false
 stages:
   - id: intake
     role: antigravity
-    action: create_project_manifest_and_inventory
-    outputs: [project_manifest.yaml, intake_report.md]
-    gate: input_inventory_recorded
+    action: create_project_manifest_and_intake_contract
+    outputs: [project_manifest.yaml, research_brief.md]
+    gate: project_scope_and_inputs_identified
+  - id: deterministic_inventory
+    role: opencode
+    action: inventory_hash_identify_formats_and_sidecars
+    inputs: [data/raw/, computation/, figures/original/, literature/]
+    outputs: [metadata/data_inventory.jsonl, metadata/inventory_summary.json]
+    gate: input_inventory_recorded_and_ambiguous_formats_flagged
+  - id: scientific_data_ingestion
+    role: opencode
+    action: route_to_existing_local_readers_and_create_extraction_manifest
+    inputs: [metadata/data_inventory.jsonl, integrations/tool_registry.json, integrations/format_registry.json]
+    outputs: [metadata/extraction_manifest.json, metadata/ingestion_report.md, data/processed/]
+    gate: parser_version_and_assurance_recorded_or_author_action_created
   - id: source_and_data_audit
     role: worker_a
-    action: inspect_inputs_and_identify_gaps
-    outputs: [data_inventory.csv, data_audit.md, author_queries.md]
+    action: inspect_ingested_results_and_identify_gaps
+    inputs: [metadata/data_inventory.jsonl, metadata/extraction_manifest.json, data/processed/]
+    outputs: [data_audit.md, author_queries.md]
     gate: no_silent_assumptions
   - id: literature_and_analysis
     role: worker_a
@@ -77,6 +95,10 @@ stages:
     gate: unresolved_author_actions_explicit
 stop_conditions:
   - INSUFFICIENT_EVIDENCE
+  - UNSUPPORTED_FORMAT
+  - AMBIGUOUS_FORMAT
+  - CORRUPT_INPUT
+  - INSUFFICIENT_METADATA
   - missing_required_author_information
   - unverified_or_conflicting_official_journal_rules
   - repeated_failure_after_revision_limit
@@ -84,3 +106,4 @@ revision_policy:
   max_revision_cycles: 2
   do_not_repeat_unchanged_tasks: true
   every_revision_must_reference_finding_ids: true
+  reuse_extractions_only_when_source_hash_parser_version_config_and_output_hashes_match: true

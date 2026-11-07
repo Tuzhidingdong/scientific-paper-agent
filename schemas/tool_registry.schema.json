@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/tool_registry.schema.json",
+  "title": "SMAF Third-Party Tool Registry",
+  "type": "object",
+  "required": ["registry_version", "audit_date", "tools"],
+  "properties": {
+    "registry_version": {"type": "string"},
+    "audit_date": {"type": "string", "format": "date"},
+    "selection_policy": {"type": "array", "items": {"type": "string"}},
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["tool_id", "name", "homepage", "license", "interfaces", "decision", "priority", "installation_required"],
+        "properties": {
+          "tool_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+          "name": {"type": "string"},
+          "homepage": {"type": "string", "format": "uri"},
+          "documentation": {"type": "string", "format": "uri"},
+          "version_snapshot": {"type": "string"},
+          "version_snapshot_date": {"type": "string", "format": "date"},
+          "license": {"type": "string"},
+          "interfaces": {"type": "array", "items": {"type": "string"}},
+          "platforms": {"type": "array", "items": {"type": "string"}},
+          "python_requirement": {"type": "string"},
+          "decision": {"enum": ["REUSE", "WRAP", "EXTEND", "BUILD"]},
+          "priority": {"enum": ["primary", "candidate", "fallback", "specialist", "optional_processing", "future_interoperability"]},
+          "installation_required": {"type": "boolean"},
+          "use_cases": {"type": "array", "items": {"type": "string"}},
+          "known_scope": {"type": "array", "items": {"type": "string"}},
+          "validation_policy": {"type": "string"},
+          "known_limitations": {"type": "array", "items": {"type": "string"}},
+          "integration_notes": {"type": "string"}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}
