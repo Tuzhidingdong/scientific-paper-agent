@@ -53,6 +53,8 @@ Register files from a folder or individual files:
 
 For a previously processed author file, use --source-class author_processed. The command copies each file into the immutable source store and records its hash. It does not decide whether the data are good or should be used in the manuscript.
 
+One `--source-class` value applies to every file in that invocation. For a mixed folder containing raw data, processed tables, generated figures, notebooks and method documents, use `--source-class unknown`; the manuscript blueprint later proposes a separate role for each registered artifact. Do not label an entire mixed folder as `ml_output` or `instrument_raw` based only on its dominant contents.
+
 Inspect current records:
 
     smaf-data-status --project-root "E:\Research\Paper1"
