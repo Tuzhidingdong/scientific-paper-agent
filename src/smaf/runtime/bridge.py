@@ -294,7 +294,7 @@ def _validate_manuscript_content_outputs(
     if not candidates:
         return []
     try:
-        from smaf.manuscript.formatting import audit_manuscript_content
+        from smaf.manuscript.formatting import audit_docx_typography, audit_manuscript_content
     except ImportError as exc:
         raise RuntimeError(
             'MANUSCRIPT_CONTENT_GATE: install SMAF with the "manuscript" extra to validate DOCX outputs.'
@@ -303,12 +303,19 @@ def _validate_manuscript_content_outputs(
     verified: list[str] = []
     for item in candidates:
         path = _safe_file(project_root, item["relative_path"])
-        report = audit_manuscript_content(path)
-        if report.get("status") != "PASS":
-            details = "; ".join(report.get("errors", []))
+        content_report = audit_manuscript_content(path)
+        if content_report.get("status") != "PASS":
+            details = "; ".join(content_report.get("errors", []))
             raise PermissionError(
                 f"MANUSCRIPT_CONTENT_GATE: {item['relative_path']} contains non-manuscript "
                 f"or internal production material: {details}"
+            )
+        typography_report = audit_docx_typography(path)
+        if typography_report.get("status") != "PASS":
+            details = "; ".join(typography_report.get("errors", [])[:12])
+            raise PermissionError(
+                f"DOCX_TYPOGRAPHY_GATE: {item['relative_path']} is not deterministically "
+                f"normalised to Times New Roman/black: {details}"
             )
         verified.append(item["relative_path"])
     return verified
