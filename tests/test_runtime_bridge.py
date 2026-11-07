@@ -117,7 +117,7 @@ def test_prepare_worker_a_handoff_uses_model_lane_but_only_short_brief(tmp_path:
     assert packet["manuscript_content_contract"]["no_unrequested_components"] is True
     assert packet["manuscript_content_contract"]["no_internal_production_or_audit_material"] is True
     jsonschema.validate(
-        packet,
+        json.loads((root / receipt["handoff_path"]).read_text(encoding="utf-8")),
         json.loads((ROOT / "schemas" / "handoff_request.schema.json").read_text()),
     )
 
