@@ -73,7 +73,7 @@ def test_worker_a_handoff_preserves_explicit_figure_caption_contract(tmp_path: P
     state = ProjectState(root)
     request = state.create_change_request(
         user_request="Create Figure 4 and its caption in a new Word file only.",
-        task_type="update_figure_table",
+        task_type="other",
         scope={"figure_table_ids": ["Figure 4"]},
         manuscript_output_contract=contract,
     )
