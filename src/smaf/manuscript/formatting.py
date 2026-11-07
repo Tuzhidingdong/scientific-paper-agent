@@ -521,12 +521,18 @@ def audit_manuscript_content(
                         "figure_and_caption DOCX contains non-caption body text: "
                         + text_value[:80]
                     )
-        if image_count != 1:
-            errors.append(f"figure_and_caption DOCX must contain exactly one figure image; found {image_count}")
+        if image_count < 1:
+            errors.append("figure_and_caption DOCX must contain at least one figure image; found none")
         if caption_count != 1:
             errors.append(f"figure_and_caption DOCX must contain exactly one editable Figure caption; found {caption_count}")
-        if body_items and [kind for kind, _ in body_items] != ["image", "caption"]:
-            errors.append("figure_and_caption DOCX must place one figure image immediately before its caption")
+        item_kinds = [kind for kind, _ in body_items]
+        if (
+            not item_kinds or item_kinds[-1] != "caption"
+            or any(kind != "image" for kind in item_kinds[:-1])
+        ):
+            errors.append(
+                "figure_and_caption DOCX must place its figure image(s) immediately before one caption"
+            )
 
     return {
         "file": str(path),
