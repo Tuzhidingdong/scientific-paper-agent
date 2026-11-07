@@ -156,6 +156,16 @@ class BlueprintManager:
             {item.get("artifact_id") for item in payload["artifact_assignments"] if isinstance(item, dict)}
         ):
             raise ValueError("unassigned_artifact_ids must refer to listed artifact assignments")
+        declared_unassigned = set(payload["unassigned_artifact_ids"])
+        role_unassigned = {
+            item.get("artifact_id")
+            for item in payload["artifact_assignments"]
+            if isinstance(item, dict) and item.get("proposed_role") == "unassigned"
+        }
+        if declared_unassigned != role_unassigned:
+            raise ValueError(
+                "unassigned_artifact_ids must exactly match assignments whose proposed_role is 'unassigned'"
+            )
         for item in payload["artifact_assignments"]:
             if not isinstance(item, dict):
                 raise ValueError("each artifact assignment must be an object")
