@@ -15,7 +15,7 @@ TASK_TYPES = {
     "project_initialization", "register_new_material", "data_triage",
     "data_analysis", "data_comparison", "draft_section", "revise_section",
     "replace_evidence", "update_figure_table", "update_claims",
-    "integrate_changes", "scientific_review", "journal_compliance",
+    "integrate_changes", "manuscript_blueprint", "scientific_review", "journal_compliance",
     "submission_preparation", "full_project_review", "other",
 }
 REQUEST_STATUSES = {
