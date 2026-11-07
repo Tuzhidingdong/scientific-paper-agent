@@ -1,6 +1,6 @@
 # Scientific Manuscript Automation Framework (SMAF)
 
-**A long-lived, evidence-governed workspace for iterative scientific manuscript development.**
+**A long-lived, evidence-governed workspace for interactive scientific manuscript development.**
 
 SMAF supports many rounds of data intake, analysis, writing, correction, evidence replacement, independent review and journal preparation. It is not a one-shot "give it data and submit a paper" generator, nor an autonomous research-execution system.
 
@@ -8,7 +8,7 @@ SMAF supports many rounds of data intake, analysis, writing, correction, evidenc
 
 ## Project-first working model
 
-A manuscript is a persistent project. Each user interaction becomes a scoped Change Request. For a new manuscript, SMAF first inventories and maps the supplied materials, proposes an evidence-linked manuscript blueprint and waits for the author's approval before prose writing. The default is incremental work:
+A manuscript is a persistent project. Each user interaction becomes a scoped Change Request. The author selects the images, datasets and other evidence to consider. SMAF reuses saved asset interpretations, then collaborates with the author on an evidence-linked argument and figure/panel plan. Only after the author approves that logic blueprint does figure production and prose writing begin. The default is incremental work:
 - analyse one dataset without drafting a paper;
 - draft one paragraph or section;
 - add newly received data without reprocessing unrelated materials;
@@ -71,7 +71,7 @@ Install with python -m pip install -e ".[dev,validation]":
 - smaf-dependency add-node|add-edge|remove-edge|mark-current|status — explicit dependency graph.
 - smaf-impact — deterministic STALE propagation to reachable downstream nodes.
 - smaf-register-data, smaf-data-status and smaf-data-decide — immutable data intake and decision history.
-- smaf-blueprint propose|show|list|status|approve|request-changes — source-linked paper outline, artifact/method/figure mapping and append-only author approval.
+- smaf-blueprint propose|show|list|status|approve|request-changes — source-linked paper outline, artifact/method/figure mapping and append-only author approval.\n- smaf-interpretation record|show|list|status — persist and reuse model-assisted image/document interpretations without repeating the model call.
 - smaf-inventory — file inventory, SHA-256 and conservative format hints.
 - smaf-audit-submission — existing submission-package mechanical checks.
 - smaf-bridge prepare|inspect|complete|collect — low-overhead task/result protocol between Antigravity, OpenCode and Workers.
@@ -91,7 +91,7 @@ External readers remain optional and are not installed automatically. The existe
 
 ## Repository layout
 
-- .agents/skills/ — project management, scientific data ingestion, analysis/writing and review skills.
+-  .agents/skills/ — project management, manuscript logic design, scientific data ingestion, analysis/writing and review skills.
 - agents/ — role definitions.
 - workflows/ — request-scoped manuscript project workflow.
 - schemas/ — contracts for project, data, change requests, handoffs, evidence, claims, review, compliance and tool/format registries.
@@ -108,7 +108,7 @@ Research projects, private data and manuscript materials should live in separate
 
 ## Status
 
-SMAF v0.6 implements the append-only data registry, Change Request/snapshot manager, explicit dependency graph and a filesystem runtime handoff protocol with role-aware result validation. Three execution lanes separate deterministic local work, direct OpenCode agent work and Worker A/B/C jobs. The bridge does not launch processes or replace the existing Worker Manager. Manuscript blueprint proposals account for every registered artifact, record proposed methods/figure/story mappings and require an explicit author approval before Worker A writing handoffs. The bridge pins the approved blueprint and rejects dispatch/collection against a missing or changed approval. Scientific dependency inference, automatic recomputation/manuscript reconciliation, complete citation authenticity resolution and platform-specific process invocation remain future work. The framework is not yet a fully autonomous or production-validated end-to-end manuscript system.
+SMAF v0.7 adds an append-only model-assisted interpretation registry keyed by source hash, interpretation type, model, prompt and schema version; exact duplicate interpretations are rejected. The dedicated manuscript-logic-design Skill defines author-selected asset scope, interpretation reuse, readable figure/panel reasoning and iterative blueprint revision. SMAF v0.7 retains the v0.6 append-only data registry, Change Request/snapshot manager, explicit dependency graph and a filesystem runtime handoff protocol with role-aware result validation. Three execution lanes separate deterministic local work, direct OpenCode agent work and Worker A/B/C jobs. The bridge does not launch processes or replace the existing Worker Manager. Manuscript blueprint proposals account for every registered artifact, record proposed methods/figure/story mappings and require an explicit author approval before Worker A writing handoffs. The bridge pins the approved blueprint and rejects dispatch/collection against a missing or changed approval. Scientific dependency inference, automatic recomputation/manuscript reconciliation, complete citation authenticity resolution and platform-specific process invocation remain future work. The framework is not yet a fully autonomous or production-validated end-to-end manuscript system.
 
 ## License
 
