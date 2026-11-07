@@ -34,6 +34,7 @@ def _project(tmp_path: Path) -> tuple[Path, Path, str]:
             }
         ],
         "registered_artifact_ids": [artifact_id],
+        "author_selected_artifact_ids": [artifact_id],
         "potential_contributions": [
             {
                 "statement": "A candidate contribution from the supplied work.",
