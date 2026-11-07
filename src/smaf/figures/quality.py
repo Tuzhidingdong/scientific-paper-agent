@@ -86,7 +86,7 @@ def validate_figure(fig: Any, profile: str, *, allow_title: bool = False) -> lis
             if _rgba(item.get_color()) != BLACK:
                 errors.append({"code": "TEXT_COLOUR", "detail": f"text {item.get_text()!r}: expected pure black"})
         for line in ax.lines:
-            if _rgba(line.get_color()) not in PALETTE:
+            if _rgba(line.get_color()) is None or tuple(round(v, 3) for v in _rgba(line.get_color())) not in {tuple(round(v, 3) for v in colour) for colour in PALETTE}:
                 errors.append({"code": "DATA_COLOUR", "detail": "line colour is outside the approved Wong palette"})
             if line.get_linewidth() < 0.25:
                 errors.append({"code": "LINE_TOO_THIN", "detail": f"line width {line.get_linewidth():g} pt"})
