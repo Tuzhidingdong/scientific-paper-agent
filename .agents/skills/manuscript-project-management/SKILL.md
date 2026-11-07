@@ -36,7 +36,20 @@ When a scope can be safely inferred, proceed with the narrowest sufficient scope
 
 The command captures a metadata snapshot. Supply --manuscript-file for each relevant in-project file whose exact hash should be captured; do not imply that the snapshot is a full backup.
 
-## 3. Default to incremental work
+## 3. Create and approve the manuscript blueprint before writing
+
+For a new manuscript, or when the author asks to change the scientific story or figure allocation, do not start prose drafting immediately.
+
+1. Complete deterministic intake and content extraction using the scientific-data-ingestion Skill. Preserve every supplied file and register it.
+2. Create a `manuscript_blueprint` Change Request. The planning task must map every registered artifact to a proposed role or explicitly to `unassigned`.
+3. Have Worker A produce a planning-only proposal containing the research question/gap, candidate thesis, evidence-linked potential contributions, methods map, section outline, figure/table plan, open questions and limitations. It must not write manuscript paragraphs.
+4. Record the proposal with `smaf-blueprint propose`. Show the proposal and its artifact/figure assignments to the author.
+5. Record only the author's explicit decision with `smaf-blueprint approve` or `smaf-blueprint request-changes`. A revised proposal is a new immutable version.
+6. Do not dispatch a Worker A writing task until the newest blueprint is approved. `smaf-bridge prepare` enforces this for `draft_section`, `revise_section`, `update_figure_table`, `update_claims` and `integrate_changes` tasks. The approved blueprint ID is pinned in the handoff.
+
+A newer pending proposal suspends the prior approval. Narrow edits to an existing manuscript use the currently approved blueprint; changes to the core argument, claims or figure sequence require a revised and reapproved blueprint. If no parser or source evidence establishes an artifact's role, mark it unassigned and ask rather than guessing.
+
+## 4. Default to incremental work
 
 - Reuse unaffected, current artifacts.
 - Do not repeat unchanged parsing, analysis, literature search, figure generation or review.
@@ -46,7 +59,7 @@ The command captures a metadata snapshot. Supply --manuscript-file for each rele
 - Do not prepare a submission package or submit a manuscript unless explicitly requested.
 - Do not treat task completion as project completion.
 
-## 4. Manage versions and Change Request lifecycle
+## 5. Manage versions and Change Request lifecycle
 
 The immutable request record lives in tasks/change_requests/records/; status/result history lives in tasks/change_requests/events/. Create a task with smaf-change create, inspect it with show or list, and append lifecycle changes with smaf-change transition.
 
@@ -59,7 +72,7 @@ Allowed lifecycle:
 
 Terminal requests are not reopened. Start a new Change Request for follow-up work. Worker A is the only manuscript content writer. Create a new manuscript version or traceable patch for every modification and preserve old versions and unrelated content.
 
-## 5. Maintain explicit dependencies and stale state
+## 6. Maintain explicit dependencies and stale state
 
 Register graph nodes with smaf-dependency add-node and directed upstream-to-downstream relationships with smaf-dependency add-edge. Typical node types are source_artifact, derived_artifact, analysis, evidence, claim, figure_table and manuscript_passage.
 
@@ -71,7 +84,7 @@ If a dependency edge was entered incorrectly or no longer applies, use smaf-depe
 
 **Dependency coverage is explicit, not inferred.** The engine cannot discover scientific relationships from file names, manuscript text or model reasoning. Missing edges cause incomplete impact reporting. Antigravity and Worker A are responsible for establishing accurate links; OpenCode runs deterministic graph operations. No stale result may be silently presented as current.
 
-## 6. Data registry and decision authority
+## 7. Data registry and decision authority
 
 Read docs/data_governance.md and use schemas/data_artifact.schema.json and schemas/data_decision.schema.json. Register incoming files with smaf-register-data, inspect state with smaf-data-status, and record human/approved-rule decisions with smaf-data-decide.
 
@@ -88,7 +101,7 @@ Never delete a bad, duplicate, outlier, failed or unused dataset. The agent may 
 
 Data registration does not automatically create dependency nodes. Link a source to an analysis only when that analysis actually uses it.
 
-## 7. Enforce the core academic baseline
+## 8. Enforce the core academic baseline
 
 Read docs/academic_baseline.md and templates/academic_baseline_checklist.yaml.
 
@@ -96,14 +109,14 @@ The baseline is independent of journal formatting. Enforce its universal require
 
 For a narrow task, check affected rules plus inexpensive global consistency conditions. Run a full baseline audit at initial full-draft and final pre-submission milestones. A NOT_CHECKED item is never a pass.
 
-## 8. Close each task with a state update
+## 9. Close each task with a state update
 
 Append the task result, changed artifact IDs, output versions, dependency impact, stale descendants, unresolved questions and baseline-check results with smaf-change transition. Capture a follow-up metadata snapshot with smaf-change snapshot after task integration.
 
 Report what changed and what was deliberately left untouched. Keep the project open unless the author explicitly closes or archives it.
 
 
-## 9. Route work through the runtime bridge
+## 10. Route work through the runtime bridge
 
 Use docs/runtime_bridge.md and runtime/bridge_profile.example.json. Create one handoff packet with smaf-bridge prepare, then let the target read it with smaf-bridge inspect. The worker returns one immutable result with smaf-bridge complete; Antigravity validates it with smaf-bridge collect before integration.
 
