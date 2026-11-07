@@ -578,3 +578,24 @@ def test_figure_filename_is_detected_even_outside_figures_folder_and_labelled_ot
             summary="Created Figure 4.",
             output_files=["other=Figure_4.png"],
         )
+
+
+def test_failed_figure_task_can_record_partial_image_without_qc_delivery(tmp_path: Path) -> None:
+    root, request_id = _project(tmp_path)
+    bridge = SMAFBridge(root)
+    receipt = bridge.prepare(
+        request_id=request_id, target="opencode",
+        objective="Try to create Figure 5, but report failure if the quality checks cannot be passed.",
+    )
+    partial = root / "Figure_5_preview.png"
+    partial.write_bytes(b"debug preview only")
+    bridge.complete(
+        handoff_id=receipt["handoff_id"],
+        status="failed",
+        summary="Figure generation failed QC; this is a debug preview only.",
+        output_files=["other=Figure_5_preview.png"],
+    )
+    collected = bridge.collect(receipt["handoff_id"])
+    assert collected["status"] == "failed"
+    assert collected["verification"]["ready_for_antigravity_integration"] is False
+    assert collected["verification"]["figure_qc_reports_verified"] == []
