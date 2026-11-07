@@ -90,8 +90,8 @@ Before creating any DOCX, read docs/manuscript_content_contract.md and create a 
 For every Worker A DOCX output, use the deterministic path:
 1. Create/modify the DOCX with semantic styles.
 2. If and only if `journal_profile=null` or `GENERAL_BASELINE`, run `smaf-manuscript-normalize INPUT.docx --output NORMALISED.docx` to write explicit Times New Roman, pure black RGB and baseline sizes into every Word text run, including hyperlink runs. Never overwrite the source. Do not apply the GENERAL_BASELINE normalizer to an exact journal template.
-3. Run `smaf-manuscript-content-qc NORMALISED.docx --document-class <declared-class>`.
-4. For GENERAL_BASELINE, run `smaf-manuscript-qc NORMALISED.docx --json formatting_qc.json`. For a named journal profile, use its separately registered deterministic normalizer and QC profile.
+3. Run `smaf-manuscript-content-qc NORMALISED.docx --document-class <declared-class> --component <component>` once per requested component.
+4. For GENERAL_BASELINE, run `smaf-manuscript-qc NORMALISED.docx --document-class <declared-class> --component <component> --json formatting_qc.json` once per requested component. For a named journal profile, use its separately registered deterministic normalizer and QC profile.
 5. Render the DOCX and visually inspect page breaks, figure/caption placement and readability.
 6. Return only the requested manuscript DOCX as manuscript_content; keep QC/provenance records as separate audit outputs.
 
