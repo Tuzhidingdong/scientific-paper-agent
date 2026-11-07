@@ -65,3 +65,13 @@ def test_qc_detects_heading_level_four(tmp_path: Path) -> None:
     report = audit_document(output)
     assert report["status"] == "FAIL"
     assert any("heading levels" in item["check"] for item in report["checks"])
+
+
+
+def test_qc_accepts_native_list_paragraph_style(tmp_path: Path) -> None:
+    output = create_template(tmp_path / "list.docx")
+    document = Document(output)
+    document.add_paragraph("Native list item", style="List Paragraph")
+    document.save(output)
+    report = audit_document(output)
+    assert report["status"] == "PASS_WITH_VISUAL_REVIEW", report
