@@ -11,10 +11,7 @@ import subprocess
 from pathlib import Path
 from typing import Any, Sequence
 
-ALLOWED_COMMANDS = {
-    "info", "check", "preview", "trace", "table", "scans", "spectrum",
-    "analyze", "export", "batch", "summarize", "compare", "report",
-}
+ALLOWED_COMMANDS = {"info", "check", "preview", "trace", "table", "scans", "spectrum"}
 
 
 class OpenReadoutUnavailable(RuntimeError):

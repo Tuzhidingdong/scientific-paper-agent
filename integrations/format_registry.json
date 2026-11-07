@@ -13,175 +13,305 @@
     {
       "format_id": "origin_opj",
       "modality": "origin_project",
-      "extensions": [".opj"],
+      "extensions": [
+        ".opj"
+      ],
       "preferred_tool": "quantized",
       "adapter_status": "candidate",
       "detection": "CPYA magic header; extension alone is insufficient",
-      "expected_content": ["workbooks", "worksheet_columns", "column_designations", "units", "notes", "figures_best_effort"],
-      "validation_requirements": ["compare values and column labels with trusted Origin-exported reference", "check multi-book and mixed text/numeric columns", "record figure binding losses"],
+      "expected_content": [
+        "workbooks",
+        "worksheet_columns",
+        "column_designations",
+        "units",
+        "notes",
+        "figures_best_effort"
+      ],
+      "validation_requirements": [
+        "compare values and column labels with trusted Origin-exported reference",
+        "check multi-book and mixed text/numeric columns",
+        "record figure binding losses"
+      ],
       "fallback": "request author/vendor-neutral CSV/TSV export; do not require Origin installation"
     },
     {
       "format_id": "origin_opju",
       "modality": "origin_project",
-      "extensions": [".opju"],
+      "extensions": [
+        ".opju"
+      ],
       "preferred_tool": "quantized",
       "adapter_status": "candidate",
       "detection": "CPYUA magic header; extension alone is insufficient",
-      "expected_content": ["workbooks", "worksheet_columns", "column_designations", "units", "notes", "figures_best_effort"],
-      "validation_requirements": ["compare values and column labels with trusted Origin-exported reference", "check version variants", "record graph and figure fidelity gaps"],
+      "expected_content": [
+        "workbooks",
+        "worksheet_columns",
+        "column_designations",
+        "units",
+        "notes",
+        "figures_best_effort"
+      ],
+      "validation_requirements": [
+        "compare values and column labels with trusted Origin-exported reference",
+        "check version variants",
+        "record graph and figure fidelity gaps"
+      ],
       "fallback": "request author/vendor-neutral CSV/TSV export; do not require Origin installation"
     },
     {
       "format_id": "bruker_opus",
       "modality": "ftir",
-      "extensions": [".0", ".1", ".2"],
+      "extensions": [
+        ".0",
+        ".1",
+        ".2"
+      ],
       "preferred_tool": "openreadout",
       "adapter_status": "candidate",
       "detection": "content inspection required; numeric extensions are common but not unique to OPUS",
-      "expected_content": ["spectra", "interferograms_or_phases_when_present", "instrument_parameters", "acquisition_parameters", "file_history_when_available"],
-      "validation_requirements": ["validate file variant and assurance", "retain paired numeric-extension files and sample grouping"]
+      "expected_content": [
+        "spectra",
+        "interferograms_or_phases_when_present",
+        "instrument_parameters",
+        "acquisition_parameters",
+        "file_history_when_available"
+      ],
+      "validation_requirements": [
+        "validate file variant and assurance",
+        "retain paired numeric-extension files and sample grouping"
+      ]
     },
     {
       "format_id": "thermo_omnic",
       "modality": "ftir",
-      "extensions": [".spa", ".spg"],
+      "extensions": [
+        ".spa",
+        ".spg"
+      ],
       "preferred_tool": "openreadout",
       "adapter_status": "candidate",
       "detection": "content inspection and OpenReadout format identification",
-      "validation_requirements": ["validate spectral axis, units, stored processing and instrument metadata"]
+      "validation_requirements": [
+        "validate spectral axis, units, stored processing and instrument metadata"
+      ]
     },
     {
       "format_id": "jcamp_dx",
       "modality": "ftir_or_raman_or_other_spectroscopy",
-      "extensions": [".jdx", ".dx"],
+      "extensions": [
+        ".jdx",
+        ".dx"
+      ],
       "preferred_tool": "openreadout",
       "adapter_status": "candidate",
       "detection": "JCAMP-DX header records such as ##TITLE= and ##JCAMP-DX=",
-      "validation_requirements": ["verify X/Y units, scaling, data compression and all data blocks"]
+      "validation_requirements": [
+        "verify X/Y units, scaling, data compression and all data blocks"
+      ]
     },
     {
       "format_id": "galactic_spc",
       "modality": "spectroscopy_ambiguous",
-      "extensions": [".spc"],
+      "extensions": [
+        ".spc"
+      ],
       "preferred_tool": "openreadout",
       "adapter_status": "candidate",
       "detection": "do not infer modality from .spc alone; inspect content and associated files",
-      "validation_requirements": ["resolve IR/Raman/EPR ambiguity", "retain sidecar metadata"]
+      "validation_requirements": [
+        "resolve IR/Raman/EPR ambiguity",
+        "retain sidecar metadata"
+      ]
     },
     {
       "format_id": "renishaw_wdf",
       "modality": "raman",
-      "extensions": [".wdf"],
+      "extensions": [
+        ".wdf"
+      ],
       "preferred_tool": "openreadout",
       "adapter_status": "candidate",
       "detection": "content inspection; validate WDF variant",
-      "validation_requirements": ["validate calibration, map dimensions, scan count and axis units"]
+      "validation_requirements": [
+        "validate calibration, map dimensions, scan count and axis units"
+      ]
     },
     {
       "format_id": "witec_project",
       "modality": "raman",
-      "extensions": [".wip", ".wid"],
+      "extensions": [
+        ".wip",
+        ".wid"
+      ],
       "preferred_tool": "openreadout",
       "adapter_status": "candidate",
       "detection": "content inspection; validate WITec project/data version",
-      "validation_requirements": ["validate spectra per graph, point count, x calibration, maps and images"]
+      "validation_requirements": [
+        "validate spectra per graph, point count, x calibration, maps and images"
+      ]
     },
     {
       "format_id": "panalytical_xrdml",
       "modality": "xrd",
-      "extensions": [".xrdml"],
+      "extensions": [
+        ".xrdml"
+      ],
       "preferred_tool": "openreadout",
       "secondary_tool": "fairmat-readers-xrd",
       "adapter_status": "candidate",
       "detection": "XML content plus XRDML schema/measurement tags",
-      "validation_requirements": ["validate every scan, scanned axis, counts/intensities, counting time, wavelength and tube"]
+      "validation_requirements": [
+        "validate every scan, scanned axis, counts/intensities, counting time, wavelength and tube"
+      ]
     },
     {
       "format_id": "bruker_xrd_raw",
       "modality": "xrd",
-      "extensions": [".raw"],
+      "extensions": [
+        ".raw"
+      ],
       "preferred_tool": "openreadout",
       "secondary_tool": "fairmat-readers-xrd",
       "adapter_status": "candidate",
       "detection": "check RAW1.01 or RAW4.00 signature; .raw is otherwise ambiguous",
-      "validation_requirements": ["record exact format version", "check single-axis vs multi-axis", "compare scan axis and intensities with vendor export"]
+      "validation_requirements": [
+        "record exact format version",
+        "check single-axis vs multi-axis",
+        "compare scan axis and intensities with vendor export"
+      ]
     },
     {
       "format_id": "bruker_brml",
       "modality": "xrd",
-      "extensions": [".brml"],
+      "extensions": [
+        ".brml"
+      ],
       "preferred_tool": "openreadout",
       "secondary_tool": "fairmat-readers-xrd",
       "adapter_status": "candidate",
       "detection": "ZIP container plus BRML measurement structure",
-      "validation_requirements": ["all measurement routes", "raw count channels", "absorber factor handling", "2D frame limitations"]
+      "validation_requirements": [
+        "all measurement routes",
+        "raw count channels",
+        "absorber factor handling",
+        "2D frame limitations"
+      ]
     },
     {
       "format_id": "rigaku_ras",
       "modality": "xrd",
-      "extensions": [".ras"],
+      "extensions": [
+        ".ras"
+      ],
       "preferred_tool": "openreadout",
       "adapter_status": "candidate",
       "detection": "text header and RAS records",
-      "validation_requirements": ["scan list, scan axis, measurement conditions and units"]
+      "validation_requirements": [
+        "scan list, scan axis, measurement conditions and units"
+      ]
     },
     {
       "format_id": "rigaku_rasx",
       "modality": "xrd",
-      "extensions": [".rasx"],
+      "extensions": [
+        ".rasx"
+      ],
       "preferred_tool": "openreadout",
       "secondary_tool": "fairmat-readers-xrd",
       "adapter_status": "candidate",
       "detection": "ZIP container plus RASX measurement structure",
-      "validation_requirements": ["all Data/Profile members and measurement conditions"]
+      "validation_requirements": [
+        "all Data/Profile members and measurement conditions"
+      ]
     },
     {
       "format_id": "xdi",
       "modality": "xanes_xafs",
-      "extensions": [".xdi"],
+      "extensions": [
+        ".xdi"
+      ],
       "preferred_tool": "xraylarch",
       "adapter_status": "candidate",
       "detection": "XDI header; text file inspection",
-      "expected_content": ["energy", "mu_or_i0_it_if_channels", "header_metadata"],
-      "validation_requirements": ["energy calibration", "detector channels", "units", "normalization status", "reference data"]
+      "expected_content": [
+        "energy",
+        "mu_or_i0_it_if_channels",
+        "header_metadata"
+      ],
+      "validation_requirements": [
+        "energy calibration",
+        "detector channels",
+        "units",
+        "normalization status",
+        "reference data"
+      ]
     },
     {
       "format_id": "athena_project",
       "modality": "xanes_xafs",
-      "extensions": [".prj"],
+      "extensions": [
+        ".prj"
+      ],
       "preferred_tool": "xraylarch",
       "adapter_status": "candidate",
       "detection": "Athena project signature/content; .prj alone is ambiguous",
-      "expected_content": ["mu_energy_groups", "processing_parameters_available"],
-      "validation_requirements": ["do not claim chi(k) is imported by the documented Athena reader", "do not claim Artemis project support", "record preedge/background/FFT operations"]
+      "expected_content": [
+        "mu_energy_groups",
+        "processing_parameters_available"
+      ],
+      "validation_requirements": [
+        "do not claim chi(k) is imported by the documented Athena reader",
+        "do not claim Artemis project support",
+        "record preedge/background/FFT operations"
+      ]
     },
     {
       "format_id": "hdf5_beamline",
       "modality": "xanes_xafs_or_other",
-      "extensions": [".h5", ".hdf5", ".nxs"],
-      "preferred_tool": "beamline_specific_reader",
+      "extensions": [
+        ".h5",
+        ".hdf5",
+        ".nxs"
+      ],
+      "preferred_tool": "h5py",
       "adapter_status": "requires_metadata",
       "detection": "HDF5 signature identifies container only, not experiment modality",
-      "validation_requirements": ["inspect NXentry/NXdata/beamline metadata", "resolve axes, units, channels and acquisition mode before analysis"]
+      "validation_requirements": [
+        "inspect NXentry/NXdata/beamline metadata",
+        "resolve axes, units, channels and acquisition mode before analysis"
+      ]
     },
     {
       "format_id": "delimited_text",
       "modality": "generic_numeric",
-      "extensions": [".csv", ".tsv", ".txt", ".dat", ".xy", ".xye"],
-      "preferred_tool": "python_standard_io",
+      "extensions": [
+        ".csv",
+        ".tsv",
+        ".txt",
+        ".dat",
+        ".xy",
+        ".xye"
+      ],
+      "preferred_tool": "python-csv",
       "adapter_status": "candidate",
       "detection": "delimiter/header/content inspection; never assume first row is numeric data",
-      "validation_requirements": ["preserve comments, headers, units, encoding, decimal separators and missing values"]
+      "validation_requirements": [
+        "preserve comments, headers, units, encoding, decimal separators and missing values"
+      ]
     },
     {
       "format_id": "excel_workbook",
       "modality": "tabular",
-      "extensions": [".xlsx", ".xlsm"],
+      "extensions": [
+        ".xlsx",
+        ".xlsm"
+      ],
       "preferred_tool": "openpyxl",
       "adapter_status": "candidate",
       "detection": "ZIP/Office package signature",
-      "validation_requirements": ["preserve sheet names, merged cells, formulas vs cached values, units and hidden sheets"]
+      "validation_requirements": [
+        "preserve sheet names, merged cells, formulas vs cached values, units and hidden sheets"
+      ]
     }
   ]
 }

@@ -75,7 +75,7 @@ Use the status INSUFFICIENT_EVIDENCE when evidence does not support a requested 
 
 ## Repository layout
 
-- .agents/skills/ — portable Agent Skills shared by Antigravity and compatible agents, including browser automation, scientific data ingestion and the three worker skills.
+- .agents/skills/ — portable Agent Skills shared by Antigravity and compatible agents, including scientific-data-ingestion and worker skills.
 - agents/ — role instructions for the three workers.
 - workflows/ — manuscript workflow and gates.
 - schemas/ — machine-readable contracts for intake, evidence, claims, review, compliance and tool registries.

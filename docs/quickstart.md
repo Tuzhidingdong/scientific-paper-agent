@@ -20,7 +20,7 @@ The role Markdown files are portable instructions, not automatic platform config
 
 Use a Python 3.10+ environment:
 
-    python -m pip install -e ".[dev]"
+    python -m pip install -e ".[dev,validation]"
     smaf-inventory --help
     python -m pytest -q
 

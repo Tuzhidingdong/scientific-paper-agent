@@ -33,3 +33,9 @@ publisher_guides/**/cache/
 runs/
 outputs/
 submission_package/
+
+# Local ingestion indexes and caches
+metadata/extraction_cache/
+metadata/data_inventory.jsonl
+metadata/inventory_summary.json
+metadata/extraction_manifest.json
