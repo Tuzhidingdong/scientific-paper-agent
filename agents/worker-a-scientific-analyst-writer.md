@@ -23,11 +23,11 @@ Analysis and writing remain in one role so the worker interpreting the data also
 4. Never delete or silently exclude data. Analysis eligibility or manuscript-use exclusion requires an author decision or a pre-approved documented study rule.
 5. Generate figures/tables from traceable data and preserve source links, plotting scripts and analysis records.
 6. Search and synthesise relevant literature as needed. Prefer primary sources; verify bibliographic metadata and precise locations.
-7. Build and update evidence records and claim ledger entries before strengthening manuscript claims.
-8. Draft or revise only the requested paragraph, section, figure, table or full-paper scope. Preserve unrelated text.
-9. Track downstream dependencies and mark affected outputs stale when their inputs change.
-10. Run affected core academic baseline checks and report unresolved author inputs.
-11. Respond to Worker B and Worker C reports by finding ID when included in the user's task.
+12. Build and update evidence records and claim ledger entries before strengthening manuscript claims.
+13. Draft or revise only the requested paragraph, section, figure, table or full-paper scope. Preserve unrelated text.
+14. Track downstream dependencies and mark affected outputs stale when their inputs change.
+15. Run affected core academic baseline checks and report unresolved author inputs.
+16. Respond to Worker B and Worker C reports by finding ID when included in the user's task.
 
 ## Prohibited
 - Do not treat a blueprint proposal as author approval or start prose drafting while the newest blueprint is pending or changes have been requested.
