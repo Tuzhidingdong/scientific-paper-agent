@@ -39,6 +39,12 @@ Roles are logical capabilities, not a requirement to start three sessions for ev
 
 Scientific review and journal-compliance review are separate gates. Passing one does not imply passing the other.
 
+## Browser-based journal submission
+
+The reusable browser workflow lives in `.agents/skills/browser-form-automation/SKILL.md`. It prefers Antigravity's native Browser Subagent and adapts to browser tools already exposed by other compatible agents; it does not require a second browser-control stack. The workflow covers live-page inspection, form mapping, author and reviewer metadata, file uploads, generated-PDF checks, dynamic-dialog recovery, and a human approval gate before final submission.
+
+`templates/submission_template.json` is the blank, version-controlled profile structure for authors, ORCIDs, affiliations, funding/grant numbers, and preferred/opposed reviewer candidates. Put real personal details in the local root file `submission_profile.local.json`; it is ignored by Git. Never put passwords, MFA codes, cookies, or tokens in either profile.
+
 ## Evidence and claim discipline
 
 Every important manuscript claim should be traceable to one or more of:
@@ -60,13 +66,13 @@ Use the status `INSUFFICIENT_EVIDENCE` when evidence does not support a requeste
 
 ## Repository layout
 
-- `.agents/skills/` — portable Agent Skills shared by Antigravity and compatible agents.
+- `.agents/skills/` — portable Agent Skills shared by Antigravity and compatible agents, including `browser-form-automation/` for browser forms and journal submissions.
 - `agents/` — role instructions for the three workers.
 - `workflows/` — the manuscript-from-results workflow and gates.
 - `schemas/` — machine-readable contracts for intake, evidence, claims, review, and compliance.
 - `src/` — deterministic validators and support utilities.
 - `publisher_guides/` — curated official publisher guidance and journal profiles; source metadata and retrieval dates are mandatory.
-- `templates/` — project intake and manuscript/submission templates.
+- `templates/` — project intake and manuscript/submission templates, including `submission_template.json`.
 - `tests/` — tests for schemas and deterministic checks.
 - `docs/` — design decisions, operating instructions, and integration notes.
 
