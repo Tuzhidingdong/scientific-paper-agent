@@ -221,3 +221,15 @@ def test_qc_rejects_title_style_theme_border(tmp_path: Path) -> None:
     report = audit_document(output)
     assert report["status"] == "FAIL"
     assert any("paragraph borders" in item["check"] for item in report["checks"])
+
+
+def test_qc_rejects_theme_blue_hyperlink_style(tmp_path: Path) -> None:
+    from docx.enum.dml import MSO_THEME_COLOR_INDEX
+
+    output = create_template(tmp_path / "blue_hyperlink_style.docx")
+    document = Document(output)
+    document.styles["Hyperlink"].font.color.theme_color = MSO_THEME_COLOR_INDEX.ACCENT_1
+    document.save(output)
+    report = audit_document(output)
+    assert report["status"] == "FAIL"
+    assert any("Hyperlink styles" in item["check"] for item in report["checks"])
