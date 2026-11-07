@@ -156,6 +156,11 @@
           "required": [
             "rules_document",
             "schema",
+            "document_class",
+            "article_type",
+            "requested_components",
+            "explicit_exclusions",
+            "journal_profile",
             "policy",
             "no_unrequested_components",
             "no_internal_production_or_audit_material",
@@ -166,6 +171,22 @@
           "properties": {
             "rules_document": {"const": "docs/manuscript_content_contract.md"},
             "schema": {"const": "schemas/manuscript_output_contract.schema.json"},
+            "document_class": {
+              "enum": [
+                "full_manuscript", "manuscript_fragment", "academic_section",
+                "figure_and_caption", "table_and_caption", "supporting_information"
+              ]
+            },
+            "article_type": {
+              "enum": [
+                "original_research", "review", "systematic_review_meta_analysis",
+                "methods_protocol_resource", "short_communication",
+                "perspective_commentary", "case_report", "other", "unknown"
+              ]
+            },
+            "requested_components": {"type": "array", "items": {"type": "string"}},
+            "explicit_exclusions": {"type": "array", "items": {"type": "string"}},
+            "journal_profile": {"type": ["string", "null"]},
             "policy": {"const": "requested_academic_paper_components_only"},
             "no_unrequested_components": {"const": true},
             "no_internal_production_or_audit_material": {"const": true},
