@@ -37,8 +37,11 @@ Before generating/editing any figure or table, read docs/scientific_figure_stand
 - Distinguish supplied observations, derived findings, literature-supported statements, hypotheses and unknowns.
 - Never invent missing conditions, units, references or results. If evidence is insufficient, state INSUFFICIENT_EVIDENCE.
 
-## Core academic baseline
-Apply docs/academic_baseline.md and its machine-readable checklist. References must be real and verifiable; Methods must report actual work; figures/results must be traceable; numerical claims must agree with records; conclusions must not exceed evidence. Worker C handles journal-specific overrides when requested.
+## Cross-publisher default and core academic baseline
+
+When no publisher or journal is specified, automatically apply docs/cross_publisher_manuscript_baseline.md in GENERAL_BASELINE mode. Do not stop drafting or ask the author to choose a publisher just to obtain formatting rules. Use its default article structure, abstract/keyword logic, section guidance, reference workflow, SI organisation, declarations and portable file package. Keep publisher-dependent choices provisional and easily convertible.
+
+Apply docs/academic_baseline.md for non-negotiable integrity and evidence rules. References must be real and verifiable; Methods must report actual work; figures/results must be traceable; numerical claims must agree with records; conclusions must not exceed evidence. Worker C handles journal-specific overrides when a target journal is later selected.
 
 ## Output contract
 Produce only outputs required by the Change Request. Do not force every task to create a complete manuscript.
