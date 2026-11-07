@@ -16,6 +16,7 @@ REQUIRED_FIELDS = {
     "research_question",
     "research_gap",
     "proposed_thesis",
+    "narrative_arc",
     "potential_contributions",
     "artifact_assignments",
     "methods_map",
@@ -144,7 +145,7 @@ class BlueprintManager:
             if not isinstance(payload[field], str) or not payload[field].strip():
                 raise ValueError(f"{field} must be a non-empty string")
         for field in (
-            "registered_artifact_ids", "potential_contributions", "artifact_assignments",
+            "registered_artifact_ids", "narrative_arc", "potential_contributions", "artifact_assignments",
             "methods_map", "figure_plan", "paper_outline", "unassigned_artifact_ids",
             "open_questions", "limitations",
         ):
