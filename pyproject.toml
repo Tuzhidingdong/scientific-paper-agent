@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "scientific-paper-agent"
-version = "0.4.0"
+version = "0.5.0"
 description = "Iterative, evidence-governed scientific manuscript project framework"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -24,6 +24,7 @@ smaf-data-status = "smaf.project.registry:status_main"
 smaf-change = "smaf.project.state:main"
 smaf-dependency = "smaf.project.dependencies:main"
 smaf-impact = "smaf.project.dependencies:impact_main"
+smaf-bridge = "smaf.runtime.bridge:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

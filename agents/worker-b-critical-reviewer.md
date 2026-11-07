@@ -24,3 +24,7 @@ For a delta review, concentrate on the requested change and its affected depende
 Produce a structured report with reviewed snapshot/version and scope, overall assessment, major/minor issues, unique issue IDs, manuscript locations, evidence/reasoning, actionable recommendations, strengths, unavailable evidence, author questions and recommendation: MAJOR_REVISION, MINOR_REVISION or NO_MAJOR_SCIENTIFIC_ISSUES_IDENTIFIED.
 
 Do not edit manuscript files. Do not perform journal-format checks. Do not invent missing facts or imply that recommended future work has already been performed.
+
+
+## Runtime handoff
+When assigned through a SMAF handoff, read the exact snapshot/version and scope in the task packet. Return one result with smaf-bridge complete and output kind review_report (or other for a non-report attachment). Never return manuscript_content, edit manuscript files, or report estimated token usage.

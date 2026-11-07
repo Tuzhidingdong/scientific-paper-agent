@@ -41,3 +41,7 @@ Follow docs/academic_baseline.md and templates/academic_baseline_checklist.yaml.
 
 ## Writing standard
 Use precise, restrained scientific language. Avoid promotional claims, unsupported novelty statements, exaggerated causality and redundant prose. Preserve scientific meaning, uncertainty and limitations.
+
+
+## Runtime handoff
+When assigned through a SMAF handoff, read the immutable packet with smaf-bridge inspect and follow its exact scope. Return one result with smaf-bridge complete. Use output kind manuscript_content only for the new manuscript version or patch that you alone are authorised to write. Put detailed analysis and evidence in referenced project files; keep the result summary concise. Record actual model token usage only when exposed by the runtime.

@@ -1,0 +1,247 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/handoff_request.schema.json",
+  "title": "SMAF Runtime Handoff Request",
+  "type": "object",
+  "required": [
+    "protocol_version",
+    "handoff_id",
+    "created_at",
+    "request_id",
+    "change_request_record_path",
+    "target",
+    "execution_lane",
+    "objective",
+    "brief",
+    "scope",
+    "artifact_ids",
+    "dependency_node_ids",
+    "input_files",
+    "expected_outputs",
+    "acceptance_criteria",
+    "constraints",
+    "communication_policy",
+    "routing",
+    "packet_metrics"
+  ],
+  "properties": {
+    "protocol_version": {
+      "const": "1.0"
+    },
+    "handoff_id": {
+      "type": "string",
+      "pattern": "^HND-[A-Za-z0-9._-]+$"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "request_id": {
+      "type": "string",
+      "pattern": "^CR-[A-Za-z0-9._-]+$"
+    },
+    "target": {
+      "enum": [
+        "opencode",
+        "worker_a",
+        "worker_b",
+        "worker_c"
+      ]
+    },
+    "execution_lane": {
+      "enum": [
+        "deterministic_local",
+        "direct_agent",
+        "model_worker"
+      ]
+    },
+    "objective": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+    },
+    "brief": {
+      "type": "string",
+      "maxLength": 10000
+    },
+    "scope": {
+      "type": "object"
+    },
+    "artifact_ids": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    },
+    "dependency_node_ids": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    },
+    "input_files": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "required": [
+          "relative_path",
+          "file_name",
+          "size_bytes",
+          "sha256"
+        ],
+        "properties": {
+          "relative_path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "file_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "expected_outputs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "acceptance_criteria": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "constraints": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "communication_policy": {
+      "type": "object",
+      "required": [
+        "transport",
+        "include_chat_history",
+        "inline_file_contents",
+        "file_transfer",
+        "max_brief_chars",
+        "max_input_files",
+        "max_total_input_bytes",
+        "result_summary_max_chars",
+        "batch_related_operations",
+        "status_polling",
+        "acknowledgement_round_trips"
+      ],
+      "properties": {
+        "transport": {
+          "const": "project_filesystem"
+        },
+        "include_chat_history": {
+          "const": false
+        },
+        "inline_file_contents": {
+          "const": false
+        },
+        "file_transfer": {
+          "const": "path_size_sha256_reference_only"
+        },
+        "max_brief_chars": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_input_files": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_total_input_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "result_summary_max_chars": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "batch_related_operations": {
+          "type": "boolean"
+        },
+        "status_polling": {
+          "const": false
+        },
+        "acknowledgement_round_trips": {
+          "const": 0
+        },
+        "recommended_brief_chars": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "routing": {
+      "type": "object",
+      "required": [
+        "model_call_required",
+        "worker_manager_required",
+        "scheduler_owner"
+      ],
+      "properties": {
+        "model_call_required": {
+          "type": "boolean"
+        },
+        "worker_manager_required": {
+          "type": "boolean"
+        },
+        "scheduler_owner": {
+          "enum": [
+            "none",
+            "direct_opencode",
+            "existing_worker_manager"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "packet_metrics": {
+      "type": "object",
+      "required": [
+        "input_file_count",
+        "referenced_input_bytes",
+        "brief_chars"
+      ],
+      "properties": {
+        "input_file_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "referenced_input_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "brief_chars": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "change_request_record_path": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": false
+}

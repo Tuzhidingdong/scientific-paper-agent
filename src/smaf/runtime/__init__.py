@@ -1,0 +1,1 @@
+"""Runtime handoff protocol for SMAF agents."""

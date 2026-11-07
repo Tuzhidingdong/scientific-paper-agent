@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/handoff_result.schema.json",
+  "title": "SMAF Runtime Handoff Result",
+  "type": "object",
+  "required": [
+    "protocol_version",
+    "handoff_id",
+    "request_id",
+    "worker",
+    "execution_lane",
+    "completed_at",
+    "status",
+    "summary",
+    "output_files",
+    "changed_node_ids",
+    "stale_node_ids",
+    "open_items"
+  ],
+  "properties": {
+    "protocol_version": {
+      "const": "1.0"
+    },
+    "handoff_id": {
+      "type": "string",
+      "pattern": "^HND-[A-Za-z0-9._-]+$"
+    },
+    "request_id": {
+      "type": "string",
+      "pattern": "^CR-[A-Za-z0-9._-]+$"
+    },
+    "worker": {
+      "enum": [
+        "opencode",
+        "worker_a",
+        "worker_b",
+        "worker_c"
+      ]
+    },
+    "execution_lane": {
+      "enum": [
+        "deterministic_local",
+        "direct_agent",
+        "model_worker"
+      ]
+    },
+    "completed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "status": {
+      "enum": [
+        "completed",
+        "blocked",
+        "failed"
+      ]
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+    },
+    "output_files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "relative_path",
+          "file_name",
+          "size_bytes",
+          "sha256"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "data",
+              "analysis",
+              "figure",
+              "table",
+              "manuscript_content",
+              "review_report",
+              "compliance_report",
+              "script",
+              "log",
+              "other"
+            ]
+          },
+          "relative_path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "file_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "changed_node_ids": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    },
+    "stale_node_ids": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    },
+    "open_items": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "model_usage": {
+      "type": "object",
+      "properties": {
+        "model_name": {
+          "type": "string"
+        },
+        "input_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "output_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cache_read_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cache_write_tokens": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "execution_metrics": {
+      "type": "object",
+      "properties": {
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "files_processed": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

@@ -28,7 +28,7 @@ SMAF reports and explains research that the human researcher has already perform
 - Worker A: Scientific Analyst & Writer; continuous owner of analysis, literature, interpretation and all manuscript-content edits.
 - Worker B: independent Critical Reviewer; full or delta review only when requested/scheduled; reports findings but does not edit.
 - Worker C: Journal Compliance Editor; audits target-journal presentation/submission requirements when requested; reports findings but does not edit manuscript content.
-- OpenCode: deterministic local execution/data-engineering route for registration, inventory, hashing, batch parsing, conversions, plotting and graph operations. It is not a second scientific decision-maker.
+- OpenCode: primary deterministic local execution/data-engineering route for registration, inventory, hashing, batch parsing, conversions, plotting and graph operations. Use its direct_agent lane only for bounded code reasoning or parser/tool-selection problems that deterministic tools cannot resolve; do not route ordinary file operations through a model. OpenCode is not a second scientific decision-maker.
 
 ## Orchestration
 - Read manuscript-project-management before acting on a project request.
@@ -38,8 +38,13 @@ SMAF reports and explains research that the human researcher has already perform
 - The graph is explicit, not inferred. Report incomplete impact when dependencies are missing or uncertain.
 - Reuse current outputs unaffected by the request; re-compute only affected dependencies.
 - Worker A alone writes manuscript content. B and C write reports only. Never let multiple workers edit the same artifact concurrently.
-- Use the existing Worker Manager as the execution backend; do not create a parallel job/session database in SMAF.
-- Deterministic inventory, hashing, copying, file-signature detection, graph propagation and parsing must not invoke a model.
+- Use the existing Worker Manager as the execution backend for Worker A/B/C; do not create a parallel job/session database in SMAF.
+- Use smaf-bridge for one bounded task packet and one result packet between Antigravity and OpenCode/Workers.
+- Route deterministic operations to the deterministic_local lane; use direct_agent only for bounded OpenCode reasoning; use model_worker for Worker A/B/C.
+- Send path/size/SHA-256 references, not full chat history or inline copies of large files. Batch related files and operations.
+- Do not introduce bridge-level polling, intermediate acknowledgements or repeated status messages. Use the existing Worker Manager's start/wait mechanism.
+- Collect results once, verify output hashes and role permissions, then integrate. Record actual token usage only when exposed by the runtime; never estimate or invent it.
+- Deterministic inventory, hashing, copying, file-signature detection, graph propagation and parsing must not invoke a model. The filesystem bridge itself also makes no model calls.
 - Give workers artifact IDs, file paths and concise task contracts, not entire chat histories or huge arrays.
 - Before building a parser/converter, inspect integrations/tool_registry.json and docs/third_party_tools_audit.md; prefer REUSE/WRAP over BUILD.
 - Record tool/model versions, task inputs/outputs, decisions and dependency changes.

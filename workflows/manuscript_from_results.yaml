@@ -1,6 +1,6 @@
 workflow_id: manuscript_project
 name: Iterative Manuscript Project Workflow
-version: 0.4.0
+version: 0.5.0
 purpose: >-
   Maintain a long-lived, evidence-grounded manuscript project that supports
   incremental data intake, partial analysis, partial drafting, repeated revision,
@@ -38,9 +38,16 @@ execution_policy:
   append_only_data_decisions: true
   append_only_change_request_events: true
   append_only_dependency_events: true
+  filesystem_handoff_protocol: true
+  handoff_packets_reference_files_not_inline_contents: true
+  no_chat_history_transfer: true
+  no_bridge_level_polling_or_acknowledgement_round_trips: true
+  default_deterministic_route_before_model_route: true
   deterministic_ingestion_before_llm_interpretation: true
   prefer_existing_tools_before_new_parsers: true
   model_calls_for_inventory_and_hashing: false
+  model_calls_for_handoff_and_result_validation: false
+  route_deterministic_work_to_opencode_before_model_workers: true
   optional_tools_installed_automatically: false
   default_recompute_scope: affected_dependencies_only
   rewrite_unrequested_sections: false
@@ -103,9 +110,17 @@ entry:
     inputs: [changed_node_id, reason, change_request_id]
     outputs: [state/dependencies/events/]
     gate: only_reachable_downstream_nodes_marked_stale
+  - id: prepare_runtime_handoff
+    role: antigravity
+    action: create_one_compact_task_contract_with_file_references
+    command: smaf-bridge prepare
+    condition: work_is_delegated_to_opencode_or_a_model_worker
+    outputs: [tasks/handoffs/requests/]
+    gate: correct_execution_lane_selected_and_only_relevant_context_included
   - id: execute_requested_scope
     role: worker_a
     action: perform_only_requested_analysis_writing_or_integration
+    input_contract: tasks/handoffs/requests/
     inputs: [current_registered_artifacts, current_analysis, evidence/, manuscript/, relevant_dependency_subgraph]
     outputs: [analysis/, results/, evidence/, figures/, tables/, manuscript/]
     gate: outputs_trace_to_current_inputs_and_request
@@ -136,6 +151,12 @@ entry:
     inputs: [exact_manuscript_version, submission/, publisher_guides/]
     outputs: [audits/journal_compliance/]
     gate: applicable_journal_requirements_verified
+  - id: collect_runtime_result
+    role: antigravity
+    action: verify_worker_result_correlation_output_hashes_and_role_permissions
+    command: smaf-bridge collect
+    outputs: [tasks/handoffs/results/]
+    gate: output_files_verified_before_integration
   - id: record_task_result
     role: antigravity
     action: append_result_and_transition_change_request

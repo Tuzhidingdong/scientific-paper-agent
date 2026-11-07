@@ -1,0 +1,79 @@
+{
+  "profile_version": "1.0",
+  "transport": "project_filesystem",
+  "protocol_version": "1.0",
+  "paths": {
+    "handoff_requests": "tasks/handoffs/requests",
+    "handoff_results": "tasks/handoffs/results"
+  },
+  "communication_budget": {
+    "max_brief_chars": 10000,
+    "max_input_files_per_handoff": 50,
+    "max_referenced_input_bytes": 10737418240,
+    "max_result_summary_chars": 4000,
+    "inline_file_contents": false,
+    "chat_history": false,
+    "direct_agent_brief_token_note": "Character cap is a payload safeguard, not an exact tokenizer estimate.",
+    "recommended_brief_chars": 2000,
+    "max_objective_chars": 1000
+  },
+  "routing": {
+    "deterministic_local_target": "opencode",
+    "model_targets": {
+      "scientific_analysis_and_writing": "worker_a",
+      "independent_scientific_review": "worker_b",
+      "journal_compliance": "worker_c"
+    },
+    "model_manager": "existing_worker_manager",
+    "create_parallel_scheduler": false,
+    "opencode_lanes": {
+      "deterministic_local": {
+        "model_call_required": false,
+        "worker_manager_required": false
+      },
+      "direct_agent": {
+        "model_call_required": true,
+        "worker_manager_required": false
+      },
+      "worker_a_b_c": {
+        "model_call_required": true,
+        "worker_manager_required": true
+      }
+    }
+  },
+  "latency_policy": {
+    "one_task_packet_per_bounded_task": true,
+    "batch_related_files_and_operations": true,
+    "status_polling": false,
+    "acknowledgement_round_trips": 0,
+    "worker_completion_signal": "immutable_result_file",
+    "collect_after_completion_signal": true,
+    "direct_agent_round_trip": "one task packet and one result packet; no intermediate acknowledgements or polling"
+  },
+  "cost_policy": {
+    "route_deterministic_tasks_to_model": false,
+    "send_full_conversation_history": false,
+    "send_full_manuscript_by_default": false,
+    "send_file_content_only_when_worker_needs_to_read_it": true,
+    "prefer_paths_and_hashes_for_large_inputs": true,
+    "return_compact_summary_and_file_references": true,
+    "record_actual_token_usage_when_available": true,
+    "never_invent_token_usage": true,
+    "avoid_duplicate_full_user_request": true,
+    "record_token_fields": [
+      "input_tokens",
+      "output_tokens",
+      "cache_read_tokens",
+      "cache_write_tokens"
+    ],
+    "cache_token_semantics": "Preserve provider-reported counters separately; do not add cache counters to input_tokens unless the provider defines that accounting."
+  },
+  "capability_boundaries": {
+    "opencode_can_write_manuscript_content": false,
+    "worker_a_can_write_manuscript_content": true,
+    "worker_b_can_write_manuscript_content": false,
+    "worker_c_can_write_manuscript_content": false,
+    "worker_b_only_reports": true,
+    "worker_c_only_reports": true
+  }
+}

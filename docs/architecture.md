@@ -1,4 +1,4 @@
-# SMAF v0.4 architecture
+# SMAF v0.5 architecture
 
 ## 1. Project-first, request-scoped design
 
@@ -14,7 +14,7 @@ The local project-state utilities are implemented in smaf.project.state and smaf
 Owns project state, request classification, task routing, version/snapshot management, dependency impact and human approval gates.
 
 ### OpenCode — Local data engineering
-Performs deterministic copying, inventory, hashing, parsing, batch processing, plotting, file conversion, graph updates and bounded code tasks. It returns structured results and reports rather than large raw arrays. The existing Worker Manager remains the execution backend.
+Performs deterministic copying, inventory, hashing, parsing, batch processing, plotting, file conversion and graph updates. Its direct_agent lane is reserved for bounded code reasoning or parser/tool-selection problems, not routine file operations. It returns structured results and references rather than large raw arrays. The existing Worker Manager remains the execution backend for Worker A/B/C. A project-filesystem handoff protocol passes compact contracts and result references directly between Antigravity and OpenCode; see docs/runtime_bridge.md.
 
 ### Worker A — Scientific Analyst & Writer
 Owns continuity from data understanding and analysis through literature synthesis, interpretation, drafting and revision. It may work on one dataset, one result, one figure or one paragraph without generating a whole paper. It is the only role that edits manuscript content.
@@ -81,4 +81,20 @@ No two workers modify the same artifact concurrently. The existing Worker Manage
 
 Implemented locally: append-only source-data registry; Change Request/snapshot manager; dependency nodes, edges, cycle prevention, edge retirement and STALE/CURRENT event history; existing schemas, Skills and CI tests.
 
-Still not automated: scientific inference of dependency edges; automatic node creation from data registration; manuscript snapshot copying/rollback; automatic recomputation or text/figure reconciliation; runtime-specific Antigravity/OpenCode adapters; comprehensive DOI/reference-resolution audit. The project-management Skill governs these steps until the corresponding dedicated tools exist.
+Still not automated: scientific inference of dependency edges; automatic node creation from data registration; manuscript snapshot copying/rollback; automatic recomputation or text/figure reconciliation; platform-specific process invocation and host-agent configuration; comprehensive DOI/reference-resolution audit. The filesystem handoff protocol exists, but it does not launch processes or configure private runtime hooks.
+
+
+## 10. Runtime bridge and communication-cost policy
+
+The runtime bridge in smaf.runtime.bridge implements immutable task and result packets under tasks/handoffs/. It is a transport contract, not a scheduler or process launcher.
+
+It supports three lanes:
+- deterministic_local: OpenCode/Python without a model call or Worker Manager.
+- direct_agent: a bounded OpenCode model-assisted task without a Worker Manager job.
+- model_worker: Worker A/B/C through the existing Worker Manager.
+
+A handoff carries one bounded objective, a short brief, task scope, IDs, and file path/size/SHA-256 references. It does not carry chat history or inline file contents. Related files are batched in one request. The worker returns one compact summary, verified output references and optional actual token-use metadata. There are no bridge-level heartbeats, acknowledgement rounds or polling loops.
+
+The bridge validates request/worker correlation, execution lane, output-file containment and hashes, and role-based output types. Worker A alone may return manuscript content; Worker B/C are report-only; OpenCode cannot return manuscript content. The existing Worker Manager remains the only Worker A/B/C scheduler.
+
+The exact limits, PowerShell commands and integration boundaries are documented in docs/runtime_bridge.md. The bridge does not launch OpenCode/Worker Manager processes or pretend that unconfigured platform hooks are installed.

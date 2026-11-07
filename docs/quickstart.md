@@ -15,7 +15,7 @@ Use the canonical project directories:
 - state/snapshots/ — immutable project snapshot metadata.
 - state/dependencies/nodes/, edges/ and events/ — dependency graph records and status events.
 
-See docs/data_governance.md and docs/project_state_and_dependencies.md before registering or classifying data.
+See docs/data_governance.md, docs/project_state_and_dependencies.md and docs/runtime_bridge.md before operating a project.
 
 ## 2. Create and manage a scoped Change Request
 
@@ -122,7 +122,7 @@ Worker C separately checks the selected journal's current formatting and submiss
 - Treat AGENTS.md as shared project-level operating guidance.
 - Use the existing Worker Manager as the execution backend; do not duplicate its job/session database in SMAF.
 
-The role Markdown files are portable instructions, not automatic platform configuration. A runtime adapter is still required to launch sessions and pass task contracts.
+The role Markdown files are portable instructions, not automatic platform configuration. The filesystem runtime bridge below provides the task/result contract; platform-specific process invocation remains configured by the local runtime.
 
 ## 7. Core utilities and data ingestion
 
@@ -133,6 +133,7 @@ Use a supported Python 3.11+ environment:
     smaf-change --help
     smaf-dependency --help
     smaf-impact --help
+    smaf-bridge --help
     python -m pytest -q
 
 OpenReadout and other specialist readers are optional; they are not installed automatically. See docs/third_party_tools_audit.md and integrations/tool_registry.json.
@@ -142,3 +143,31 @@ OpenReadout and other specialist readers are optional; they are not installed au
 Select a target journal and article type when ready. Worker C should be invoked explicitly for an official-source audit. It checks journal-dependent presentation/submission rules, not scientific validity.
 
 Never submit without an explicit human instruction and final approval. Do not copy publisher PDFs into this repository unless storage/reuse is permitted.
+
+
+## 9. Use the low-overhead Antigravity/OpenCode bridge
+
+The bridge creates one compact task packet and one result packet. It does not copy large file contents, transfer chat history, launch processes or create another scheduler. See docs/runtime_bridge.md for the full contract.
+
+Three lanes are available:
+- deterministic_local: default for OpenCode; no model call and no Worker Manager.
+- direct_agent: bounded OpenCode agent reasoning; model call but no Worker Manager.
+- model_worker: Worker A/B/C through the existing Worker Manager.
+
+Example deterministic handoff:
+
+    smaf-bridge prepare --project-root "E:\Research\Paper1" --request-id CR-... --target opencode --objective "Batch inventory these results." --input-file "data\original_received\scan1.csv" --input-file "data\original_received\scan2.csv" --expect "One summary JSON."
+
+OpenCode reads the compact contract:
+
+    smaf-bridge inspect --project-root "E:\Research\Paper1" --handoff-id HND-...
+
+After creating output files, OpenCode returns one result:
+
+    smaf-bridge complete --project-root "E:\Research\Paper1" --handoff-id HND-... --status completed --summary "Two files inventoried." --output analysis=analysis\summary.json --files-processed 2
+
+Antigravity verifies the result and its output hashes:
+
+    smaf-bridge collect --project-root "E:\Research\Paper1" --handoff-id HND-...
+
+Only use direct_agent when bounded reasoning is needed. Use model_worker for Worker A/B/C. Actual token counts are recorded only when the runtime exposes them; never put estimates into token-usage fields.

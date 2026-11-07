@@ -101,3 +101,17 @@ For a narrow task, check affected rules plus inexpensive global consistency cond
 Append the task result, changed artifact IDs, output versions, dependency impact, stale descendants, unresolved questions and baseline-check results with smaf-change transition. Capture a follow-up metadata snapshot with smaf-change snapshot after task integration.
 
 Report what changed and what was deliberately left untouched. Keep the project open unless the author explicitly closes or archives it.
+
+
+## 9. Route work through the runtime bridge
+
+Use docs/runtime_bridge.md and runtime/bridge_profile.example.json. Create one handoff packet with smaf-bridge prepare, then let the target read it with smaf-bridge inspect. The worker returns one immutable result with smaf-bridge complete; Antigravity validates it with smaf-bridge collect before integration.
+
+Choose the least expensive safe lane:
+- target opencode, default deterministic_local, for local file/data operations and existing deterministic tools;
+- target opencode with execution_lane direct_agent only when bounded code reasoning/tool selection is needed;
+- target worker_a, worker_b or worker_c for the corresponding model Worker through the existing Worker Manager.
+
+Batch related files and operations. Default to file references (project-relative path, size, SHA-256), not inline data or chat history. Use a short brief, compact summary and output files for details. Do not create one handoff per file.
+
+Do not use bridge-level polling or intermediate acknowledgements. The bridge does not launch processes or replace the Worker Manager. Actual token usage is optional and must never be estimated or fabricated.

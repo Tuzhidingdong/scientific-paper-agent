@@ -1,4 +1,4 @@
-"""Project-level state, dependency and data-registry tools."""
+"""Project-level state and dependency tools."""
 
 from smaf.project.dependencies import DependencyGraph
 from smaf.project.registry import DataRegistry

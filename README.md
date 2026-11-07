@@ -33,6 +33,17 @@ See docs/iterative_project_workflow.md and .agents/skills/manuscript-project-man
 
 The existing Worker Manager remains the execution backend. SMAF does not create a parallel job/session database.
 
+## Communication and runtime routing
+
+The local smaf-bridge creates immutable task and result packets in the shared project workspace. The default cost policy is reference-only: no chat-history transfer, no inline copies of large files, one bounded task packet and one result packet.
+
+Three lanes balance latency and reasoning cost:
+- deterministic_local: OpenCode/Python, no model and no Worker Manager.
+- direct_agent: bounded OpenCode agent reasoning, one direct handoff, no Worker Manager.
+- model_worker: Worker A/B/C through the existing Worker Manager.
+
+The bridge verifies request/worker correlation, file containment, output hashes and role permissions. Actual input/output and cache-read/cache-write token usage is recorded only when available, with provider counters kept separate. See docs/runtime_bridge.md and runtime/bridge_profile.example.json.
+
 ## Three independent governance layers
 
 ### 1. Project and task governance
@@ -62,8 +73,9 @@ Install with python -m pip install -e ".[dev,validation]":
 - smaf-register-data, smaf-data-status and smaf-data-decide — immutable data intake and decision history.
 - smaf-inventory — file inventory, SHA-256 and conservative format hints.
 - smaf-audit-submission — existing submission-package mechanical checks.
+- smaf-bridge prepare|inspect|complete|collect — low-overhead task/result protocol between Antigravity, OpenCode and Workers.
 
-See docs/project_state_and_dependencies.md for the exact PowerShell execution path and boundaries.
+See docs/project_state_and_dependencies.md for state/dependency operations and docs/runtime_bridge.md for the runtime communication policy.
 
 ## Scientific data ingestion
 
@@ -81,20 +93,21 @@ External readers remain optional and are not installed automatically. The existe
 - .agents/skills/ — project management, scientific data ingestion, analysis/writing and review skills.
 - agents/ — role definitions.
 - workflows/ — request-scoped manuscript project workflow.
-- schemas/ — contracts for project, data, change requests, evidence, claims, review, compliance and tool/format registries.
+- schemas/ — contracts for project, data, change requests, handoffs, evidence, claims, review, compliance and tool/format registries.
 - integrations/ — third-party tool and file-format routing registries.
 - src/smaf/project/ — append-only data registry, project snapshots, Change Requests and dependency graph.
+- src/smaf/runtime/ — immutable task/result handoff protocol.
 - src/smaf/ingestion/ — deterministic inventory, SHA-256 cache and optional OpenReadout wrapper.
 - publisher_guides/ — curated official publisher guidance and journal profiles.
 - templates/ — project, task, data and academic-baseline templates.
-- tests/ — schema, data-registry, project-state and dependency-graph tests.
+- tests/ — schema, data-registry, project-state, dependency-graph and runtime-bridge tests.
 - docs/ — architecture, project workflow, data governance, academic baseline and tool audits.
 
 Research projects, private data and manuscript materials should live in separate project workspaces/repositories, not in this reusable framework repository.
 
 ## Status
 
-SMAF v0.4 implements the local append-only data registry, Change Request/snapshot manager, dependency graph with cycle checks, edge retirement and targeted STALE/CURRENT event history. CI tests cover deterministic project-state and graph behavior. Scientific dependency inference, automatic recomputation/manuscript reconciliation, complete citation authenticity resolution and runtime-specific Antigravity/OpenCode adapters remain future work. The framework is not yet a fully autonomous or production-validated end-to-end manuscript system.
+SMAF v0.5 implements the append-only data registry, Change Request/snapshot manager, explicit dependency graph and a filesystem runtime handoff protocol with role-aware result validation. Three execution lanes separate deterministic local work, direct OpenCode agent work and Worker A/B/C jobs. The bridge does not launch processes or replace the existing Worker Manager. Scientific dependency inference, automatic recomputation/manuscript reconciliation, complete citation authenticity resolution and platform-specific process invocation remain future work. The framework is not yet a fully autonomous or production-validated end-to-end manuscript system.
 
 ## License
 

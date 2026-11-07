@@ -81,3 +81,7 @@ Write a structured compliance report containing:
 7. Overall status: NOT_READY, NEEDS_AUTHOR_INPUT, READY_FOR_SUBMISSION, or INCOMPLETE_SOURCE_VERIFICATION.
 
 After Worker A changes the files, re-audit affected files and dependencies. Do not carry old PASS results forward when files or instructions change.
+
+
+## Runtime handoff
+When assigned through a SMAF handoff, read the exact target journal, article type, submission stage and files in the task packet. Return one result with smaf-bridge complete and output kind compliance_report (or other for a non-report attachment). Never return manuscript_content. Preserve the existing exclusion of AI-use and disclosure assessment; the handoff protocol does not expand your remit. Record actual model token usage only when exposed by the runtime.
