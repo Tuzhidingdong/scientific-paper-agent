@@ -75,3 +75,80 @@ def test_qc_accepts_native_list_paragraph_style(tmp_path: Path) -> None:
     document.save(output)
     report = audit_document(output)
     assert report["status"] == "PASS_WITH_VISUAL_REVIEW", report
+
+
+def test_captions_and_references_are_single_spaced() -> None:
+    from smaf.manuscript.formatting import SINGLE, SINGLE_SPACED_STYLES
+
+    assert {"SMAF Figure Caption", "SMAF Table Caption", "SMAF References"} <= SINGLE_SPACED_STYLES
+    document_path = create_template(Path("unused.docx")) if False else None
+    # Style-level assertions are independent of renderer-specific pagination.
+    from docx import Document
+    from tempfile import TemporaryDirectory
+    with TemporaryDirectory() as tmp:
+        output = create_template(Path(tmp) / "spacing.docx")
+        document = Document(output)
+        for name in SINGLE_SPACED_STYLES:
+            assert document.styles[name].paragraph_format.line_spacing == SINGLE
+
+
+def test_template_does_not_append_detached_figure_caption_section(tmp_path: Path) -> None:
+    output = create_template(tmp_path / "no_end_figure_block.docx")
+    document = Document(output)
+    assert not any("Figure captions" in paragraph.text for paragraph in document.paragraphs)
+    assert not any("Table captions" in paragraph.text for paragraph in document.paragraphs)
+
+
+def test_insert_figure_after_first_citation_and_keep_caption_together(tmp_path: Path) -> None:
+    import json
+    from PIL import Image
+    from smaf.manuscript.formatting import insert_figure_after_first_citation
+
+    source = create_template(tmp_path / "source.docx")
+    document = Document(source)
+    document.add_paragraph("The phase assignment is summarised in Figure 1.")
+    document.add_paragraph("The following paragraph discusses the result.")
+    document.save(source)
+
+    image_path = tmp_path / "Figure_1.png"
+    Image.new("RGB", (120, 80), "white").save(image_path)
+    qc_path = tmp_path / "Figure_1.qc.json"
+    qc_path.write_text(json.dumps({
+        "status": "PASS_WITH_VISUAL_REVIEW",
+        "files": {"png": str(image_path), "tif": str(tmp_path / "Figure_1.tif")}
+    }), encoding="utf-8")
+
+    output = insert_figure_after_first_citation(
+        source, image_path, 1, "Phase assignment from XRD.", qc_path,
+        tmp_path / "with_figure.docx",
+    )
+    result = Document(output)
+    paras = result.paragraphs
+    citation_index = next(i for i, p in enumerate(paras) if "Figure 1" in p.text)
+    assert paras[citation_index + 1]._p.xpath(".//w:drawing")
+    caption = paras[citation_index + 2]
+    assert caption.style.name == "SMAF Figure Caption"
+    assert caption.text.startswith("Figure 1. Phase assignment")
+    assert paras[citation_index + 1].paragraph_format.keep_with_next is True
+    assert caption.paragraph_format.keep_together is True
+    assert caption.paragraph_format.line_spacing == 1.0
+
+
+def test_insert_figure_requires_passing_qc_report(tmp_path: Path) -> None:
+    import json
+    from PIL import Image
+    import pytest
+    from smaf.manuscript.formatting import insert_figure_after_first_citation
+
+    source = create_template(tmp_path / "source.docx")
+    document = Document(source)
+    document.add_paragraph("See Figure 1.")
+    document.save(source)
+    image_path = tmp_path / "Figure_1.png"
+    Image.new("RGB", (20, 20), "white").save(image_path)
+    qc_path = tmp_path / "Figure_1.qc.json"
+    qc_path.write_text(json.dumps({"status": "FAIL", "files": {"png": str(image_path)}}), encoding="utf-8")
+    with pytest.raises(ValueError, match="QC report"):
+        insert_figure_after_first_citation(
+            source, image_path, 1, "Caption.", qc_path, tmp_path / "should_not_exist.docx"
+        )
