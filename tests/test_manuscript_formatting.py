@@ -273,7 +273,7 @@ def test_xml_qc_sees_blue_hyperlink_run_and_normaliser_repairs_it(tmp_path: Path
 
     original_report = audit_document(source)
     assert original_report["status"] == "FAIL"
-    assert any("XML text runs" in item["check"] for item in original_report["checks"])
+    assert any("Nested hyperlink runs" in item["check"] for item in original_report["checks"])
 
     normalised = normalise_document_file(source, tmp_path / "hyperlink_fixed.docx")
     fixed_report = audit_document(normalised)
