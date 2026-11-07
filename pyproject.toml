@@ -32,6 +32,7 @@ smaf-bridge = "smaf.runtime.bridge:main"
 smaf-figure-qc = "smaf.figures.quality:main"
 smaf-manuscript-template = "smaf.manuscript.formatting:template_main"
 smaf-manuscript-qc = "smaf.manuscript.formatting:qc_main"
+smaf-manuscript-insert-figure = "smaf.manuscript.formatting:insert_figure_main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
