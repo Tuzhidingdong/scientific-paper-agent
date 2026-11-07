@@ -20,10 +20,10 @@ def _blank_baseline_document(template_path: Path):
     template_path.parent.mkdir(parents=True, exist_ok=True)
     create_template(template_path)
     document = Document(template_path)
-    body = document._element.body
-    for child in list(body):
-        if child.tag != qn("w:sectPr"):
-            body.remove(child)
+    for paragraph in list(document.paragraphs):
+        paragraph._element.getparent().remove(paragraph._element)
+    for table in list(document.tables):
+        table._element.getparent().remove(table._element)
     return document
 
 
