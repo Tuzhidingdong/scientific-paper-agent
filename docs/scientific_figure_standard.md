@@ -16,7 +16,7 @@
 
 | Profile | Width | Use |
 |---|---:|---|
-| one_third | **58 mm** | Narrow one-third-page/column-width figure |
+| one_third | **61 mm** | Narrow one-third-page/column-width figure |
 | single_column | **89 mm** | Standard single-column figure |
 | double_column | **183 mm** | Full-width, two-column figure |
 
