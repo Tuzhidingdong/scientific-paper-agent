@@ -16,6 +16,8 @@ Use this skill for scientific interpretation, data analysis, manuscript drafting
 6. Before creating or revising a DOCX manuscript, read `docs/manuscript_formatting_standard.md`; use the generated GENERAL_BASELINE template or the selected journal's current official template.
 7. Draft/revise only requested content and re-check affected claims, citations, figure/table references and numerical consistency.
 8. After every full-document generation or style-changing revision, run `smaf-manuscript-qc`. A formatting FAIL blocks a GENERAL_BASELINE-compliant deliverable; do not waive or silently relax a failed rule.
+9. For every new or revised Figure, use the mandatory `export_figure` → `smaf-figure-qc` → bridge result gate. Direct Matplotlib `savefig`/ `plt.savefig` exports are not acceptable deliverables.
+10. Insert a QC-passed Figure immediately after its first in-text citation with `smaf-manuscript-insert-figure`; keep the image and editable caption together. Do not collect figures at the end of the manuscript.
 
 ## Mandatory author and front-matter standard
 
@@ -44,15 +46,17 @@ Before creating or revising any manuscript DOCX, read `docs/manuscript_formattin
 
 Before generating/editing any figure or table, read docs/scientific_figure_standard.md. Never improvise styling.
 
-- Apply styles/smaf_publication.mplstyle and the smaf-figure-qc workflow.
+- Read `docs/scientific_figure_standard.md` and `docs/scientific_figure_qc.md` before writing plotting code. Load `styles/smaf_publication.mplstyle` before creating any artists, then create the figure using the selected FigureSpec.
+- The only acceptable Matplotlib delivery path is `smaf.figures.quality.export_figure(...)`, which validates the live Figure before writing files. Do not call `fig.savefig()`, `plt.savefig()` or another raw export for a deliverable figure.
 - Figure width must be 61 mm (one-third), 89 mm (single column) or 183 mm (double column); maximum house height 230 mm unless the journal is stricter.
 - Arial only. Missing Arial is a hard failure; no silent fallback.
 - Every text element is exactly 7 pt and pure black; only panel labels are 8 pt bold black.
 - No in-plot overall title by default; put descriptive information in the manuscript caption.
 - Use the Wong palette for data series and preserve entity colours across all manuscript figures.
-- Export PDF/SVG for vector content, mandatory TIFF at 600 dpi RGB, and PNG preview. Retain source script, FigureSpec, artifact IDs/hashes and QC report.
+- Export PDF/SVG for vector content, mandatory TIFF at 600 dpi RGB, and PNG preview. Retain source script, FigureSpec, artifact IDs/hashes and QC report. Run `smaf-figure-qc --report Figure_N.qc.json` and include all four exports, the QC report and source script in the handoff as outputs.
+- The runtime bridge rejects figure outputs without a PASS_WITH_VISUAL_REVIEW report, matching PDF/SVG/TIFF/PNG files, valid provenance, physical dimensions and TIFF DPI/pixel metadata. Changing the output kind to `other` does not bypass this check.
 - Do not reduce font size or distort dimensions to fit. Redesign or split the figure.
-- Manuscript-embedded, editable review-draft tables use Times New Roman 12 pt black and double spacing, matching manuscript text. Publication-ready standalone tables follow `docs/scientific_figure_standard.md`: Arial 7 pt black, three horizontal rules, no vertical rules/coloured fills, units in headers, consistent precision, caption above and footnotes below. Preserve CSV/XLSX source and provenance for data-heavy tables.
+- Manuscript-embedded, editable review-draft tables use Times New Roman 12 pt black and double spacing, matching manuscript text. Figure/table captions and references are single-spaced. Publication-ready standalone tables follow `docs/scientific_figure_standard.md`: Arial 7 pt black, three horizontal rules, no vertical rules/coloured fills, units in headers, consistent precision, caption above and footnotes below. Preserve CSV/XLSX source and provenance for data-heavy tables.
 - Script success does not mean QC success. Mechanical failure blocks publication-ready status; visual/scientific checks remain NEEDS_VISUAL_REVIEW until reviewed.
 
 ## Scientific safeguards
