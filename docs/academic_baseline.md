@@ -69,7 +69,11 @@ These are hard requirements when their applicability conditions are met; they ar
 
 SMAF must determine applicability from project facts and ask when it cannot. It must not fabricate approval IDs, registry IDs, consent statements or funding.
 
-## 4. Journal-dependent requirements (not part of the universal baseline)
+## 4. Default manuscript preparation when no journal is specified
+
+Apply docs/cross_publisher_manuscript_baseline.md. It defines the default article structure, title/abstract/keywords, section logic, reference workflow, figures/tables, equations/units, Supporting Information, declarations, reporting-guideline selection and portable file package. This is a conservative working standard, not a claim of universal publisher compliance. When no target journal is known, continue writing under GENERAL_BASELINE; do not stop for a publisher choice and do not claim journal-specific compliance.
+
+## 5. Journal-dependent requirements (not part of the universal baseline)
 
 Worker C verifies these against current official instructions for the selected journal and article type:
 - article structure and heading order;
@@ -83,7 +87,7 @@ Worker C verifies these against current official instructions for the selected j
 
 The core baseline requires that the underlying information is truthful and complete where applicable. Worker C governs how the target journal wants it formatted or submitted.
 
-## 5. Enforcement model
+## 6. Enforcement model
 
 Each baseline rule is classified as:
 - UNIVERSAL: applies to every scientific manuscript.
