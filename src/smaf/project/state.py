@@ -33,6 +33,67 @@ ALLOWED_TRANSITIONS = {
 ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 
+MANUSCRIPT_DOCUMENT_CLASSES = {
+    "full_manuscript", "manuscript_fragment", "academic_section",
+    "figure_and_caption", "table_and_caption", "supporting_information",
+}
+MANUSCRIPT_ARTICLE_TYPES = {
+    "original_research", "review", "systematic_review_meta_analysis",
+    "methods_protocol_resource", "short_communication", "perspective_commentary",
+    "case_report", "other", "unknown",
+}
+MANUSCRIPT_COMPONENTS = {
+    "title", "author_block", "abstract", "keywords", "introduction",
+    "materials_and_methods", "results", "discussion", "conclusions", "references",
+    "figure_and_caption", "table_and_caption", "equations", "declarations",
+    "supporting_information", "appendix", "other_academic_component",
+}
+
+
+def _validate_manuscript_output_contract(value: dict[str, Any] | None) -> dict[str, Any] | None:
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ValueError("manuscript_output_contract must be an object")
+    allowed_keys = {
+        "document_class", "article_type", "requested_components", "explicit_exclusions",
+        "journal_profile", "no_unrequested_components", "no_internal_production_or_audit_material",
+    }
+    unknown = set(value) - allowed_keys
+    if unknown:
+        raise ValueError(f"unsupported manuscript output contract fields: {sorted(unknown)}")
+    document_class = value.get("document_class")
+    if document_class not in MANUSCRIPT_DOCUMENT_CLASSES:
+        raise ValueError(f"unsupported manuscript document_class: {document_class!r}")
+    article_type = value.get("article_type", "unknown")
+    if article_type not in MANUSCRIPT_ARTICLE_TYPES:
+        raise ValueError(f"unsupported manuscript article_type: {article_type!r}")
+    components = value.get("requested_components", [])
+    if not isinstance(components, list) or not components:
+        raise ValueError("manuscript_output_contract requires at least one requested_component")
+    if len(components) != len(set(components)) or any(item not in MANUSCRIPT_COMPONENTS for item in components):
+        raise ValueError("manuscript_output_contract contains duplicate or unsupported requested_components")
+    exclusions = value.get("explicit_exclusions", [])
+    if not isinstance(exclusions, list) or any(not isinstance(item, str) for item in exclusions):
+        raise ValueError("explicit_exclusions must be an array of strings")
+    if value.get("no_unrequested_components", True) is not True:
+        raise ValueError("no_unrequested_components must be true")
+    if value.get("no_internal_production_or_audit_material", True) is not True:
+        raise ValueError("no_internal_production_or_audit_material must be true")
+    journal_profile = value.get("journal_profile")
+    if journal_profile is not None and not isinstance(journal_profile, str):
+        raise ValueError("journal_profile must be a string or null")
+    return {
+        "document_class": document_class,
+        "article_type": article_type,
+        "requested_components": components,
+        "explicit_exclusions": exclusions,
+        "journal_profile": journal_profile,
+        "no_unrequested_components": True,
+        "no_internal_production_or_audit_material": True,
+    }
+
+
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -201,6 +262,7 @@ class ProjectState:
         prepare_submission: bool = False,
         run_worker_b: bool = False,
         run_worker_c: bool = False,
+        manuscript_output_contract: dict[str, Any] | None = None,
         request_id: str | None = None,
     ) -> dict[str, Any]:
         if not user_request or not user_request.strip():
@@ -213,6 +275,9 @@ class ProjectState:
             raise ValueError("full_requested_scope requires explicit_full_scope=true")
         if prepare_submission and task_type != "submission_preparation":
             raise ValueError("prepare_submission is allowed only for submission_preparation tasks")
+        manuscript_output_contract = _validate_manuscript_output_contract(
+            manuscript_output_contract
+        )
 
         request_id = request_id or _new_id("CR")
         _validate_id(request_id, "CR-")
@@ -252,6 +317,10 @@ class ProjectState:
             },
             "expected_outputs": list(expected_outputs),
             "constraints": list(constraints),
+            **(
+                {"manuscript_output_contract": manuscript_output_contract}
+                if manuscript_output_contract is not None else {}
+            ),
             "dependency_impact": [],
             "changed_artifact_ids": [],
             "stale_artifact_ids": [],
@@ -371,6 +440,19 @@ def main() -> int:
     create.add_argument("--run-worker-b", action="store_true")
     create.add_argument("--run-worker-c", action="store_true")
     create.add_argument("--request-id")
+    create.add_argument(
+        "--document-class",
+        choices=sorted(MANUSCRIPT_DOCUMENT_CLASSES),
+        help="Declare the academic-paper DOCX output class.",
+    )
+    create.add_argument(
+        "--article-type", choices=sorted(MANUSCRIPT_ARTICLE_TYPES), default="unknown"
+    )
+    create.add_argument(
+        "--manuscript-component", action="append", choices=sorted(MANUSCRIPT_COMPONENTS), default=[]
+    )
+    create.add_argument("--exclude-manuscript-component", action="append", default=[])
+    create.add_argument("--journal-profile")
 
     show = sub.add_parser("show", help="Show a request and its reconstructed event history.")
     show.add_argument("--project-root", required=True, type=Path)
@@ -420,6 +502,18 @@ def main() -> int:
             prepare_submission=args.prepare_submission,
             run_worker_b=args.run_worker_b,
             run_worker_c=args.run_worker_c,
+            manuscript_output_contract=(
+                {
+                    "document_class": args.document_class,
+                    "article_type": args.article_type,
+                    "requested_components": args.manuscript_component,
+                    "explicit_exclusions": args.exclude_manuscript_component,
+                    "journal_profile": args.journal_profile,
+                    "no_unrequested_components": True,
+                    "no_internal_production_or_audit_material": True,
+                }
+                if args.document_class else None
+            ),
             request_id=args.request_id,
         )
     elif args.command == "show":
