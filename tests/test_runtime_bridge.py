@@ -389,3 +389,43 @@ def test_worker_a_writing_handoff_requires_and_pins_current_approved_blueprint(t
     # A newly proposed blueprint invalidates the previous approval for subsequent integration.
     revised = blueprints.propose(proposal_path)
     assert revised["blueprint_id"] != proposed["blueprint_id"]
+
+
+
+def test_blueprint_planning_handoff_cannot_return_manuscript_content(tmp_path: Path) -> None:
+    root, _ = _project(tmp_path)
+    state = ProjectState(root)
+    request = state.create_change_request(
+        user_request="Prepare a paper blueprint from the registered materials only.",
+        task_type="manuscript_blueprint",
+        expected_outputs=["A structured blueprint proposal; no manuscript prose."],
+    )
+    state.transition_change_request(
+        request["request_id"], new_status="in_progress", reason="Planning task is ready."
+    )
+    bridge = SMAFBridge(root)
+    receipt = bridge.prepare(
+        request_id=request["request_id"],
+        target="worker_a",
+        objective="Map the supplied assets and prepare a structured manuscript blueprint only.",
+    )
+
+    prose = root / "premature_draft.md"
+    prose.write_text("## Introduction\\nPremature manuscript prose.\\n", encoding="utf-8")
+    with pytest.raises(PermissionError, match="planning-only"):
+        bridge.complete(
+            handoff_id=receipt["handoff_id"],
+            status="completed",
+            summary="Incorrectly attempted to return prose.",
+            output_files=[f"manuscript_content={prose.name}"],
+        )
+
+    proposal = root / "blueprint_proposal.json"
+    proposal.write_text("{}", encoding="utf-8")
+    result = bridge.complete(
+        handoff_id=receipt["handoff_id"],
+        status="completed",
+        summary="Returned a planning proposal, not manuscript text.",
+        output_files=[f"blueprint={proposal.name}"],
+    )
+    assert result["output_file_count"] == 1
