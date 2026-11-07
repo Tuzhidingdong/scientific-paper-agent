@@ -903,3 +903,37 @@ def test_worker_a_figure_caption_docx_passes_exact_content_and_typography_gates(
         "manuscript/Figure_4.docx"
     ]
     assert output_path.is_file()
+
+
+
+def test_worker_a_docx_blocks_unregistered_journal_format_profile(tmp_path: Path) -> None:
+    from smaf.manuscript.formatting import normalise_document_file
+
+    contract = {
+        "document_class": "academic_section", "article_type": "original_research",
+        "requested_components": ["results"],
+        "explicit_exclusions": [], "journal_profile": "Example Journal",
+        "no_unrequested_components": True, "no_internal_production_or_audit_material": True,
+    }
+    root, request_id = _project(tmp_path, contract)
+    bridge = SMAFBridge(root)
+    receipt = bridge.prepare(
+        request_id=request_id, target="worker_a",
+        objective="Prepare the requested journal-specific section.",
+    )
+    source = root / "manuscript" / "source_journal_profile.docx"
+    source.parent.mkdir(parents=True, exist_ok=True)
+    document = _blank_baseline_document(root / "manuscript" / "baseline_template.docx")
+    document.add_paragraph("Results", style="Heading 1")
+    document.add_paragraph("The requested result is reported here.")
+    document.save(source)
+    output = normalise_document_file(source, root / "manuscript" / "journal_profile.docx")
+
+    with pytest.raises(PermissionError, match="JOURNAL_DOCX_PROFILE_GATE"):
+        bridge.complete(
+            handoff_id=receipt["handoff_id"],
+            status="completed",
+            summary="Created a journal-specific manuscript section.",
+            output_files=["manuscript_content=manuscript/journal_profile.docx"],
+        )
+    assert output.is_file()
