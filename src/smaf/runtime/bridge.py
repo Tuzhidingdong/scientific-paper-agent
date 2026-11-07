@@ -181,11 +181,11 @@ def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]
                 f"FIGURE_QC_GATE: plotting script {source_script_relative} does not reference "
                 "styles/smaf_publication.mplstyle."
             )
-        if not re.search(r"\\bexport_figure\\s*\\(", plotting_source):
+        if not re.search(r"\bexport_figure\s*\(", plotting_source):
             raise PermissionError(
                 f"FIGURE_QC_GATE: plotting script {source_script_relative} does not call export_figure(...)."
             )
-        if re.search(r"\\b(?:fig|figure|plt)\\s*\\.\\s*savefig\\s*\\(", plotting_source):
+        if re.search(r"\b(?:fig|figure|plt)\s*\.\s*savefig\s*\(", plotting_source):
             raise PermissionError(
                 f"FIGURE_QC_GATE: raw Matplotlib savefig() calls are prohibited in deliverable plotting scripts."
             )
