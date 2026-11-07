@@ -78,6 +78,9 @@ Install with python -m pip install -e ".[dev,validation,manuscript]":
 - smaf-dependency add-node|add-edge|remove-edge|mark-current|status — explicit dependency graph.
 - smaf-impact — deterministic STALE propagation to reachable downstream nodes.
 - smaf-bridge prepare|inspect|complete|collect — low-overhead task/result protocol between Antigravity, OpenCode and Workers.
+- smaf-figure-qc — validate and export publication figures against the SMAF house standard.
+- smaf-manuscript-template — generate an editable Times New Roman GENERAL_BASELINE Word template.
+- smaf-manuscript-qc — mechanically audit DOCX fonts, colour, spacing, margins, line/page numbering and heading hierarchy.
 
 The author and front-matter standard covers title, author order/names, affiliations, author markers and notes, corresponding authors, ORCID and author declarations. The canonical metadata record is separate from journal-specific display rules; Worker C must check the exact journal and article type against current official instructions. The template contains placeholders only and must never be treated as real author information.\n\nThe manuscript formatter generates editable DOCX drafts and mechanically audits formatting; it does not replace visual review or the exact journal template. The figure style is a reusable Matplotlib profile; it does not yet constitute a standalone plotting engine or an automatic visual-layout validator. See docs/scientific_figure_standard.md for the required workflow and quality-control checklist.
 
@@ -106,7 +109,7 @@ External readers remain optional and are not installed automatically. The existe
 - publisher_guides/ — curated official publisher guidance and journal profiles.
 - templates/ — project, task, data and academic-baseline templates.
 - tests/ — schema, data-registry, project-state, dependency-graph and runtime-bridge tests.
-- docs/ — architecture, project workflow, data governance, academic baseline and figure standard.
+- docs/ — architecture, project workflow, data governance, academic baseline, strict manuscript formatting and figure standard.
 
 Research projects, private data and manuscript materials should live in separate project workspaces/repositories, not in this reusable framework repository.
 
