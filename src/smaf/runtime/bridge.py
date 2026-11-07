@@ -412,6 +412,9 @@ class SMAFBridge:
                 "figure_qc_status": "PASS_WITH_VISUAL_REVIEW",
                 "required_exports": ["pdf", "svg", "tif", "png"],
                 "no_direct_savefig_delivery": True,
+                "shared_style": "styles/smaf_publication.mplstyle",
+                "shared_style_before_artists": True,
+                "source_script_must_call_export_figure": True,
             },
             "routing": {
                 "model_call_required": execution_lane != "deterministic_local",
