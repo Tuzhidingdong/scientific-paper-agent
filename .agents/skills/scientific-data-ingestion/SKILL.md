@@ -29,6 +29,7 @@ Use this skill whenever new files arrive in an existing manuscript project or th
 
 1. Identify new files or directories and create an intake batch ID.
 2. Register new inputs through smaf-register-data. The command copies bytes into data/original_received/ without moving/deleting the author's supplied files, verifies source and stored-copy SHA-256 values, and creates one immutable artifact record per file.
+   - One `smaf-register-data` invocation applies one `--source-class` value to every file in that batch. For a mixed folder containing datasets, figures, code and method documents, use `--source-class unknown` rather than assigning one scientific class to all files. The later manuscript blueprint provides a separate semantic role for each artifact.
 3. Directories are traversed recursively. Exact byte duplicates receive an exact_duplicate relationship while their source copies and intake records are retained. A changed file with the same name receives a new artifact ID.
 4. Inspect current records using smaf-data-status. Use smaf-data-decide only for an explicit author decision or an approved study rule.
 5. Do not set quality, analysis eligibility or manuscript-use status to accepted merely because a file parsed successfully.
