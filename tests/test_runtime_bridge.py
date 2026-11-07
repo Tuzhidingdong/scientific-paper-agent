@@ -560,3 +560,21 @@ def test_worker_handoff_exposes_mandatory_figure_quality_gate(tmp_path: Path) ->
     packet = bridge.inspect(receipt["handoff_id"])
     assert packet["quality_gates"]["figure_qc_report_required"] is True
     assert packet["quality_gates"]["no_direct_savefig_delivery"] is True
+
+
+def test_figure_filename_is_detected_even_outside_figures_folder_and_labelled_other(tmp_path: Path) -> None:
+    root, request_id = _project(tmp_path)
+    bridge = SMAFBridge(root)
+    receipt = bridge.prepare(
+        request_id=request_id, target="opencode",
+        objective="Produce a Figure 4 image in the project root.",
+    )
+    figure = root / "Figure_4.png"
+    figure.write_bytes(b"raw savefig result")
+    with pytest.raises(PermissionError, match="FIGURE_QC_GATE"):
+        bridge.complete(
+            handoff_id=receipt["handoff_id"],
+            status="completed",
+            summary="Created Figure 4.",
+            output_files=["other=Figure_4.png"],
+        )
