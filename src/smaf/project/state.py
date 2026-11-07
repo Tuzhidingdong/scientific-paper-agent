@@ -71,8 +71,16 @@ def _validate_manuscript_output_contract(value: dict[str, Any] | None) -> dict[s
     components = value.get("requested_components", [])
     if not isinstance(components, list) or not components:
         raise ValueError("manuscript_output_contract requires at least one requested_component")
-    if len(components) != len(set(components)) or any(item not in MANUSCRIPT_COMPONENTS for item in components):
+    if (
+        any(not isinstance(item, str) for item in components)
+        or len(components) != len(set(components))
+        or any(item not in MANUSCRIPT_COMPONENTS for item in components)
+    ):
         raise ValueError("manuscript_output_contract contains duplicate or unsupported requested_components")
+    if document_class == "figure_and_caption" and "figure_and_caption" not in components:
+        raise ValueError("figure_and_caption document_class requires the figure_and_caption component")
+    if document_class == "table_and_caption" and "table_and_caption" not in components:
+        raise ValueError("table_and_caption document_class requires the table_and_caption component")
     exclusions = value.get("explicit_exclusions", [])
     if not isinstance(exclusions, list) or any(not isinstance(item, str) for item in exclusions):
         raise ValueError("explicit_exclusions must be an array of strings")
