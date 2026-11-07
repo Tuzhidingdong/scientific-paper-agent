@@ -46,7 +46,7 @@ def run_openreadout(
             "OpenReadout is optional and was not found on PATH; see docs/third_party_tools_audit.md"
         )
 
-    source = Path(path).expanduser()
+    source = Path(path).expanduser().resolve()
     if not source.exists():
         raise FileNotFoundError(source)
 

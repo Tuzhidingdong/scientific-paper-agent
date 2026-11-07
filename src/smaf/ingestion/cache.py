@@ -28,6 +28,8 @@ def make_cache_key(
     schema_version: str = "1.0.0",
 ) -> str:
     """Build a stable key from source content, adapter, config and schema versions."""
+    if len(source_sha256) != 64 or any(char not in "0123456789abcdef" for char in source_sha256.lower()):
+        raise ValueError("source_sha256 must be a 64-character hexadecimal SHA-256")
     payload = {
         "source_sha256": source_sha256.lower(),
         "adapter_id": adapter_id,
@@ -65,12 +67,13 @@ class ExtractionCache:
         return candidate
 
     def get(self, key: str) -> dict[str, Any] | None:
-        path = self._entry_path(key)
+        normalized_key = key.lower()
+        path = self._entry_path(normalized_key)
         if not path.is_file():
             return None
         try:
             entry = json.loads(path.read_text(encoding="utf-8"))
-            if entry.get("cache_key") != key or not isinstance(entry.get("outputs"), list):
+            if entry.get("cache_key") != normalized_key or not isinstance(entry.get("outputs"), list):
                 return None
             for output in entry["outputs"]:
                 target = self._safe_output_path(output["relative_path"])
@@ -92,6 +95,7 @@ class ExtractionCache:
         status: str = "extracted",
         assurance: str = "not_assessed",
     ) -> dict[str, Any]:
+        normalized_key = key.lower()
         outputs: list[dict[str, str]] = []
         for output_path in output_paths:
             supplied = Path(output_path)
@@ -105,9 +109,12 @@ class ExtractionCache:
                 raise FileNotFoundError(f"cache output does not exist: {absolute}")
             outputs.append({"relative_path": relative, "sha256": _sha256_file(absolute)})
 
+        if not outputs:
+            raise ValueError("at least one output artifact is required for a reusable cache entry")
+
         entry = {
             "cache_schema_version": "1.0.0",
-            "cache_key": key,
+            "cache_key": normalized_key,
             "source_sha256": source_sha256.lower(),
             "adapter_id": adapter_id,
             "adapter_version": adapter_version,
@@ -116,8 +123,8 @@ class ExtractionCache:
             "assurance": assurance,
             "outputs": outputs,
         }
-        target = self._entry_path(key)
+        target = self._entry_path(normalized_key)
         temporary = target.with_suffix(".json.tmp")
-        temporary.write_text(json.dumps(entry, ensure_ascii=False, sort_keys=True, indent=2) + "\\n", encoding="utf-8")
+        temporary.write_text(json.dumps(entry, ensure_ascii=False, sort_keys=True, indent=2) + "\n", encoding="utf-8")
         temporary.replace(target)
         return entry

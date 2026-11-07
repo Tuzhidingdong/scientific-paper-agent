@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/format_registry.schema.json",
+  "title": "SMAF Scientific File Format Registry",
+  "type": "object",
+  "required": ["registry_version", "audit_date", "policy", "formats"],
+  "properties": {
+    "registry_version": {"type": "string"},
+    "audit_date": {"type": "string", "format": "date"},
+    "policy": {
+      "type": "object",
+      "required": ["file_extension_is_not_proof", "content_signature_preferred", "ambiguous_extensions_require_inspection", "raw_inputs_immutable", "all_conversions_write_to_new_paths", "model_reading_default"],
+      "properties": {
+        "file_extension_is_not_proof": {"type": "boolean"},
+        "content_signature_preferred": {"type": "boolean"},
+        "ambiguous_extensions_require_inspection": {"type": "boolean"},
+        "raw_inputs_immutable": {"type": "boolean"},
+        "all_conversions_write_to_new_paths": {"type": "boolean"},
+        "model_reading_default": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    },
+    "formats": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["format_id", "modality", "extensions", "preferred_tool", "adapter_status", "detection", "validation_requirements"],
+        "properties": {
+          "format_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$"},
+          "modality": {"type": "string"},
+          "extensions": {"type": "array", "items": {"type": "string"}},
+          "preferred_tool": {"type": "string"},
+          "secondary_tool": {"type": "string"},
+          "adapter_status": {"enum": ["supported", "candidate", "requires_metadata", "partial", "experimental", "unsupported"]},
+          "detection": {"type": "string"},
+          "expected_content": {"type": "array", "items": {"type": "string"}},
+          "validation_requirements": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+          "fallback": {"type": "string"}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

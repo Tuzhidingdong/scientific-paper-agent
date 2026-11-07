@@ -194,11 +194,26 @@ def write_jsonl(records: Iterable[dict[str, Any]], output: str | Path) -> Path:
     target = Path(output).expanduser()
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(target.name + ".tmp")
-    with temporary.open("w", encoding="utf-8", newline="\\n") as stream:
+    with temporary.open("w", encoding="utf-8", newline="\n") as stream:
         for record in records:
-            stream.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\\n")
+            stream.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
     temporary.replace(target)
     return target
+
+
+def _is_existing_inventory(path: Path) -> bool:
+    """Return True only when an existing output looks like a SMAF JSONL inventory."""
+    try:
+        with path.open("r", encoding="utf-8") as stream:
+            first = next((line for line in stream if line.strip()), "")
+        record = json.loads(first)
+    except (OSError, StopIteration, json.JSONDecodeError):
+        return False
+    return (
+        isinstance(record, dict)
+        and record.get("schema_version") == SCHEMA_VERSION
+        and {"relative_path", "format", "status"}.issubset(record)
+    )
 
 
 def main() -> int:
@@ -210,9 +225,20 @@ def main() -> int:
     parser.add_argument("--exclude-glob", action="append", default=[], help="relative-path glob to skip; may be repeated")
     args = parser.parse_args()
 
+    root = args.root.expanduser().resolve()
     output = args.output.expanduser().resolve()
+    try:
+        relative_output = output.relative_to(root)
+    except ValueError:
+        relative_output = None
+
+    if relative_output and any(part.lower() in {"raw", "original"} for part in relative_output.parts[:-1]):
+        parser.error("inventory output must not be placed inside a raw/original input directory")
+    if output.exists() and not _is_existing_inventory(output):
+        parser.error("refusing to overwrite an existing file that is not a SMAF inventory")
+
     records = inventory_directory(
-        args.root,
+        root,
         hash_files=not args.no_hash,
         ignored_dirs=DEFAULT_IGNORED_DIRS.union(args.exclude_dir),
         exclude_globs=args.exclude_glob,

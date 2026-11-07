@@ -76,6 +76,7 @@ def test_inventory_jsonl_is_stable_and_excludes_its_own_output(tmp_path: Path) -
     write_jsonl(records, output)
     loaded = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
     assert [x["relative_path"] for x in loaded] == ["a.csv"]
+    assert output.read_bytes().count(b"\n") == 1
 
 
 def test_cache_key_changes_with_adapter_version_and_config() -> None:
@@ -199,3 +200,58 @@ def test_openreadout_strict_is_limited_to_supported_actions(tmp_path: Path) -> N
     source.write_text("x,y\n1,2\n", encoding="utf-8")
     with pytest.raises(ValueError):
         run_openreadout(source, action="preview", strict=True)
+
+
+def test_inventory_cli_refuses_to_write_inside_raw_directory(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    raw_dir = project / "data" / "raw"
+    raw_dir.mkdir(parents=True)
+    (raw_dir / "sample.csv").write_text("x,y\n1,2\n", encoding="utf-8")
+    from smaf.ingestion.inventory import main
+
+    import sys
+    from unittest.mock import patch
+
+    with patch.object(sys, "argv", ["smaf-inventory", "--root", str(project), "--output", str(raw_dir / "sample.csv")]):
+        with pytest.raises(SystemExit) as error:
+            main()
+    assert error.value.code == 2
+
+
+def test_inventory_cli_refuses_to_overwrite_non_inventory_file(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "data.csv").write_text("x,y\n1,2\n", encoding="utf-8")
+    output = project / "metadata" / "inventory.jsonl"
+    output.parent.mkdir()
+    output.write_text("do not overwrite", encoding="utf-8")
+    from smaf.ingestion.inventory import main
+
+    import sys
+    from unittest.mock import patch
+
+    with patch.object(sys, "argv", ["smaf-inventory", "--root", str(project), "--output", str(output)]):
+        with pytest.raises(SystemExit) as error:
+            main()
+    assert error.value.code == 2
+
+
+def test_cache_rejects_empty_output_list(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    project.mkdir()
+    key = make_cache_key(source_sha256="d" * 64, adapter_id="reader", adapter_version="1")
+    cache = ExtractionCache(project / "cache", project)
+    with pytest.raises(ValueError):
+        cache.put(
+            key,
+            adapter_id="reader",
+            adapter_version="1",
+            source_sha256="d" * 64,
+            config=None,
+            output_paths=[],
+        )
+
+
+def test_cache_rejects_invalid_source_hash() -> None:
+    with pytest.raises(ValueError):
+        make_cache_key(source_sha256="not-a-sha", adapter_id="reader", adapter_version="1")

@@ -49,3 +49,18 @@ def test_registry_and_format_profiles_are_snapshotted_with_audit_date() -> None:
     assert tools["audit_date"] == formats["audit_date"]
     assert formats["policy"]["raw_inputs_immutable"] is True
     assert formats["policy"]["model_reading_default"] is False
+
+
+def test_format_registry_matches_its_json_schema() -> None:
+    formats = json.loads((ROOT / "integrations" / "format_registry.json").read_text(encoding="utf-8"))
+    schema = json.loads((ROOT / "schemas" / "format_registry.schema.json").read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator.check_schema(schema)
+    jsonschema.validate(formats, schema)
+
+
+def test_format_ids_are_unique_and_extensions_are_explicit() -> None:
+    formats = json.loads((ROOT / "integrations" / "format_registry.json").read_text(encoding="utf-8"))
+    ids = [item["format_id"] for item in formats["formats"]]
+    assert len(ids) == len(set(ids))
+    assert all(item["extensions"] for item in formats["formats"])
+    assert all(item["validation_requirements"] for item in formats["formats"])
