@@ -16,6 +16,16 @@ MAX_HEIGHT_MM = 230.0
 TEXT_PT = 7.0
 PANEL_PT = 8.0
 BLACK = (0.0, 0.0, 0.0, 1.0)
+PALETTE = {
+    (0.0, 0.0, 0.0, 1.0),
+    (0.902, 0.624, 0.0, 1.0),
+    (0.337, 0.706, 0.914, 1.0),
+    (0.0, 0.620, 0.451, 1.0),
+    (0.941, 0.894, 0.259, 1.0),
+    (0.0, 0.447, 0.698, 1.0),
+    (0.835, 0.369, 0.0, 1.0),
+    (0.8, 0.475, 0.655, 1.0),
+}
 
 
 def _rgba(value: Any) -> tuple[float, float, float, float] | None:
@@ -56,7 +66,7 @@ def validate_figure(fig: Any, profile: str, *, allow_title: bool = False) -> lis
             errors.append({"code": "AXES_BACKGROUND", "detail": f"axes[{ax_index}] background must be opaque white"})
         if ax.get_title().strip() and not allow_title:
             errors.append({"code": "IN_PLOT_TITLE", "detail": f"axes[{ax_index}] has an overall title"})
-        artists = [ax.xaxis.label, ax.yaxis.label, ax.xaxis.get_offset_text(), ax.yaxis.get_offset_text(),
+        artists = [ax.title, ax.xaxis.label, ax.yaxis.label, ax.xaxis.get_offset_text(), ax.yaxis.get_offset_text(),
                    *ax.get_xticklabels(), *ax.get_yticklabels()]
         artists.extend(ax.texts)
         if ax.get_legend():
@@ -76,11 +86,16 @@ def validate_figure(fig: Any, profile: str, *, allow_title: bool = False) -> lis
             if _rgba(item.get_color()) != BLACK:
                 errors.append({"code": "TEXT_COLOUR", "detail": f"text {item.get_text()!r}: expected pure black"})
         for line in ax.lines:
+            if _rgba(line.get_color()) not in PALETTE:
+                errors.append({"code": "DATA_COLOUR", "detail": "line colour is outside the approved Wong palette"})
             if line.get_linewidth() < 0.25:
                 errors.append({"code": "LINE_TOO_THIN", "detail": f"line width {line.get_linewidth():g} pt"})
         for spine in ax.spines.values():
             if spine.get_visible() and spine.get_linewidth() < 0.25:
                 errors.append({"code": "SPINE_TOO_THIN", "detail": f"spine width {spine.get_linewidth():g} pt"})
+    suptitle = getattr(fig, "_suptitle", None)
+    if suptitle is not None and suptitle.get_text().strip() and not allow_title:
+        errors.append({"code": "IN_PLOT_TITLE", "detail": "figure has a suptitle"})
     for item in fig.texts:
         if not item.get_visible() or not item.get_text().strip():
             continue
