@@ -837,3 +837,51 @@ def test_worker_a_accepts_normalised_academic_docx_and_records_both_gates(tmp_pa
     assert collected["verification"]["manuscript_content_docx_verified"] == [
         "manuscript/clean_fragment.docx"
     ]
+
+
+
+def test_worker_a_figure_caption_docx_passes_exact_content_and_typography_gates(tmp_path: Path) -> None:
+    from docx import Document
+    from PIL import Image
+    from smaf.manuscript.formatting import normalise_document_file
+
+    contract = {
+        "document_class": "figure_and_caption",
+        "article_type": "original_research",
+        "requested_components": ["figure_and_caption"],
+        "explicit_exclusions": ["Results prose", "Methods subsection", "QC certificate"],
+        "journal_profile": None,
+        "no_unrequested_components": True,
+        "no_internal_production_or_audit_material": True,
+    }
+    root, request_id = _project(tmp_path, contract)
+    bridge = SMAFBridge(root)
+    receipt = bridge.prepare(
+        request_id=request_id, target="worker_a",
+        objective="Create Figure 4 and its caption only.",
+    )
+
+    image_path = root / "manuscript" / "Figure_4.png"
+    image_path.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (160, 100), "white").save(image_path)
+    source_path = root / "manuscript" / "Figure_4_source.docx"
+    document = Document()
+    document.add_paragraph().add_run().add_picture(str(image_path))
+    document.add_paragraph(
+        "Figure 4. MACE validation and metadynamics results. a, Energy parity; "
+        "b, energy conservation; c,d, free-energy surfaces."
+    )
+    document.save(source_path)
+    output_path = normalise_document_file(source_path, root / "manuscript" / "Figure_4.docx")
+
+    bridge.complete(
+        handoff_id=receipt["handoff_id"],
+        status="completed",
+        summary="Created the requested Figure 4 and editable caption only.",
+        output_files=["manuscript_content=manuscript/Figure_4.docx"],
+    )
+    collected = bridge.collect(receipt["handoff_id"])
+    assert collected["verification"]["manuscript_content_docx_verified"] == [
+        "manuscript/Figure_4.docx"
+    ]
+    assert output_path.is_file()
