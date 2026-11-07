@@ -205,6 +205,26 @@ def _xml_run_format_errors(document: Any) -> list[str]:
     return errors
 
 
+def audit_docx_typography(path: str | Path) -> dict[str, Any]:
+    """Audit every Word text run and style for explicit GENERAL_BASELINE typography."""
+    try:
+        document = Document(path)
+    except Exception as exc:
+        return {"file": str(path), "status": "FAIL", "errors": [f"DOCX is not readable: {exc}"]}
+    errors = _xml_run_format_errors(document)
+    for style in document.styles:
+        if style.type in {WD_STYLE_TYPE.PARAGRAPH, WD_STYLE_TYPE.CHARACTER}:
+            font, _, colour = _style_font(style)
+            if font != FONT or colour != "000000":
+                errors.append(f"style {style.name} is not explicitly Times New Roman/black")
+    return {
+        "file": str(path),
+        "status": "FAIL" if errors else "PASS",
+        "errors": errors,
+        "scope": "all text runs in all Word story parts, including hyperlinks",
+    }
+
+
 def _clear_theme_decoration(document: Any) -> None:
     # Theme decorations can live in styles, direct paragraph properties or story parts.
     for root in _document_xml_roots(document):
