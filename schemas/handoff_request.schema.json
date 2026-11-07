@@ -19,6 +19,7 @@
     "input_files",
     "expected_outputs",
     "acceptance_criteria",
+    "manuscript_content_contract",
     "constraints",
     "quality_gates",
     "communication_policy",
@@ -142,6 +143,35 @@
             "blueprint_id": {"type": "string", "pattern": "^MBP-[A-Za-z0-9._-]+$"},
             "blueprint_version": {"type": "integer", "minimum": 1},
             "record_path": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "manuscript_content_contract": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "required": [
+            "rules_document",
+            "schema",
+            "policy",
+            "no_unrequested_components",
+            "no_internal_production_or_audit_material",
+            "task_type",
+            "requested_manuscript_locations",
+            "requested_figure_table_ids"
+          ],
+          "properties": {
+            "rules_document": {"const": "docs/manuscript_content_contract.md"},
+            "schema": {"const": "schemas/manuscript_output_contract.schema.json"},
+            "policy": {"const": "requested_academic_paper_components_only"},
+            "no_unrequested_components": {"const": true},
+            "no_internal_production_or_audit_material": {"const": true},
+            "task_type": {"type": "string"},
+            "requested_manuscript_locations": {"type": "array", "items": {"type": "string"}},
+            "requested_figure_table_ids": {"type": "array", "items": {"type": "string"}}
           },
           "additionalProperties": false
         }
