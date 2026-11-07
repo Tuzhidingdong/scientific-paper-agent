@@ -176,10 +176,22 @@ def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]
             plotting_source = source_script.read_text(encoding="utf-8")
         except UnicodeDecodeError as exc:
             raise ValueError(f"FIGURE_QC_GATE: plotting script must be UTF-8 text: {source_script_relative}") from exc
-        if "smaf_publication.mplstyle" not in plotting_source:
+        style_call = re.search(
+            r"\b(?:plt|pyplot|mpl)\s*\.\s*style\s*\.\s*use\s*\(",
+            plotting_source,
+        )
+        if "smaf_publication.mplstyle" not in plotting_source or style_call is None:
             raise PermissionError(
-                f"FIGURE_QC_GATE: plotting script {source_script_relative} does not reference "
-                "styles/smaf_publication.mplstyle."
+                f"FIGURE_QC_GATE: plotting script {source_script_relative} must load "
+                "styles/smaf_publication.mplstyle with the plotting style API."
+            )
+        first_figure = re.search(
+            r"\b(?:plt|pyplot)\s*\.\s*(?:subplots|figure)\s*\(",
+            plotting_source,
+        )
+        if first_figure is not None and style_call.start() > first_figure.start():
+            raise PermissionError(
+                f"FIGURE_QC_GATE: the shared publication style must be loaded before creating plot artists."
             )
         if not re.search(r"\bexport_figure\s*\(", plotting_source):
             raise PermissionError(
