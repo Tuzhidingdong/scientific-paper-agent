@@ -170,6 +170,25 @@ def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]
             raise PermissionError(
                 f"FIGURE_QC_GATE: plotting script {source_script_relative} must be included in the worker result."
             )
+        if source_script.suffix.lower() != ".py":
+            raise ValueError("FIGURE_QC_GATE: Matplotlib figure source_script must be a Python .py file.")
+        try:
+            plotting_source = source_script.read_text(encoding="utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError(f"FIGURE_QC_GATE: plotting script must be UTF-8 text: {source_script_relative}") from exc
+        if "smaf_publication.mplstyle" not in plotting_source:
+            raise PermissionError(
+                f"FIGURE_QC_GATE: plotting script {source_script_relative} does not reference "
+                "styles/smaf_publication.mplstyle."
+            )
+        if not re.search(r"\\bexport_figure\\s*\\(", plotting_source):
+            raise PermissionError(
+                f"FIGURE_QC_GATE: plotting script {source_script_relative} does not call export_figure(...)."
+            )
+        if re.search(r"\\b(?:fig|figure|plt)\\s*\\.\\s*savefig\\s*\\(", plotting_source):
+            raise PermissionError(
+                f"FIGURE_QC_GATE: raw Matplotlib savefig() calls are prohibited in deliverable plotting scripts."
+            )
 
         files = report.get("files")
         if not isinstance(files, dict):
