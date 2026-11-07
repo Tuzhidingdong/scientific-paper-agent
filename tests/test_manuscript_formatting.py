@@ -151,3 +151,40 @@ def test_insert_figure_requires_passing_qc_report(tmp_path: Path) -> None:
         insert_figure_after_first_citation(
             source, image_path, 1, "Caption.", qc_path, tmp_path / "should_not_exist.docx"
         )
+
+
+def test_multiple_figures_cited_in_one_paragraph_keep_order_and_pass_qc(tmp_path: Path) -> None:
+    import json
+    from PIL import Image
+    from smaf.manuscript.formatting import insert_figure_after_first_citation
+
+    source = create_template(tmp_path / "source.docx")
+    document = Document(source)
+    document.add_paragraph("The two complementary datasets are shown in Figure 1 and Figure 2.")
+    document.save(source)
+
+    outputs = []
+    for number in (1, 2):
+        image_path = tmp_path / f"Figure_{number}.png"
+        Image.new("RGB", (600, 350), "white").save(image_path)
+        qc_path = tmp_path / f"Figure_{number}.qc.json"
+        qc_path.write_text(json.dumps({
+            "status": "PASS_WITH_VISUAL_REVIEW",
+            "files": {"png": str(image_path)}
+        }), encoding="utf-8")
+        next_doc = tmp_path / f"with_figure_{number}.docx"
+        outputs.append(insert_figure_after_first_citation(
+            source if number == 1 else outputs[-1],
+            image_path, number, f"Description for Figure {number}.",
+            qc_path, next_doc,
+        ))
+
+    result = Document(outputs[-1])
+    paras = result.paragraphs
+    citation_index = next(i for i, p in enumerate(paras) if "Figure 1 and Figure 2" in p.text)
+    assert paras[citation_index + 1].style.name == "SMAF Figure Image"
+    assert paras[citation_index + 2].text.startswith("Figure 1.")
+    assert paras[citation_index + 3].style.name == "SMAF Figure Image"
+    assert paras[citation_index + 4].text.startswith("Figure 2.")
+    report = audit_document(outputs[-1])
+    assert report["status"] == "PASS_WITH_VISUAL_REVIEW", report
