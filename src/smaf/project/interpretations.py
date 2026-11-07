@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -91,6 +92,8 @@ class InterpretationRegistry:
             raise ValueError("confidence must be high, medium, low or unknown")
         if not isinstance(payload["limitations"], list):
             raise ValueError("limitations must be an array")
+        if not re.fullmatch(r"ART-[A-Za-z0-9._-]+", payload["source_artifact_id"]):
+            raise ValueError("source_artifact_id is not a valid SMAF artifact identifier")
         artifact_path = self.project_root / "data" / "registry" / "artifacts" / f"{payload['source_artifact_id']}.json"
         if not artifact_path.is_file():
             raise FileNotFoundError(f"source artifact is not registered: {payload['source_artifact_id']}")
