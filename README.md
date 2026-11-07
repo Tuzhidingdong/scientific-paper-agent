@@ -80,10 +80,26 @@ Install with python -m pip install -e ".[dev,validation,manuscript]":
 - smaf-bridge prepare|inspect|complete|collect — low-overhead task/result protocol between Antigravity, OpenCode and Workers.
 - smaf-figure-qc — validate and export publication figures against the SMAF house standard.
 - smaf-manuscript-template — generate an editable Times New Roman GENERAL_BASELINE Word template.
+- smaf-manuscript-normalize — write explicit Times New Roman, black RGB and baseline font sizes into every DOCX text run (including hyperlinks) in a new file; never overwrites the source.
+- smaf-manuscript-content-qc — check the declared academic document class and reject known internal production/audit material; Figure-and-caption and Table-and-caption classes enforce narrow document structure.
 - smaf-manuscript-qc — mechanically audit DOCX fonts, colour, spacing, margins, line/page numbering, heading hierarchy and figure/caption placement.
 - smaf-manuscript-insert-figure — insert a QC-passed figure after its first in-text citation and keep it with its caption.
 
 The author and front-matter standard covers title, author order/names, affiliations, author markers and notes, corresponding authors, ORCID and author declarations. The canonical metadata record is separate from journal-specific display rules; Worker C must check the exact journal and article type against current official instructions. The template contains placeholders only and must never be treated as real author information.\n\nThe manuscript formatter generates editable DOCX drafts and mechanically audits formatting; it does not replace visual review or the exact journal template. The figure style is a reusable Matplotlib profile; it does not yet constitute a standalone plotting engine or an automatic visual-layout validator. See docs/scientific_figure_standard.md for the required workflow and quality-control checklist.
+
+
+
+### Manuscript DOCX content and typography contract
+
+Every Worker A Word manuscript output must declare the article type, document class and exact requested academic-paper components in its Change Request. The contract is persisted and pinned into the handoff; writing tasks without a declared component list are blocked. Full manuscripts follow an article-type-appropriate structure (original research is normally IMRAD-based; other article types differ). Partial documents contain only their requested components. Internal QC reports, provenance certificates, artifact IDs, hashes, source paths, exported-file inventories and Worker execution summaries remain separate audit records and are never manuscript text.
+
+For example, a new Word file containing Figure 4 and its caption only is created with:
+
+~~~powershell
+smaf-change create --project-root . --request "Create Figure 4 and its caption in a new Word file only." --task-type update_figure_table --figure-table-id "Figure 4" --document-class figure_and_caption --article-type original_research --manuscript-component figure_and_caption --exclude-manuscript-component "Results prose" --exclude-manuscript-component "Methods subsection" --exclude-manuscript-component "QC certificate"
+~~~
+
+The DOCX normaliser writes typography directly into WordprocessingML rather than relying on LLM instructions or Word theme defaults. The bridge checks all text runs, including nested hyperlinks, for explicit Times New Roman, pure black RGB and the required size; it also rejects known internal-only material. See [the Manuscript Content Contract](docs/manuscript_content_contract.md) and [the deterministic DOCX formatting rules](docs/manuscript_formatting_standard.md). These mechanical gates do not determine scientific validity or replace rendered-page inspection.
 
 ## Scientific data ingestion
 
