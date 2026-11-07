@@ -6,10 +6,10 @@
 font.family: sans-serif
 font.sans-serif: Arial, Helvetica, Liberation Sans, DejaVu Sans
 font.size: 7
-text.color: #000000
-axes.labelcolor: #000000
-xtick.color: #000000
-ytick.color: #000000
+text.color: black
+axes.labelcolor: black
+xtick.color: black
+ytick.color: black
 
 axes.labelsize: 7
 axes.titlesize: 7
@@ -51,7 +51,8 @@ legend.handlelength: 2.0
 legend.handletextpad: 0.5
 legend.labelspacing: 0.35
 
-axes.prop_cycle: cycler('color', ['#0072B2', '#D55E00', '#009E73', '#CC79A7', '#E69F00', '#56B4E9', '#000000'])
+# Wong palette encoded as RGB tuples because '#' begins a comment in mplstyle files.
+axes.prop_cycle: cycler('color', [(0.0, 0.447, 0.698), (0.835, 0.369, 0.0), (0.0, 0.620, 0.451), (0.8, 0.475, 0.655), (0.902, 0.624, 0.0), (0.337, 0.706, 0.914), (0.0, 0.0, 0.0)])
 image.cmap: viridis
 
 pdf.fonttype: 42
