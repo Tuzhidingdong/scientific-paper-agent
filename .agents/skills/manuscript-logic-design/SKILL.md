@@ -31,6 +31,7 @@ This Skill governs the most important author-facing stage of a new paper: decidi
 - If the user corrects an interpretation, preserve the model result and record the human correction/verification in a separate derived record or interpretation version; do not misrepresent it as the original model output.
 - Record provider/model, prompt/schema version, confidence, limitations and token counters when available. Missing usage counters remain unknown, never estimated.
 - Do not install local models, add provider keys, subscribe, top up credits or invoke pay-as-you-go services. Use only models already available through the author's configured OpenCode Go account. If a task requires a model capability not available in Go, explain the limitation and ask before using another provider.
+- Default model recommendation within Go: Claude Haiku 5.5 for selected image descriptions and lightweight classification because it accepts image input and is designed for high-volume extraction; Qwen3.8 Flash for bulk text classification/summarization; use GPT 6 Luna or Gemini 4 Argon only when the initial model cannot produce a coherent evidence-linked logic proposal. The orchestrator must first confirm the model is present in the user's Go selector and that its current capability metadata includes the required modality. These are defaults, not hard-coded availability assumptions.
 
 ## How to reason about the selected evidence
 
