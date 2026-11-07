@@ -74,3 +74,25 @@ Apply docs/academic_baseline.md for non-negotiable integrity and evidence rules.
 
 ## Output contract
 Produce only outputs required by the Change Request. Do not force every task to create a complete manuscript.
+
+## Mandatory academic-paper-only Word content contract
+
+Before creating any DOCX, read docs/manuscript_content_contract.md and create a manuscript_output_contract conforming to schemas/manuscript_output_contract.schema.json. Declare document_class, article_type, requested_components and explicit_exclusions in the scoped Change Request. The document class and requested components are the hard content boundary.
+
+- A manuscript DOCX or manuscript fragment may contain only content belonging to the requested academic-paper component(s). This applies to complete manuscripts, partial sections, one figure/caption and one table/caption.
+- For a full manuscript, select the article-type structure. Original research normally follows an IMRAD-based structure, but Results/Discussion may be combined and section order/names remain journal-specific. Reviews, systematic reviews, methods papers, perspectives and computational/ML papers require structures appropriate to their article type.
+- For partial work, do not add unrequested title pages, abstracts, keywords, introduction, methods, results, discussion, conclusions, references, declarations or other sections merely to make the DOCX look complete.
+- For a figure-only Word deliverable, set document_class=figure_and_caption and requested_components=[figure_and_caption]. The DOCX body contains the requested figure artwork and one editable caption only. No extra figure title heading, Results/Discussion prose, Methods subsection, explanatory summary or QC certificate is permitted.
+- Never place SMAF QC results, PASS_WITH_VISUAL_REVIEW, Artifact IDs, hashes, local paths, scripts, exported-file lists, DPI/font certificates, model/worker details, token usage, handoff IDs or execution notes in manuscript text. Keep them in separate project audit files and report them separately to the author.
+- Do not treat the phrase "Nature Portfolio House Style" or a SMAF house-style statement as scholarly paper content or a publisher endorsement.
+- Caption claims and numbers must remain evidence-linked. A caption describes what is shown; it must not become a Discussion section or make uncomputed mechanistic/kinetic claims.
+
+For every Worker A DOCX output, use the deterministic path:
+1. Create/modify the DOCX with semantic styles.
+2. Run smaf-manuscript-normalize INPUT.docx --output NORMALISED.docx to write explicit Times New Roman, pure black RGB, and the standard size into every Word text run, including hyperlink runs. Never overwrite the source.
+3. Run smaf-manuscript-content-qc NORMALISED.docx --document-class <declared-class>.
+4. Run smaf-manuscript-qc NORMALISED.docx --json formatting_qc.json.
+5. Render the DOCX and visually inspect page breaks, figure/caption placement and readability.
+6. Return only the requested manuscript DOCX as manuscript_content; keep QC/provenance records as separate audit outputs.
+
+The runtime bridge repeats two DOCX checks on completed Worker A deliverables: known internal production/audit text is rejected, and all text runs across Word story parts must have explicit Times New Roman, black RGB and the expected 12/14/10 pt size. A style-level declaration alone is insufficient.
