@@ -383,3 +383,46 @@ def test_table_and_caption_content_class_requires_editable_table(tmp_path: Path)
 
     report = audit_manuscript_content(output, "table_and_caption", ["table_and_caption"])
     assert report["status"] == "PASS", report
+
+
+
+def test_docx_qc_clis_accept_declared_document_class_and_components(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import sys
+    import smaf.manuscript.formatting as formatting
+
+    observed = {}
+
+    def fake_audit_document(path, document_class, requested_components):
+        observed["formatting"] = (path, document_class, requested_components)
+        return {"status": "PASS_WITH_VISUAL_REVIEW", "checks": []}
+
+    def fake_audit_content(path, document_class, requested_components, article_type):
+        observed["content"] = (path, document_class, requested_components, article_type)
+        return {"status": "PASS", "errors": []}
+
+    monkeypatch.setattr(formatting, "audit_document", fake_audit_document)
+    monkeypatch.setattr(formatting, "audit_manuscript_content", fake_audit_content)
+    monkeypatch.setattr(sys, "argv", [
+        "smaf-manuscript-qc", str(tmp_path / "Figure_4.docx"),
+        "--document-class", "figure_and_caption",
+        "--component", "figure_and_caption",
+    ])
+    assert formatting.qc_main() == 0
+
+    monkeypatch.setattr(sys, "argv", [
+        "smaf-manuscript-content-qc", str(tmp_path / "Figure_4.docx"),
+        "--document-class", "figure_and_caption",
+        "--component", "figure_and_caption",
+        "--article-type", "original_research",
+    ])
+    assert formatting.manuscript_content_qc_main() == 0
+
+    assert observed["formatting"] == (
+        str(tmp_path / "Figure_4.docx"), "figure_and_caption", ["figure_and_caption"]
+    )
+    assert observed["content"] == (
+        str(tmp_path / "Figure_4.docx"), "figure_and_caption",
+        ["figure_and_caption"], "original_research"
+    )
