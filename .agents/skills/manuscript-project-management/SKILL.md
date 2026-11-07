@@ -138,3 +138,9 @@ Before any vision or semantic model call, check the saved interpretation registr
 After a successful interpretation, persist the structured result with smaf-interpretation record. The registry rejects an exact duplicate. It does not invoke models or intercept arbitrary host calls; this Skill and the manuscript-logic-design Skill must enforce lookup-before-call. Never store unpublished research files in the framework repository.
 
 Use deterministic readers and Python for numeric extraction, data validation, statistical calculations and plotting. Use a vision-capable model only for selected images whose visual description is needed. Do not install local models or configure additional providers. OpenCode Go is the only permitted model pool unless the author explicitly authorizes another route.
+
+## 11. Enforce the manuscript-content boundary for Word deliverables
+
+For every Worker A task that can produce DOCX manuscript content, read docs/manuscript_content_contract.md and pin a machine-readable manuscript_output_contract to the Change Request. Declare the document class and exact requested components before dispatch. The default for an ordinary scoped writing request is manuscript_fragment; use figure_and_caption or table_and_caption for standalone figure/table documents.
+
+The contract is strict: a full manuscript contains only academic-paper components appropriate to its article type and applicable journal rules; a partial manuscript contains only the requested academic components. Do not add explanatory prose, new sections, QC reports, provenance certificates, internal IDs/hashes/paths, file inventories, agent/model details or execution summaries to the manuscript DOCX. QC and provenance belong in separate project records. Worker A's DOCX content is checked again by the runtime bridge before integration.
