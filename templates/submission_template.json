@@ -74,6 +74,24 @@
       "conflict_found",
       "author_review_required"
     ],
-    "privacy_reminder": "Keep real personal data in submission_profile.local.json at the repository root. Do not commit that local file."
+    "privacy_reminder": "Keep real personal data in submission_profile.local.json at the repository root. Do not commit that local file.",
+    "reviewer_record_template": {
+      "full_name": "",
+      "email": "",
+      "institution": "",
+      "department": "",
+      "country": "",
+      "expertise": "",
+      "orcid": "",
+      "source_url": "",
+      "reason_to_recommend": "",
+      "conflict_check_status": "not_checked",
+      "last_verified_date": ""
+    },
+    "opposed_reviewer_record_template": {
+      "full_name": "",
+      "institution": "",
+      "reason_to_exclude": ""
+    }
   }
 }
