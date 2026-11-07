@@ -59,9 +59,9 @@ Unless an exact journal instruction or an author-approved, justified accessibili
 | Heading 1 | Double (2.0) | 18 pt | 6 pt | No indent |
 | Heading 2 | Double (2.0) | 12 pt | 6 pt | No indent |
 | Heading 3 | Double (2.0) | 6 pt | 3 pt | No indent |
-| Figure/table caption | Double (2.0) | 6 pt | 6 pt | No indent |
+| Figure/table caption | Single (1.0) | 6 pt | 6 pt | No indent |
 | Native list paragraph | Double (2.0) | 0 pt | 0 pt | Indentation comes from Word numbering definitions; no manual tabs/spaces |
-| Reference entry | Double (2.0) | 0 pt | 0 pt | Hanging indent 0.50 in; no first-line indent |
+| Reference entry | Single (1.0) | 0 pt | 0 pt | Hanging indent 0.50 in; no first-line indent |
 | Author/affiliation lines | Double (2.0) | 0 pt | 0 pt | Centred; no first-line indent |
 | Declaration text | Double (2.0) | 0 pt | 0 pt | First line 0.50 in |
 
@@ -69,8 +69,9 @@ Additional rules:
 - Do not add empty paragraphs to create visual gaps. Paragraph spacing must be controlled through the named paragraph style.
 - Do not use multiple spaces, tabs or manual line breaks to align paragraphs. Use paragraph indents, tabs defined by style, tables only for genuinely tabular data, and page/section breaks.
 - Do not insert manual blank lines between body paragraphs. The 0 pt paragraph-after value plus double line spacing is the default.
-- Do not use single/1.15/1.5 spacing in any manuscript paragraph. The entire draft, including references, captions and table text, is double-spaced by default.
-- Do not add paragraph-after spacing to body text to imitate double spacing; line spacing and paragraph spacing are separate settings.
+- Double spacing applies to body prose, title/front matter, abstract, keywords, headings, declarations and editable table contents.
+- **Figure captions, table captions and reference entries are single-spaced (1.0)**. Their before/after spacing remains controlled by the values in the table above.
+- Do not use 1.15 or 1.5 spacing. Do not add paragraph-after spacing to body text to imitate double spacing; line spacing and paragraph spacing are separate settings.
 
 ### 2.4 Title, author and front matter styles
 
@@ -107,12 +108,12 @@ Use Word's semantic paragraph styles, not manual visual formatting:
 - Body paragraphs use \`Normal\`; Times New Roman 12 pt, black, double-spaced, 0/0 pt paragraph spacing, first-line indent 0.50 in, left-aligned. Do not use full justification unless the journal requires it.
 - Lists use Word's built-in list definitions and the named `List Paragraph` style; Times New Roman 12 pt, black, double-spaced, 0/0 pt paragraph spacing. List indentation comes from native numbering definitions, not hand-inserted tabs/spaces. Do not type bullet symbols or manual numbering into text.
 - Equations must be editable Word equations or retained LaTeX source, not screenshots. Equation paragraph is centred with no first-line indent; equation numbering, if used, is automatically aligned and sequential.
-- References use Times New Roman 12 pt, black, double-spaced, hanging indent 0.50 in, 0/0 pt spacing. Citation system and punctuation remain provisional until the journal is selected; preserve stable citation keys in the reference records.
+- References use Times New Roman 12 pt, black, **single-spaced**, hanging indent 0.50 in, 0/0 pt paragraph spacing. Citation system and punctuation remain provisional until the journal is selected; preserve stable citation keys in the reference records.
 - Table contents in the manuscript draft remain editable and use Times New Roman 12 pt, black, double-spaced. This is distinct from publication-ready standalone tables or plotted figure labels, which follow their separate production standard.
 
 ### 2.7 Figures and tables inside the manuscript
 
-- Figure and table captions use Times New Roman 12 pt, black, double-spaced; no coloured labels or styles.
+- Figure and table captions use Times New Roman 12 pt, black, **single-spaced**; no coloured labels or styles.
 - Figure and table numbers/labels may be bold, but remain black. Keep captions as editable manuscript paragraphs, not embedded as text inside the image.
 - Manuscript-embedded tables must remain editable Word tables. Their source CSV/XLSX and provenance remain in the project package.
 - Figure artwork continues to follow \`docs/scientific_figure_standard.md\`: Arial 7 pt black labels (8 pt panel labels), not Times New Roman. Do not apply the manuscript prose font requirement to artwork.
