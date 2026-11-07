@@ -438,6 +438,107 @@ def _paragraphs(doc: Any):
                         yield from cell.paragraphs
 
 
+INTERNAL_MANUSCRIPT_LEAK_PATTERNS = (
+    re.compile(r"\\bPASS_WITH_VISUAL_REVIEW\\b", re.IGNORECASE),
+    re.compile(r"\\bQC\\s+Compliance\\s+Status\\b", re.IGNORECASE),
+    re.compile(r"\\bDeliverable\\s+Assets\\s+Exported\\b", re.IGNORECASE),
+    re.compile(r"\\bSource\\s+Artifact\\s+IDs\\b", re.IGNORECASE),
+    re.compile(r"\\bSource\\s+Script\\s*&\\s*Checksum\\b", re.IGNORECASE),
+    re.compile(r"\\bSMAF\\s+Figure\\s+Quality\\s+Control\\b", re.IGNORECASE),
+    re.compile(r"\\bAudit-bound\\b", re.IGNORECASE),
+    re.compile(r"\\bART-[0-9a-f]{12,}\\b", re.IGNORECASE),
+    re.compile(r"\\bNature\\s+Portfolio\\s+House\\s+Style\\b", re.IGNORECASE),
+)
+
+MANUSCRIPT_DOCUMENT_CLASSES = {
+    "full_manuscript", "manuscript_fragment", "academic_section",
+    "figure_and_caption", "table_and_caption", "supporting_information",
+}
+
+
+def audit_manuscript_content(
+    path: str | Path, document_class: str = "manuscript_fragment"
+) -> dict[str, Any]:
+    """Reject internal production/audit material in any manuscript DOCX.
+
+    The figure_and_caption class additionally permits only the requested figure
+    artwork and its editable Figure caption in the document body.
+    """
+    if document_class not in MANUSCRIPT_DOCUMENT_CLASSES:
+        raise ValueError(f"Unsupported manuscript document class: {document_class}")
+    try:
+        document = Document(path)
+    except Exception as exc:
+        return {"file": str(path), "document_class": document_class, "status": "FAIL",
+                "errors": [f"DOCX is not readable: {exc}"]}
+
+    errors: list[str] = []
+    all_text: list[str] = []
+    for root in _document_xml_roots(document):
+        all_text.extend(node.text or "" for node in root.iter(qn("w:t")))
+    complete_text = "\\n".join(all_text)
+    for pattern in INTERNAL_MANUSCRIPT_LEAK_PATTERNS:
+        match = pattern.search(complete_text)
+        if match:
+            errors.append(f"Internal production/audit material is not manuscript content: {match.group(0)}")
+
+    if document_class == "figure_and_caption":
+        body_items = []
+        image_count = 0
+        caption_count = 0
+        for paragraph in document.paragraphs:
+            has_image = bool(paragraph._p.xpath(".//w:drawing"))
+            text_value = paragraph.text.strip()
+            if has_image:
+                image_count += 1
+                body_items.append(("image", text_value))
+            elif text_value:
+                if re.match(r"^Figure\\s+\\d+\\.", text_value, re.IGNORECASE):
+                    caption_count += 1
+                    body_items.append(("caption", text_value))
+                else:
+                    errors.append(
+                        "figure_and_caption DOCX contains non-caption body text: "
+                        + text_value[:80]
+                    )
+        if image_count != 1:
+            errors.append(f"figure_and_caption DOCX must contain exactly one figure image; found {image_count}")
+        if caption_count != 1:
+            errors.append(f"figure_and_caption DOCX must contain exactly one editable Figure caption; found {caption_count}")
+        if body_items and [kind for kind, _ in body_items] != ["image", "caption"]:
+            errors.append("figure_and_caption DOCX must place one figure image immediately before its caption")
+
+    return {
+        "file": str(path),
+        "document_class": document_class,
+        "status": "FAIL" if errors else "PASS",
+        "errors": errors,
+        "limitations": [
+            "This deterministic check catches known internal-report leakage and enforces the exact figure_and_caption fragment shape.",
+            "It does not determine whether arbitrary prose is scientifically appropriate; scope and academic-content review remain mandatory."
+        ],
+    }
+
+
+def manuscript_content_qc_main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Check that a manuscript DOCX contains academic content, not internal production reports."
+    )
+    parser.add_argument("document")
+    parser.add_argument(
+        "--document-class", choices=sorted(MANUSCRIPT_DOCUMENT_CLASSES),
+        default="manuscript_fragment",
+    )
+    parser.add_argument("--json", dest="json_path")
+    args = parser.parse_args()
+    report = audit_manuscript_content(args.document, args.document_class)
+    rendered = json.dumps(report, ensure_ascii=False, indent=2)
+    print(rendered)
+    if args.json_path:
+        Path(args.json_path).write_text(rendered + "\\n", encoding="utf-8")
+    return 0 if report["status"] == "PASS" else 1
+
+
 def audit_document(path: str | Path) -> dict[str, Any]:
     """Mechanically audit a DOCX; visual and scientific review remain separate."""
     checks: list[dict[str, str]] = []
@@ -588,6 +689,11 @@ def audit_document(path: str | Path) -> dict[str, Any]:
         "; ".join(content_errors[:30]) or "All non-empty paragraphs and runs pass.")
     add("Maximum of three heading levels, no skipped levels", not heading_depth_errors,
         "; ".join(heading_depth_errors) or "Heading hierarchy passes.")
+
+    manuscript_content = audit_manuscript_content(path)
+    add("No internal QC, provenance certificate or execution report in manuscript DOCX",
+        manuscript_content["status"] == "PASS",
+        "; ".join(manuscript_content["errors"]) or "No known internal-only production text detected.")
 
     spacing_errors = []
     for para in _paragraphs(doc):
