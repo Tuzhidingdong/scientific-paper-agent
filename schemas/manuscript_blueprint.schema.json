@@ -29,6 +29,7 @@
     "central_message": {"type": "string"},
     "narrative_arc": {
       "type": "array",
+      "minItems": 1,
       "items": {
         "type": "object",
         "required": ["step", "argument", "supporting_artifact_ids"],
