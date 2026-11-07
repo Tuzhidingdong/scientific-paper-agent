@@ -454,7 +454,14 @@ def _make_qc_passed_figure_outputs(root: Path) -> list[str]:
     Image.new("RGB", expected_px, "white").save(stem.with_suffix(".tif"), dpi=(dpi, dpi))
     Image.new("RGB", (120, 80), "white").save(stem.with_suffix(".png"))
     script = figure_dir / "plot_1.py"
-    script.write_text("# deterministic test plotting script\n", encoding="utf-8")
+    script.write_text(
+        "import matplotlib.pyplot as plt\\n"
+        "from smaf.figures.quality import export_figure\\n"
+        "plt.style.use('styles/smaf_publication.mplstyle')\\n"
+        "fig, ax = plt.subplots()\\n"
+        "export_figure(fig, 'figures/Figure_1')\\n",
+        encoding="utf-8",
+    )
 
     report = {
         "status": "PASS_WITH_VISUAL_REVIEW",
@@ -599,3 +606,29 @@ def test_failed_figure_task_can_record_partial_image_without_qc_delivery(tmp_pat
     assert collected["status"] == "failed"
     assert collected["verification"]["ready_for_antigravity_integration"] is False
     assert collected["verification"]["figure_qc_reports_verified"] == []
+
+
+def test_figure_qc_gate_rejects_a_plot_script_that_calls_raw_savefig(tmp_path: Path) -> None:
+    root, request_id = _project(tmp_path)
+    bridge = SMAFBridge(root)
+    receipt = bridge.prepare(
+        request_id=request_id, target="opencode",
+        objective="A figure script tries to bypass the shared exporter.",
+    )
+    outputs = _make_qc_passed_figure_outputs(root)
+    script_path = root / "figures" / "plot_1.py"
+    script_path.write_text(
+        "import matplotlib.pyplot as plt\\n"
+        "from smaf.figures.quality import export_figure\\n"
+        "plt.style.use('styles/smaf_publication.mplstyle')\\n"
+        "fig, ax = plt.subplots()\\n"
+        "export_figure(fig, 'figures/Figure_1')\\n"
+        "fig.savefig('figures/Figure_1.png')\\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(PermissionError, match="raw Matplotlib savefig"):
+        bridge.complete(
+            handoff_id=receipt["handoff_id"], status="completed",
+            summary="Attempted direct savefig after declaring export_figure.",
+            output_files=outputs,
+        )
