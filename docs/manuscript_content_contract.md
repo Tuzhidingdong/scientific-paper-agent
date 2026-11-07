@@ -131,3 +131,19 @@ References:
 - EQUATOR Network reporting-guideline library: https://www.equator-network.org/
 
 These are foundations for the content framework, not a claim that medical-journal rules apply to every field. Field-specific and exact-journal requirements must be checked when applicable.
+
+## 8. Creating the contract in a Change Request
+
+The Change Request CLI supports explicit manuscript output scope. Example for a Figure-and-caption-only document:
+
+~~~powershell
+smaf-change create --project-root . --request "Create Figure 4 and its caption in a new Word file only." --task-type update_figure_table --figure-table-id "Figure 4" --expect "New editable DOCX containing Figure 4 and its caption" --document-class figure_and_caption --article-type original_research --manuscript-component figure_and_caption --exclude-manuscript-component "Results prose" --exclude-manuscript-component "Methods subsection" --exclude-manuscript-component "QC and provenance certificate"
+~~~
+
+For a Results subsection:
+
+~~~powershell
+smaf-change create --project-root . --request "Draft the requested Results subsection." --task-type draft_section --location "Results / subsection 2" --document-class academic_section --article-type original_research --manuscript-component results
+~~~
+
+The contract is persisted in the immutable Change Request record and copied into the Worker A handoff. It therefore survives session changes and can be audited independently of the worker's prompt.
