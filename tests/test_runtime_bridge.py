@@ -72,6 +72,9 @@ def test_prepare_worker_a_handoff_uses_model_lane_but_only_short_brief(tmp_path:
     assert packet["execution_lane"] == "model_worker"
     assert packet["communication_policy"]["acknowledgement_round_trips"] == 0
     assert len(packet["brief"]) < 200
+    assert packet["manuscript_content_contract"]["document_class"] == "manuscript_fragment"
+    assert packet["manuscript_content_contract"]["no_unrequested_components"] is True
+    assert packet["manuscript_content_contract"]["no_internal_production_or_audit_material"] is True
 
 
 def test_prepare_rejects_large_brief_and_outside_project_input(tmp_path: Path) -> None:
@@ -660,3 +663,77 @@ def test_figure_qc_gate_rejects_style_loaded_after_plot_creation(tmp_path: Path)
             summary="Applied the publication style too late.",
             output_files=outputs,
         )
+
+
+
+def test_worker_a_docx_rejects_internal_qc_material_even_when_labelled_other(tmp_path: Path) -> None:
+    from docx import Document
+
+    root, request_id = _project(tmp_path)
+    bridge = SMAFBridge(root)
+    receipt = bridge.prepare(
+        request_id=request_id, target="worker_a", objective="Create a scoped manuscript fragment."
+    )
+    output = root / "manuscript" / "Figure_4.docx"
+    output.parent.mkdir(parents=True)
+    document = Document()
+    document.add_paragraph("Figure 4. Machine-learning validation and metadynamics results.")
+    document.add_paragraph("SMAF Figure Quality Control & Provenance Certificate")
+    document.add_paragraph("PASS_WITH_VISUAL_REVIEW")
+    document.save(output)
+
+    with pytest.raises(PermissionError, match="MANUSCRIPT_CONTENT_GATE"):
+        bridge.complete(
+            handoff_id=receipt["handoff_id"],
+            status="completed",
+            summary="Created the requested Word figure.",
+            output_files=["other=manuscript/Figure_4.docx"],
+        )
+
+
+def test_worker_a_docx_rejects_blue_or_non_tnr_runs(tmp_path: Path) -> None:
+    from docx import Document
+    from docx.shared import RGBColor
+    from smaf.manuscript.formatting import create_template
+
+    root, request_id = _project(tmp_path)
+    bridge = SMAFBridge(root)
+    receipt = bridge.prepare(
+        request_id=request_id, target="worker_a", objective="Create a scoped manuscript fragment."
+    )
+    source = create_template(root / "manuscript" / "source_template.docx")
+    document = Document(source)
+    paragraph = next(p for p in document.paragraphs if p.text.startswith("[Write the abstract"))
+    paragraph.runs[0].font.color.rgb = RGBColor(0, 0, 255)
+    output = root / "manuscript" / "blue_fragment.docx"
+    document.save(output)
+
+    with pytest.raises(PermissionError, match="DOCX_TYPOGRAPHY_GATE"):
+        bridge.complete(
+            handoff_id=receipt["handoff_id"],
+            status="completed",
+            summary="Created the requested Word fragment.",
+            output_files=["manuscript_content=manuscript/blue_fragment.docx"],
+        )
+
+
+def test_worker_a_accepts_normalised_academic_docx_and_records_both_gates(tmp_path: Path) -> None:
+    from smaf.manuscript.formatting import create_template, audit_docx_typography
+
+    root, request_id = _project(tmp_path)
+    bridge = SMAFBridge(root)
+    receipt = bridge.prepare(
+        request_id=request_id, target="worker_a", objective="Create a scoped manuscript fragment."
+    )
+    output = create_template(root / "manuscript" / "clean_fragment.docx")
+    assert audit_docx_typography(output)["status"] == "PASS"
+    bridge.complete(
+        handoff_id=receipt["handoff_id"],
+        status="completed",
+        summary="Created the scoped academic manuscript fragment.",
+        output_files=["other=manuscript/clean_fragment.docx"],
+    )
+    collected = bridge.collect(receipt["handoff_id"])
+    assert collected["verification"]["manuscript_content_docx_verified"] == [
+        "manuscript/clean_fragment.docx"
+    ]
