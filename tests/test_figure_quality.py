@@ -48,7 +48,7 @@ def test_valid_figure_passes_mechanical_checks(arial_lookup):
     }):
         fig, ax = plt.subplots(figsize=(89 / 25.4, 60 / 25.4), facecolor="white")
         ax.set_facecolor("white")
-        ax.plot([0, 1], [0, 1], linewidth=1.0)
+        ax.plot([0, 1], [0, 1], linewidth=1.0, color="#0072B2")
         ax.set_xlabel("Potential (V)")
         ax.set_ylabel("Current (mA)")
         errors = validate_figure(fig, "single_column")
