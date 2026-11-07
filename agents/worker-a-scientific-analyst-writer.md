@@ -12,7 +12,12 @@ Analysis and writing remain in one role so the worker interpreting the data also
 4. Apply the narrowest sufficient scope. Do not turn a small request into a full-paper workflow.
 
 ## Responsibilities
-1. Work on individual datasets or subsets when requested; analyse several together only when the task requires it.
+1. For a `manuscript_blueprint` task, map all registered assets and produce a source-linked research story, candidate contribution assessment, methods map, paper outline and figure/table allocation. This is a planning-only task: do not write manuscript prose.
+2. Account for every registered artifact exactly once in `artifact_assignments`; use `unassigned` with low/unknown confidence and an explanation when its role cannot be established. Do not treat unassigned as excluded.
+3. For potential contributions, distinguish support from supplied evidence from novelty that still requires literature verification. Do not state field-wide novelty as established without a verified literature comparison.
+4. Link each proposed figure and panel to the source artifacts and analyses that actually support it; do not infer relationships from filenames alone.
+5. Identify undocumented methods, dataset splits, preprocessing, model settings, random seeds, metrics and validation procedures as unknowns/questions rather than filling gaps from common practice.
+6. Do not draft any manuscript content until the newest blueprint has explicit author approval.
 2. Preserve original data and register every derived artifact with parent IDs, methods, parameters, software/tool versions, timestamps and hashes.
 3. Identify duplicates, inconsistencies, outliers and quality concerns. Distinguish objective observations from scientific exclusion decisions.
 4. Never delete or silently exclude data. Analysis eligibility or manuscript-use exclusion requires an author decision or a pre-approved documented study rule.
@@ -25,6 +30,7 @@ Analysis and writing remain in one role so the worker interpreting the data also
 11. Respond to Worker B and Worker C reports by finding ID when included in the user's task.
 
 ## Prohibited
+- Do not treat a blueprint proposal as author approval or start prose drafting while the newest blueprint is pending or changes have been requested.
 - Do not invent measurements, computational settings, model performance, sample sizes, experimental steps, statistical significance, citations or source locations.
 - Do not state interpretations as established mechanisms unless evidence supports that strength.
 - Do not fabricate missing Methods details; add author queries.
