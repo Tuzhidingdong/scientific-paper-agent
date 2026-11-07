@@ -1,0 +1,156 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import jsonschema
+import pytest
+
+from smaf.project.blueprint import BlueprintManager
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _project(tmp_path: Path) -> tuple[Path, Path, str]:
+    root = tmp_path / "paper"
+    root.mkdir()
+    artifacts = root / "data" / "registry" / "artifacts"
+    artifacts.mkdir(parents=True)
+    artifact_id = "ART-EXAMPLE-001"
+    (artifacts / f"{artifact_id}.json").write_text(
+        json.dumps({"artifact_id": artifact_id}), encoding="utf-8"
+    )
+    proposal = {
+        "working_title": "A candidate title",
+        "research_question": "Can the model predict the target property?",
+        "research_gap": "The gap requires literature verification.",
+        "proposed_thesis": "The supplied results may support a data-driven relationship.",
+        "registered_artifact_ids": [artifact_id],
+        "potential_contributions": [
+            {
+                "statement": "A candidate contribution from the supplied work.",
+                "status": "requires_literature_verification",
+                "supporting_artifact_ids": [artifact_id],
+                "literature_checks_required": ["Compare with recent benchmark models."],
+                "confidence": "low"
+            }
+        ],
+        "artifact_assignments": [
+            {
+                "artifact_id": artifact_id,
+                "asset_kind": "dataset",
+                "proposed_role": "unassigned",
+                "proposed_section": "",
+                "related_artifact_ids": [],
+                "rationale": "The file is registered but its scientific role is not yet clear.",
+                "confidence": "unknown",
+                "needs_author_confirmation": True,
+                "notes": ""
+            }
+        ],
+        "methods_map": [],
+        "figure_plan": [],
+        "paper_outline": [
+            {
+                "section": "Introduction",
+                "subsections": ["Research context", "Research gap"],
+                "purpose": "Establish the question and motivation.",
+                "expected_claims": [],
+                "supporting_artifact_ids": [],
+                "planned_figure_ids": [],
+                "author_notes": []
+            }
+        ],
+        "unassigned_artifact_ids": [artifact_id],
+        "open_questions": ["Confirm the source and role of the dataset."],
+        "limitations": ["The contribution has not been checked against the literature."]
+    }
+    proposal_path = root / "blueprint_proposal.json"
+    proposal_path.write_text(json.dumps(proposal, ensure_ascii=False, indent=2), encoding="utf-8")
+    return root, proposal_path, artifact_id
+
+
+def test_blueprint_proposal_schema_and_artifact_coverage(tmp_path: Path) -> None:
+    root, proposal_path, artifact_id = _project(tmp_path)
+    proposal = json.loads(proposal_path.read_text(encoding="utf-8"))
+    schema = json.loads((ROOT / "schemas" / "manuscript_blueprint.schema.json").read_text())
+    jsonschema.validate(proposal, schema)
+
+    proposed = BlueprintManager(root).propose(proposal_path)
+    assert proposed["current_approval_status"] == "pending_author_approval"
+    assert proposed["proposal"]["registered_artifact_ids"] == [artifact_id]
+    assert proposed["proposal"]["unassigned_artifact_ids"] == [artifact_id]
+    assert proposed["blueprint_version"] == 1
+
+
+def test_only_explicit_author_approval_opens_the_writing_gate(tmp_path: Path) -> None:
+    root, proposal_path, _ = _project(tmp_path)
+    manager = BlueprintManager(root)
+    proposed = manager.propose(proposal_path)
+
+    with pytest.raises(PermissionError, match="explicit author decision"):
+        manager.approve(
+            proposed["blueprint_id"],
+            decided_by="agent",
+            author_approval=False,
+            reason="The agent thinks it is ready."
+        )
+    with pytest.raises(ValueError, match="writing is blocked"):
+        manager.require_approved()
+
+    approved = manager.approve(
+        proposed["blueprint_id"],
+        decided_by="author",
+        author_approval=True,
+        reason="I approve the proposed research story and figure allocation."
+    )
+    assert approved["current_approval_status"] == "approved"
+    assert BlueprintManager(root).require_approved()["blueprint_id"] == proposed["blueprint_id"]
+
+
+def test_new_proposal_supersedes_old_approval_until_reapproved(tmp_path: Path) -> None:
+    root, proposal_path, _ = _project(tmp_path)
+    manager = BlueprintManager(root)
+    first = manager.propose(proposal_path)
+    manager.approve(
+        first["blueprint_id"],
+        decided_by="author",
+        author_approval=True,
+        reason="Approved version 1."
+    )
+
+    second = manager.propose(proposal_path)
+    assert second["blueprint_version"] == 2
+    assert second["supersedes_blueprint_id"] == first["blueprint_id"]
+    with pytest.raises(ValueError, match="pending_author_approval"):
+        manager.require_approved()
+
+
+def test_author_can_request_changes_but_cannot_reapprove_unchanged_record(tmp_path: Path) -> None:
+    root, proposal_path, _ = _project(tmp_path)
+    manager = BlueprintManager(root)
+    proposed = manager.propose(proposal_path)
+    changed = manager.request_changes(
+        proposed["blueprint_id"],
+        decided_by="author",
+        author_approval=True,
+        reason="Move the model comparison before feature interpretation."
+    )
+    assert changed["current_approval_status"] == "changes_requested"
+    with pytest.raises(ValueError, match="changes_requested"):
+        manager.approve(
+            proposed["blueprint_id"],
+            decided_by="author",
+            author_approval=True,
+            reason="Trying to approve the unchanged record."
+        )
+
+
+def test_blueprint_must_account_for_every_registered_artifact(tmp_path: Path) -> None:
+    root, proposal_path, _ = _project(tmp_path)
+    payload = json.loads(proposal_path.read_text(encoding="utf-8"))
+    payload["artifact_assignments"] = []
+    proposal_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="every registered artifact"):
+        BlueprintManager(root).propose(proposal_path)
