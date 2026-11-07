@@ -150,6 +150,7 @@ def test_blueprint_must_account_for_every_registered_artifact(tmp_path: Path) ->
     root, proposal_path, _ = _project(tmp_path)
     payload = json.loads(proposal_path.read_text(encoding="utf-8"))
     payload["artifact_assignments"] = []
+    payload["unassigned_artifact_ids"] = []
     proposal_path.write_text(json.dumps(payload), encoding="utf-8")
 
     with pytest.raises(ValueError, match="every registered artifact"):
