@@ -119,8 +119,16 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
     errors = validate_figure(fig, profile, allow_title=allow_title)
     if errors:
         raise ValueError(json.dumps({"status": "FAIL", "errors": errors}, ensure_ascii=False))
-    if not metadata.get("source_artifact_ids") or not metadata.get("source_hashes"):
-        raise ValueError("source_artifact_ids and source_hashes are required provenance")
+    required_metadata = ("source_artifact_ids", "source_hashes", "figure_spec", "source_script")
+    missing_metadata = [key for key in required_metadata if not metadata.get(key)]
+    if missing_metadata:
+        raise ValueError(f"required figure provenance metadata missing: {missing_metadata}")
+    if not isinstance(metadata["source_artifact_ids"], list) or not isinstance(metadata["source_hashes"], list):
+        raise ValueError("source_artifact_ids and source_hashes must be arrays")
+    if len(metadata["source_artifact_ids"]) != len(metadata["source_hashes"]):
+        raise ValueError("each source artifact ID must have exactly one corresponding SHA-256 hash")
+    if not Path(metadata["source_script"]).is_file():
+        raise ValueError(f"source plotting script does not exist: {metadata['source_script']}")
     stem = Path(output_stem)
     stem.parent.mkdir(parents=True, exist_ok=True)
     paths = {ext: stem.with_suffix(f".{ext}") for ext in ("pdf", "svg", "tif", "png")}
@@ -159,7 +167,8 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
         "raster_dpi": dpi,
         "source_artifact_ids": metadata["source_artifact_ids"],
         "source_hashes": metadata["source_hashes"],
-        "figure_spec": metadata.get("figure_spec"),
+        "figure_spec": metadata["figure_spec"],
+        "source_script": str(metadata["source_script"]),
         "files": {key: str(path) for key, path in paths.items()},
         "visual_review": "NEEDS_VISUAL_REVIEW",
         "pdf_font_audit": font_audit,
