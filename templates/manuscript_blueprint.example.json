@@ -1,0 +1,28 @@
+{
+  "working_title": "REPLACE: working title",
+  "study_type": "REPLACE: study type",
+  "research_question": "REPLACE: research question supported by the supplied project materials",
+  "research_gap": "REPLACE: gap statement; mark literature verification as pending where needed",
+  "proposed_thesis": "REPLACE: provisional central argument; do not state unsupported conclusions",
+  "central_message": "REPLACE: one-sentence message the paper may be able to support",
+  "narrative_arc": [],
+  "registered_artifact_ids": [],
+  "potential_contributions": [],
+  "artifact_assignments": [],
+  "methods_map": [],
+  "figure_plan": [],
+  "paper_outline": [
+    {
+      "section": "Introduction",
+      "subsections": [],
+      "purpose": "Establish the research context, gap and question.",
+      "expected_claims": [],
+      "supporting_artifact_ids": [],
+      "planned_figure_ids": [],
+      "author_notes": []
+    }
+  ],
+  "unassigned_artifact_ids": [],
+  "open_questions": [],
+  "limitations": []
+}
