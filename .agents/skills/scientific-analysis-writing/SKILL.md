@@ -15,7 +15,18 @@ Use this skill for scientific interpretation, data analysis, manuscript drafting
 5. Update evidence and claim records before strengthening manuscript claims.
 6. Draft/revise only requested content and re-check affected claims, citations, figure/table references and numerical consistency.
 
-## Mandatory author and front-matter standard\n\nBefore generating or revising a title page, author block, affiliation list, author footnote or declaration, read `docs/author_and_front_matter_standard.md` and use `schemas/manuscript_metadata.schema.json` with `templates/manuscript_metadata.yaml`. Keep a canonical author-confirmed metadata record; generate journal-specific layouts from it. Worker C must check current official instructions for the exact journal, article type and peer-review model. Do not apply publisher-wide assumptions as if they were universal journal rules.\n\n- Preserve author-approved name spelling, sequence and publication form. Never add, remove or reorder authors.\n- Preserve exact affiliation identity and distinguish the institution where work was performed from a present/current address.\n- Link affiliation markers and author notes to stable IDs; choose superscript letters, numbers, asterisks or daggers only in the journal-specific rendering layer.\n- Do not infer corresponding authors, equal contribution, co-corresponding status, ORCID, emails, degrees, CRediT roles or declarations. Unknown information remains unresolved and is sent to the author.\n- Check title length/capitalisation, running-title limits, author/affiliation layout, correspondence, footnote symbols, ORCID, CRediT, declarations and anonymisation requirements against dated official journal instructions.\n- Cross-check manuscript files and submission-portal metadata for author order, names and affiliations. Authorship changes require explicit author confirmation and compliance with journal policy.\n\n## Mandatory figure and table appearance standard
+## Mandatory author and front-matter standard
+
+Before generating or revising a title page, author block, affiliation list, author footnote or declaration, read `docs/author_and_front_matter_standard.md` and use `schemas/manuscript_metadata.schema.json` with `templates/manuscript_metadata.yaml`. Keep a canonical author-confirmed metadata record; generate journal-specific layouts from it. Worker C must check current official instructions for the exact journal, article type and peer-review model. Do not apply publisher-wide assumptions as if they were universal journal rules.
+
+- Preserve author-approved name spelling, sequence and publication form. Never add, remove or reorder authors.
+- Preserve exact affiliation identity and distinguish the institution where work was performed from a present/current address.
+- Link affiliation markers and author notes to stable IDs; choose superscript letters, numbers, asterisks or daggers only in the journal-specific rendering layer.
+- Do not infer corresponding authors, equal contribution, co-corresponding status, ORCID, emails, degrees, CRediT roles or declarations. Unknown information remains unresolved and is sent to the author.
+- Check title length/capitalisation, running-title limits, author/affiliation layout, correspondence, footnote symbols, ORCID, CRediT, declarations and anonymisation requirements against dated official journal instructions.
+- Cross-check manuscript files and submission-portal metadata for author order, names and affiliations. Authorship changes require explicit author confirmation and compliance with journal policy.
+
+## Mandatory figure and table appearance standard
 
 Before generating/editing any figure or table, read docs/scientific_figure_standard.md. Never improvise styling.
 
