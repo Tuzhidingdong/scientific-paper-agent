@@ -332,3 +332,54 @@ def test_figure_and_caption_document_class_accepts_only_figure_and_caption(tmp_p
 
     report = audit_manuscript_content(output, "figure_and_caption")
     assert report["status"] == "PASS", report
+
+
+
+def test_content_qc_rejects_unrequested_top_level_paper_section(tmp_path: Path) -> None:
+    from smaf.manuscript.formatting import audit_manuscript_content
+
+    output = tmp_path / "unrequested_section.docx"
+    document = Document()
+    document.add_paragraph("Results", style="Heading 1")
+    document.add_paragraph("Evidence-based results.")
+    document.add_paragraph("Computational Methods", style="Heading 1")
+    document.add_paragraph("Unrequested methods prose.")
+    document.save(output)
+
+    report = audit_manuscript_content(
+        output, "manuscript_fragment", ["results"], "original_research"
+    )
+    assert report["status"] == "FAIL"
+    assert any("Unrequested manuscript section heading" in item for item in report["errors"])
+
+
+def test_content_qc_accepts_requested_section_and_its_subsection(tmp_path: Path) -> None:
+    from smaf.manuscript.formatting import audit_manuscript_content
+
+    output = tmp_path / "requested_section.docx"
+    document = Document()
+    document.add_paragraph("Results", style="Heading 1")
+    document.add_paragraph("Atomistic transition analysis", style="Heading 2")
+    document.add_paragraph("Evidence-based results.")
+    document.save(output)
+
+    report = audit_manuscript_content(
+        output, "academic_section", ["results"], "original_research"
+    )
+    assert report["status"] == "PASS", report
+
+
+def test_table_and_caption_content_class_requires_editable_table(tmp_path: Path) -> None:
+    from smaf.manuscript.formatting import audit_manuscript_content
+
+    output = tmp_path / "table_caption.docx"
+    document = Document()
+    document.add_paragraph("Table 1. Summary of test conditions.")
+    table = document.add_table(rows=1, cols=2)
+    table.cell(0, 0).text = "Condition"
+    table.cell(0, 1).text = "Value"
+    document.add_paragraph("Note: Values are representative.")
+    document.save(output)
+
+    report = audit_manuscript_content(output, "table_and_caption", ["table_and_caption"])
+    assert report["status"] == "PASS", report
