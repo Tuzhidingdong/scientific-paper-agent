@@ -100,7 +100,23 @@ A stale artifact is not automatically deleted or overwritten. Worker A decides, 
 - Review and compliance results refer to exact artifact/version hashes. A PASS on an older file does not transfer automatically to a modified file.
 - Use append-only lifecycle and dependency events to reconstruct history. Automatic rollback is not currently implemented.
 
-## 8. Completion is task-specific, not paper-specific
+## 8. Figure production, quality gate and manuscript placement
+
+After the latest manuscript blueprint is approved, every new or revised Matplotlib figure must follow the same enforced production path:
+
+1. Read the Scientific Figure Standard and QC workflow.
+2. Load the shared Matplotlib style before creating artists.
+3. Export using `smaf.figures.quality.export_figure`; direct `savefig` output is not an acceptable deliverable.
+4. Run `smaf-figure-qc`, inspect the preview, and include PDF/SVG/TIFF/PNG, the QC report and source script in the worker result.
+5. Rely on the bridge's hard QC gate: `complete` and `collect` reject figure-like outputs without a passing, matching report, exports, provenance and TIFF checks. Relabelling a figure as `other` does not bypass the gate.
+6. Insert the figure in the manuscript immediately after its first in-text citation using `smaf-manuscript-insert-figure`. Keep the inline image paragraph with its caption and keep the caption paragraph together so Word can move the pair to the next page when needed.
+7. Run manuscript DOCX QC and render/visually inspect the updated pages. If the image-plus-caption block is taller than the printable area, make a proportional layout adjustment; never distort or detach the caption.
+
+Captions and reference entries are single-spaced in GENERAL_BASELINE; body prose remains double-spaced. This is a document layout rule, separate from the Arial typography used inside publication figures.
+
+Previously, the workflow relied on Skill instructions and an optional QC command. The bridge accepted output files by path/hash without checking figure QC, so raw image exports could pass through. The runtime gate now makes the QC report a required acceptance artifact.
+
+## 9. Completion is task-specific, not paper-specific
 
 At the end of a request report:
 - what was changed;
@@ -112,7 +128,7 @@ At the end of a request report:
 
 Transition the Change Request with smaf-change transition. Do not state that the paper is complete or ready to submit unless a full-project review and requested journal-specific checks support that status. Never submit without explicit human instruction and final approval.
 
-## 9. Orchestration and model-cost discipline
+## 10. Orchestration and model-cost discipline
 
 - Antigravity classifies the request, creates the snapshot/Change Request, maintains graph semantics and owns integration.
 - OpenCode handles deterministic inventory, copying, hashing, parsing, batch processing, transformations, graph events and tests.
@@ -124,7 +140,7 @@ Transition the Change Request with smaf-change transition. Do not state that the
 - Keep the existing Worker Manager as the only worker execution backend.
 
 
-## 10. Author-selected assets and interactive logic revisions (v0.7)
+## 11. Author-selected assets and interactive logic revisions (v0.7)
 
 For the complete author-facing interaction protocol, follow the manuscript-logic-design Skill and docs/interactive_manuscript_logic_workflow.md.
 
