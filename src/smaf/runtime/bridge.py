@@ -282,6 +282,38 @@ def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]
 
 
 
+def _validate_manuscript_content_outputs(
+    project_root: Path, outputs: list[dict[str, Any]], target: str
+) -> list[str]:
+    """Reject internal production material in every Worker A DOCX manuscript deliverable."""
+    candidates = [
+        item for item in outputs
+        if Path(item["relative_path"]).suffix.lower() == ".docx"
+        and (item["kind"] == "manuscript_content" or target == "worker_a")
+    ]
+    if not candidates:
+        return []
+    try:
+        from smaf.manuscript.formatting import audit_manuscript_content
+    except ImportError as exc:
+        raise RuntimeError(
+            'MANUSCRIPT_CONTENT_GATE: install SMAF with the "manuscript" extra to validate DOCX outputs.'
+        ) from exc
+
+    verified: list[str] = []
+    for item in candidates:
+        path = _safe_file(project_root, item["relative_path"])
+        report = audit_manuscript_content(path)
+        if report.get("status") != "PASS":
+            details = "; ".join(report.get("errors", []))
+            raise PermissionError(
+                f"MANUSCRIPT_CONTENT_GATE: {item['relative_path']} contains non-manuscript "
+                f"or internal production material: {details}"
+            )
+        verified.append(item["relative_path"])
+    return verified
+
+
 class SMAFBridge:
     """Create immutable task contracts and verify immutable worker results."""
 
@@ -440,6 +472,23 @@ class SMAFBridge:
                 "status_polling": False,
                 "acknowledgement_round_trips": 0,
             },
+            "manuscript_content_contract": (
+                {
+                    "rules_document": "docs/manuscript_content_contract.md",
+                    "schema": "schemas/manuscript_output_contract.schema.json",
+                    "policy": "requested_academic_paper_components_only",
+                    "no_unrequested_components": True,
+                    "no_internal_production_or_audit_material": True,
+                    "task_type": request["task_type"],
+                    "requested_manuscript_locations": list(
+                        request["scope"].get("manuscript_locations", [])
+                    ),
+                    "requested_figure_table_ids": list(
+                        request["scope"].get("figure_table_ids", [])
+                    ),
+                }
+                if target == "worker_a" else None
+            ),
             "quality_gates": {
                 "figure_export": "smaf.figures.quality.export_figure",
                 "figure_qc_report_required": True,
@@ -568,6 +617,10 @@ class SMAFBridge:
         figure_qc_reports = (
             _validate_figure_qc_outputs(self.project_root, outputs) if status == "completed" else []
         )
+        manuscript_content_docs = (
+            _validate_manuscript_content_outputs(self.project_root, outputs, packet["target"])
+            if status == "completed" else []
+        )
 
         result_path = self.results_root / f"{handoff_id}.json"
         if result_path.exists():
@@ -597,7 +650,10 @@ class SMAFBridge:
             "status": status,
             "summary": summary.strip(),
             "output_files": outputs,
-            "quality_gate_results": {"figure_qc_reports_verified": figure_qc_reports},
+            "quality_gate_results": {
+                "figure_qc_reports_verified": figure_qc_reports,
+                "manuscript_content_docx_verified": manuscript_content_docs,
+            },
             "changed_node_ids": sorted(set(changed_node_ids)),
             "stale_node_ids": sorted(set(stale_node_ids)),
             "open_items": list(open_items),
@@ -697,6 +753,12 @@ class SMAFBridge:
             _validate_figure_qc_outputs(self.project_root, result.get("output_files", []))
             if result.get("status") == "completed" else []
         )
+        manuscript_content_docs = (
+            _validate_manuscript_content_outputs(
+                self.project_root, result.get("output_files", []), packet["target"]
+            )
+            if result.get("status") == "completed" else []
+        )
         return {
             **result,
             "verification": {
@@ -705,6 +767,7 @@ class SMAFBridge:
                 "output_files_verified": len(verified_outputs),
                 "verified_output_paths": verified_outputs,
                 "figure_qc_reports_verified": figure_qc_reports,
+                "manuscript_content_docx_verified": manuscript_content_docs,
                 "ready_for_antigravity_integration": result["status"] == "completed",
             },
         }
