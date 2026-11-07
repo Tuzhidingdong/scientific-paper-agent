@@ -439,15 +439,15 @@ def _paragraphs(doc: Any):
 
 
 INTERNAL_MANUSCRIPT_LEAK_PATTERNS = (
-    re.compile(r"\bPASS_WITH_VISUAL_REVIEW\\b", re.IGNORECASE),
-    re.compile(r"\bQC\s+Compliance\s+Status\\b", re.IGNORECASE),
-    re.compile(r"\bDeliverable\s+Assets\s+Exported\\b", re.IGNORECASE),
-    re.compile(r"\bSource\s+Artifact\s+IDs\\b", re.IGNORECASE),
-    re.compile(r"\bSource\s+Script\s*&\s*Checksum\\b", re.IGNORECASE),
-    re.compile(r"\bSMAF\s+Figure\s+Quality\s+Control\\b", re.IGNORECASE),
-    re.compile(r"\bAudit-bound\\b", re.IGNORECASE),
-    re.compile(r"\bART-[0-9a-f]{12,}\\b", re.IGNORECASE),
-    re.compile(r"\bNature\s+Portfolio\s+House\s+Style\\b", re.IGNORECASE),
+    re.compile(r"\bPASS_WITH_VISUAL_REVIEW\b", re.IGNORECASE),
+    re.compile(r"\bQC\s+Compliance\s+Status\b", re.IGNORECASE),
+    re.compile(r"\bDeliverable\s+Assets\s+Exported\b", re.IGNORECASE),
+    re.compile(r"\bSource\s+Artifact\s+IDs\b", re.IGNORECASE),
+    re.compile(r"\bSource\s+Script\s*&\s*Checksum\b", re.IGNORECASE),
+    re.compile(r"\bSMAF\s+Figure\s+Quality\s+Control\b", re.IGNORECASE),
+    re.compile(r"\bAudit-bound\b", re.IGNORECASE),
+    re.compile(r"\bART-[0-9a-f]{12,}\b", re.IGNORECASE),
+    re.compile(r"\bNature\s+Portfolio\s+House\s+Style\b", re.IGNORECASE),
 )
 
 MANUSCRIPT_DOCUMENT_CLASSES = {
