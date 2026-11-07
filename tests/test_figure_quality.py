@@ -74,3 +74,16 @@ def test_unapproved_in_plot_title_is_rejected(arial_lookup):
         errors = validate_figure(fig, "single_column")
         plt.close(fig)
     assert any(error["code"] == "IN_PLOT_TITLE" for error in errors)
+
+def test_shared_mplstyle_loads_and_enforces_fixed_typography():
+    from matplotlib import rc_params_from_file
+
+    params = rc_params_from_file("styles/smaf_publication.mplstyle", use_default_template=False)
+    assert params["font.family"] == ["Arial"]
+    assert params["font.size"] == 7
+    assert params["axes.labelsize"] == 7
+    assert params["xtick.labelsize"] == 7
+    assert params["ytick.labelsize"] == 7
+    assert params["legend.fontsize"] == 7
+    assert params["text.color"] == "black"
+    assert len(params["axes.prop_cycle"]) == 8
