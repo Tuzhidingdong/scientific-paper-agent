@@ -497,7 +497,9 @@ class SMAFBridge:
                 "sha256": _sha256(path),
             })
 
-        figure_qc_reports = _validate_figure_qc_outputs(self.project_root, outputs)
+        figure_qc_reports = (
+            _validate_figure_qc_outputs(self.project_root, outputs) if status == "completed" else []
+        )
 
         result_path = self.results_root / f"{handoff_id}.json"
         if result_path.exists():
@@ -623,7 +625,10 @@ class SMAFBridge:
             if actual_size != output["size_bytes"] or actual_hash != output["sha256"]:
                 raise IOError(f"worker output changed after result creation: {output['relative_path']}")
             verified_outputs.append(output["relative_path"])
-        figure_qc_reports = _validate_figure_qc_outputs(self.project_root, result.get("output_files", []))
+        figure_qc_reports = (
+            _validate_figure_qc_outputs(self.project_root, result.get("output_files", []))
+            if result.get("status") == "completed" else []
+        )
         return {
             **result,
             "verification": {
