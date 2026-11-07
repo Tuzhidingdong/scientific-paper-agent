@@ -1,0 +1,543 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/manuscript_metadata.schema.json",
+  "title": "SMAF Canonical Manuscript and Author Metadata",
+  "type": "object",
+  "required": [
+    "metadata_version",
+    "manuscript",
+    "authors",
+    "affiliations",
+    "author_notes",
+    "declarations"
+  ],
+  "properties": {
+    "metadata_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "manuscript": {
+      "type": "object",
+      "required": [
+        "manuscript_id",
+        "title"
+      ],
+      "properties": {
+        "manuscript_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "subtitle": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "running_title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "article_type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target_publisher": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target_journal": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "issn": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "submission_stage": {
+          "enum": [
+            "initial",
+            "revision",
+            "resubmission",
+            "unknown"
+          ]
+        },
+        "peer_review_model": {
+          "enum": [
+            "single_anonymised",
+            "double_anonymised",
+            "open",
+            "other",
+            "unknown"
+          ]
+        },
+        "language": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "authors": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "author_id",
+          "sequence",
+          "publishing_name",
+          "affiliation_ids"
+        ],
+        "properties": {
+          "author_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "publishing_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "given_names": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "middle_names_or_initials": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "family_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "native_script_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "orcid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^(https://orcid.org/)?[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{3}[0-9X]$"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email"
+          },
+          "affiliation_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "corresponding_author": {
+            "type": "boolean"
+          },
+          "equal_contribution": {
+            "type": "boolean"
+          },
+          "co_corresponding_author": {
+            "type": "boolean"
+          },
+          "present_address_note_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deceased_author": {
+            "type": "boolean"
+          },
+          "degree_or_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "authorship_approval_status": {
+            "enum": [
+              "confirmed",
+              "pending",
+              "not_recorded",
+              "not_applicable"
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "affiliations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "affiliation_id",
+          "official_name",
+          "author_ids",
+          "work_location_affiliation"
+        ],
+        "properties": {
+          "affiliation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "official_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "school_or_faculty": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "centre_or_laboratory": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "institution": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state_or_region": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "postal_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "street_address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
+          "author_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "work_location_affiliation": {
+            "type": "boolean"
+          },
+          "present_or_current_address": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "author_notes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "note_id",
+          "note_type",
+          "author_ids",
+          "text"
+        ],
+        "properties": {
+          "note_id": {
+            "type": "string"
+          },
+          "note_type": {
+            "enum": [
+              "equal_contribution",
+              "equal_senior_contribution",
+              "co_corresponding",
+              "present_address",
+              "deceased_author",
+              "other"
+            ]
+          },
+          "author_ids": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "display_symbol": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "declarations": {
+      "type": "object",
+      "properties": {
+        "credit_roles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "author_id",
+              "roles",
+              "confirmation_status"
+            ],
+            "properties": {
+              "author_id": {
+                "type": "string"
+              },
+              "roles": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "conceptualization",
+                    "data_curation",
+                    "formal_analysis",
+                    "funding_acquisition",
+                    "investigation",
+                    "methodology",
+                    "project_administration",
+                    "resources",
+                    "software",
+                    "supervision",
+                    "validation",
+                    "visualization",
+                    "writing_original_draft",
+                    "writing_review_editing"
+                  ]
+                }
+              },
+              "confirmation_status": {
+                "enum": [
+                  "confirmed",
+                  "pending",
+                  "not_recorded"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "author_contributions": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "acknowledgements": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "funding": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "competing_interests": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "data_availability": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "code_availability": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ethics_statement": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "consent_statement": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "permits_statement": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "generative_ai_statement": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "other_declarations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "journal_profile": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "official_guidelines_urls": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "checked_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "article_type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "peer_review_model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "field",
+              "status",
+              "source_url"
+            ],
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "REQUIRED",
+                  "OPTIONAL",
+                  "NOT_ALLOWED",
+                  "NOT_STATED",
+                  "NEEDS_AUTHOR_CONFIRMATION"
+                ]
+              },
+              "value_or_instruction": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source_url": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uri"
+              },
+              "notes": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
