@@ -107,3 +107,7 @@ Use concise, scientific prose. The author should be able to understand and edit 
 | Figure 1a | XRD phase comparison | ART-... | Establishes phase composition before morphology/performance interpretation | Supported / needs check |
 
 Never invent artifact IDs, figure results, experimental values, citations or model usage.
+
+## Manuscript-only output contract
+
+Before dispatching an approved figure/table production task that also requests a Word deliverable, declare a manuscript_output_contract using docs/manuscript_content_contract.md and schemas/manuscript_output_contract.schema.json. A request for a figure and caption in a new Word file must use document_class=figure_and_caption and requested_components=[figure_and_caption]. The resulting DOCX must contain only the figure artwork and the editable caption. Do not add a separate figure title, Results paragraph, Discussion, Methods subsection, QC certificate, provenance summary or file list. Store figure QC/provenance in the project audit package and report its status outside the manuscript. The runtime bridge and smaf-manuscript-content-qc enforce this boundary.
