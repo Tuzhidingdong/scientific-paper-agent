@@ -283,7 +283,8 @@ def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]
 
 
 def _validate_manuscript_content_outputs(
-    project_root: Path, outputs: list[dict[str, Any]], target: str
+    project_root: Path, outputs: list[dict[str, Any]], target: str,
+    content_contract: dict[str, Any] | None = None,
 ) -> list[str]:
     """Reject internal production material in every Worker A DOCX manuscript deliverable."""
     candidates = [
@@ -303,7 +304,8 @@ def _validate_manuscript_content_outputs(
     verified: list[str] = []
     for item in candidates:
         path = _safe_file(project_root, item["relative_path"])
-        content_report = audit_manuscript_content(path)
+        document_class = (content_contract or {}).get("document_class", "manuscript_fragment")
+        content_report = audit_manuscript_content(path, document_class)
         if content_report.get("status") != "PASS":
             details = "; ".join(content_report.get("errors", []))
             raise PermissionError(
@@ -483,16 +485,24 @@ class SMAFBridge:
                 {
                     "rules_document": "docs/manuscript_content_contract.md",
                     "schema": "schemas/manuscript_output_contract.schema.json",
+                    "document_class": request.get("manuscript_output_contract", {}).get(
+                        "document_class", "manuscript_fragment"
+                    ),
+                    "article_type": request.get("manuscript_output_contract", {}).get(
+                        "article_type", "unknown"
+                    ),
+                    "requested_components": list(
+                        request.get("manuscript_output_contract", {}).get("requested_components", [])
+                    ),
+                    "explicit_exclusions": list(
+                        request.get("manuscript_output_contract", {}).get("explicit_exclusions", [])
+                    ),
+                    "journal_profile": request.get("manuscript_output_contract", {}).get(
+                        "journal_profile"
+                    ),
                     "policy": "requested_academic_paper_components_only",
                     "no_unrequested_components": True,
                     "no_internal_production_or_audit_material": True,
-                    "task_type": request["task_type"],
-                    "requested_manuscript_locations": list(
-                        request["scope"].get("manuscript_locations", [])
-                    ),
-                    "requested_figure_table_ids": list(
-                        request["scope"].get("figure_table_ids", [])
-                    ),
                 }
                 if target == "worker_a" else None
             ),
@@ -625,7 +635,9 @@ class SMAFBridge:
             _validate_figure_qc_outputs(self.project_root, outputs) if status == "completed" else []
         )
         manuscript_content_docs = (
-            _validate_manuscript_content_outputs(self.project_root, outputs, packet["target"])
+            _validate_manuscript_content_outputs(
+                self.project_root, outputs, packet["target"], packet.get("manuscript_content_contract")
+            )
             if status == "completed" else []
         )
 
@@ -762,7 +774,8 @@ class SMAFBridge:
         )
         manuscript_content_docs = (
             _validate_manuscript_content_outputs(
-                self.project_root, result.get("output_files", []), packet["target"]
+                self.project_root, result.get("output_files", []), packet["target"],
+                packet.get("manuscript_content_contract"),
             )
             if result.get("status") == "completed" else []
         )
