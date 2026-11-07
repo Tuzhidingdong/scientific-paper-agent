@@ -22,7 +22,21 @@ The request record is immutable. Lifecycle/result updates are separate append-on
 
 Do not infer a full-paper task from a narrow request. Do not start Worker B, Worker C, a full literature review, a full manuscript rewrite or submission preparation unless requested or explicitly required by the scoped dependency impact and agreed with the author.
 
-## 3. Supported work modes
+## 3. Blueprint first for a new manuscript
+
+For a new manuscript, the project first builds a source-linked blueprint rather than drafting prose from a pile of files.
+
+- OpenCode inventories and preserves every supplied file, identifies formats conservatively and extracts content only through registered readers.
+- Worker A maps every registered artifact to a proposed role or `unassigned`, and links data, methods, code, model outputs, figures, claims and evidence where supported.
+- Worker A proposes the research question/gap, provisional thesis, candidate contributions, methods map, paper outline, figure/table allocation, uncertainties and author questions. This task is planning-only.
+- The proposal is stored as an immutable blueprint version. The author must explicitly approve it or request changes.
+- Worker A writing tasks are blocked by `smaf-bridge` until the newest blueprint is approved. The approved blueprint ID/version is pinned in the task handoff.
+
+A candidate contribution is not a verified novelty claim. Missing information about preprocessing, dataset splits, validation, hyperparameters, metrics, figure provenance or units becomes an explicit question. Unknown files remain registered and unassigned; they are not silently discarded.
+
+A new blueprint proposal suspends an older approval. A revision to the paper's main argument, claims or figure sequence requires a new blueprint version and approval. Ordinary incremental writing can continue against the current approved blueprint.
+
+## 4. Supported work modes
 
 The user's natural-language requests should be mapped to one or more of these modes:
 
@@ -46,7 +60,7 @@ The user's natural-language requests should be mapped to one or more of these mo
 
 A request can combine modes, for example register new XRD data, compare it with an earlier scan, replace Figure 4, and revise two named paragraphs. Each subtask retains its own inputs and outputs.
 
-## 4. Incremental execution is the default
+## 5. Incremental execution is the default
 
 The default execution policy is INCREMENTAL:
 1. Read the current project state and relevant prior artifacts.
@@ -60,7 +74,7 @@ The default execution policy is INCREMENTAL:
 
 Use RECOMPUTE_DEPENDENTS when a changed input affects downstream analyses, figures, claims or text. Use FULL_REQUESTED_SCOPE only when the user explicitly requests a full-project operation; the CLI requires an explicit scope flag.
 
-## 5. Dependency and staleness management
+## 6. Dependency and staleness management
 
 SMAF's dependency manager stores typed nodes and explicit directed edges:
 - source artifacts -> derived artifacts/analysis runs;
@@ -74,7 +88,7 @@ Use smaf-dependency add-node and smaf-dependency add-edge to establish relations
 
 A stale artifact is not automatically deleted or overwritten. Worker A decides, within the author's request, whether to recompute, replace, retain with a limitation or ask the author.
 
-## 6. Versioning and safe manuscript edits
+## 7. Versioning and safe manuscript edits
 
 - Every task records the base project snapshot and manuscript version.
 - A snapshot records metadata and hashes, not a full copy of the project or rollback archive. Provide the exact manuscript files to capture their hashes.
@@ -85,7 +99,7 @@ A stale artifact is not automatically deleted or overwritten. Worker A decides, 
 - Review and compliance results refer to exact artifact/version hashes. A PASS on an older file does not transfer automatically to a modified file.
 - Use append-only lifecycle and dependency events to reconstruct history. Automatic rollback is not currently implemented.
 
-## 7. Completion is task-specific, not paper-specific
+## 8. Completion is task-specific, not paper-specific
 
 At the end of a request report:
 - what was changed;
@@ -97,7 +111,7 @@ At the end of a request report:
 
 Transition the Change Request with smaf-change transition. Do not state that the paper is complete or ready to submit unless a full-project review and requested journal-specific checks support that status. Never submit without explicit human instruction and final approval.
 
-## 8. Orchestration and model-cost discipline
+## 9. Orchestration and model-cost discipline
 
 - Antigravity classifies the request, creates the snapshot/Change Request, maintains graph semantics and owns integration.
 - OpenCode handles deterministic inventory, copying, hashing, parsing, batch processing, transformations, graph events and tests.
