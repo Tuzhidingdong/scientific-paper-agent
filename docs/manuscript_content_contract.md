@@ -90,7 +90,7 @@ For figure_and_caption:
 For a figure-only deliverable, run:
 
 ~~~powershell
-smaf-manuscript-content-qc Figure_4.docx --document-class figure_and_caption
+smaf-manuscript-content-qc Figure_4.docx --document-class figure_and_caption --component figure_and_caption
 ~~~
 
 The checker requires one image and one editable Figure caption, with no other body text. Its deterministic report is an internal audit artifact and must not be copied into the DOCX.
