@@ -5,7 +5,7 @@
   "research_gap": "REPLACE: gap statement; mark literature verification as pending where needed",
   "proposed_thesis": "REPLACE: provisional central argument; do not state unsupported conclusions",
   "central_message": "REPLACE: one-sentence message the paper may be able to support",
-  "narrative_arc": [],
+  "narrative_arc": [\n    {\n      "step": "REPLACE: first logical step in the argument",\n      "argument": "REPLACE: what this step establishes",\n      "supporting_artifact_ids": [],\n      "limitations": []\n    }\n  ],
   "registered_artifact_ids": [],
   "potential_contributions": [],
   "artifact_assignments": [],
