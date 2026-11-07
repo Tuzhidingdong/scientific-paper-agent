@@ -488,6 +488,15 @@ def main() -> int:
     snapshot.add_argument("--note")
 
     args = parser.parse_args()
+    if args.command == "create":
+        has_contract_options = bool(
+            args.manuscript_component or args.exclude_manuscript_component
+            or args.journal_profile or args.article_type != "unknown"
+        )
+        if args.document_class and not args.manuscript_component:
+            parser.error("--document-class requires at least one --manuscript-component")
+        if not args.document_class and has_contract_options:
+            parser.error("manuscript output options require --document-class")
     manager = ProjectState(args.project_root)
     if args.command == "create":
         result = manager.create_change_request(
