@@ -1,0 +1,66 @@
+metadata_version: "1.0"
+manuscript:
+  manuscript_id: "REPLACE_WITH_PROJECT_ID"
+  title: null # Author-approved full title; required before submission
+  subtitle: null
+  running_title: null # Separate field; do not auto-generate
+  article_type: null
+  target_publisher: null
+  target_journal: null
+  issn: null
+  submission_stage: unknown
+  peer_review_model: unknown
+  language: en
+
+authors:
+  - author_id: "AUTHOR_001"
+    sequence: 1
+    publishing_name: null # Exact author-approved publication name
+    given_names: null
+    middle_names_or_initials: null
+    family_name: null
+    native_script_name: null
+    orcid: null
+    email: null
+    affiliation_ids: []
+    corresponding_author: false
+    equal_contribution: false
+    co_corresponding_author: false
+    present_address_note_id: null
+    deceased_author: false
+    degree_or_title: null
+    authorship_approval_status: pending
+
+affiliations:
+  - affiliation_id: "AFF_001"
+    official_name: null
+    department: null
+    school_or_faculty: null
+    centre_or_laboratory: null
+    institution: null
+    city: null
+    state_or_region: null
+    postal_code: null
+    country: null
+    street_address: null
+    url: null
+    author_ids: []
+    work_location_affiliation: true
+    present_or_current_address: false
+
+author_notes: []
+declarations:
+  credit_roles: []
+  author_contributions: null
+  acknowledgements: null
+  funding: null
+  competing_interests: null
+  data_availability: null
+  code_availability: null
+  ethics_statement: null
+  consent_statement: null
+  permits_statement: null
+  generative_ai_statement: null
+  other_declarations: []
+
+journal_profile: null # Worker C populates this from current official journal instructions
