@@ -445,8 +445,24 @@ def audit_document(path: str | Path) -> dict[str, Any]:
             citations = [p for p in body_paragraphs[:index] if pattern.search(p.text)]
             if not citations:
                 figure_layout_errors.append(f"Figure {number} has no preceding in-text citation")
-            elif body_paragraphs.index(citations[0]) != index - 1:
-                figure_layout_errors.append(f"Figure {number} is not immediately after its first citation paragraph")
+            else:
+                first_citation_index = body_paragraphs.index(citations[0])
+                cursor = first_citation_index + 1
+                in_first_citation_block = False
+                while cursor + 1 < len(body_paragraphs):
+                    candidate = body_paragraphs[cursor]
+                    candidate_caption = body_paragraphs[cursor + 1]
+                    if candidate._p.xpath(".//w:drawing") and candidate_caption.style.name == "SMAF Figure Caption":
+                        if cursor == index:
+                            in_first_citation_block = True
+                            break
+                        cursor += 2
+                    else:
+                        break
+                if not in_first_citation_block:
+                    figure_layout_errors.append(
+                        f"Figure {number} is not in the figure block immediately after its first citation paragraph"
+                    )
     add("Embedded figures are placed after first citation and kept with captions", not figure_layout_errors,
         "; ".join(figure_layout_errors[:20]) or "Figure blocks are placed after first citation and paired for pagination.")
 
@@ -479,6 +495,10 @@ def insert_figure_after_first_citation(
     image = Path(image_path).expanduser().resolve()
     report_path = Path(qc_report_path).expanduser().resolve()
     target = Path(output_path).expanduser().resolve()
+    if figure_number < 1:
+        raise ValueError("Figure number must be a positive integer.")
+    if not caption or not caption.strip():
+        raise ValueError("Figure caption must not be empty.")
     for path in (source, image, report_path):
         if not path.is_file():
             raise FileNotFoundError(path)
@@ -491,7 +511,18 @@ def insert_figure_after_first_citation(
     if report.get("status") != "PASS_WITH_VISUAL_REVIEW":
         raise ValueError("Figure insertion blocked: figure QC report is not PASS_WITH_VISUAL_REVIEW.")
     files = report.get("files", {})
-    if not any(files.get(key) and Path(files[key]).expanduser().resolve() == image for key in ("png", "tif")):
+    def report_path_matches(value: str) -> bool:
+        reported = Path(value).expanduser()
+        if reported.is_absolute():
+            candidates = [reported.resolve()]
+        else:
+            candidates = [
+                (Path.cwd() / reported).resolve(),
+                (report_path.parent / reported).resolve(),
+                (report_path.parent.parent / reported).resolve(),
+            ]
+        return any(candidate == image for candidate in candidates)
+    if not any(isinstance(files.get(key), str) and report_path_matches(files[key]) for key in ("png", "tif")):
         raise ValueError("Selected image is not listed as a PNG/TIFF output in the supplied QC report.")
 
     doc = Document(source)
