@@ -75,6 +75,10 @@ def test_prepare_worker_a_handoff_uses_model_lane_but_only_short_brief(tmp_path:
     assert packet["manuscript_content_contract"]["document_class"] == "manuscript_fragment"
     assert packet["manuscript_content_contract"]["no_unrequested_components"] is True
     assert packet["manuscript_content_contract"]["no_internal_production_or_audit_material"] is True
+    jsonschema.validate(
+        packet,
+        json.loads((ROOT / "schemas" / "handoff_request.schema.json").read_text()),
+    )
 
 
 def test_prepare_rejects_large_brief_and_outside_project_input(tmp_path: Path) -> None:
