@@ -34,6 +34,7 @@ STYLES: dict[str, tuple[Any, ...]] = {
     "Heading 1": (12, True, False, WD_ALIGN_PARAGRAPH.LEFT, 18, 6, 0, 0),
     "Heading 2": (12, True, False, WD_ALIGN_PARAGRAPH.LEFT, 12, 6, 0, 0),
     "Heading 3": (12, True, True, WD_ALIGN_PARAGRAPH.LEFT, 6, 3, 0, 0),
+    "List Paragraph": (12, False, False, WD_ALIGN_PARAGRAPH.LEFT, 0, 0, 0, 0),
     "SMAF Author": (12, False, False, WD_ALIGN_PARAGRAPH.CENTER, 0, 0, 0, 0),
     "SMAF Affiliation": (12, False, False, WD_ALIGN_PARAGRAPH.CENTER, 0, 0, 0, 0),
     "SMAF Abstract": (12, False, False, WD_ALIGN_PARAGRAPH.LEFT, 0, 0, 0, 0),
