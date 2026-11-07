@@ -25,6 +25,14 @@ def _project(tmp_path: Path) -> tuple[Path, Path, str]:
         "research_question": "Can the model predict the target property?",
         "research_gap": "The gap requires literature verification.",
         "proposed_thesis": "The supplied results may support a data-driven relationship.",
+        "narrative_arc": [
+            {
+                "step": "Establish the evidence base",
+                "argument": "The supplied data identify the system under study.",
+                "supporting_artifact_ids": [artifact_id],
+                "limitations": ["Sample identity requires author confirmation."]
+            }
+        ],
         "registered_artifact_ids": [artifact_id],
         "potential_contributions": [
             {
