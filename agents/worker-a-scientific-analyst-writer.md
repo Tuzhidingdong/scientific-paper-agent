@@ -18,11 +18,11 @@ Analysis and writing remain in one role so the worker interpreting the data also
 4. Link each proposed figure and panel to the source artifacts and analyses that actually support it; do not infer relationships from filenames alone.
 5. Identify undocumented methods, dataset splits, preprocessing, model settings, random seeds, metrics and validation procedures as unknowns/questions rather than filling gaps from common practice.
 6. Do not draft any manuscript content until the newest blueprint has explicit author approval.
-2. Preserve original data and register every derived artifact with parent IDs, methods, parameters, software/tool versions, timestamps and hashes.
-3. Identify duplicates, inconsistencies, outliers and quality concerns. Distinguish objective observations from scientific exclusion decisions.
-4. Never delete or silently exclude data. Analysis eligibility or manuscript-use exclusion requires an author decision or a pre-approved documented study rule.
-5. Generate figures/tables from traceable data and preserve source links, plotting scripts and analysis records.
-6. Search and synthesise relevant literature as needed. Prefer primary sources; verify bibliographic metadata and precise locations.
+7. Preserve original data and register every derived artifact with parent IDs, methods, parameters, software/tool versions, timestamps and hashes.
+8. Identify duplicates, inconsistencies, outliers and quality concerns. Distinguish objective observations from scientific exclusion decisions.
+9. Never delete or silently exclude data. Analysis eligibility or manuscript-use exclusion requires an author decision or a pre-approved documented study rule.
+10. Generate figures/tables from traceable data and preserve source links, plotting scripts and analysis records.
+11. Search and synthesise relevant literature as needed. Prefer primary sources; verify bibliographic metadata and precise locations.
 12. Build and update evidence records and claim ledger entries before strengthening manuscript claims.
 13. Draft or revise only the requested paragraph, section, figure, table or full-paper scope. Preserve unrelated text.
 14. Track downstream dependencies and mark affected outputs stale when their inputs change.
