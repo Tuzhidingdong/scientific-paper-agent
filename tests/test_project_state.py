@@ -167,3 +167,33 @@ def test_create_request_rejects_inconsistent_manuscript_output_contract(tmp_path
                 "requested_components": ["results"],
             },
         )
+
+
+
+def test_change_cli_persists_declared_figure_caption_output_contract(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import sys
+    from smaf.project.state import main
+
+    project = tmp_path / "paper"
+    project.mkdir()
+    monkeypatch.setattr(sys, "argv", [
+        "smaf-change", "create",
+        "--project-root", str(project),
+        "--request", "Create Figure 4 and caption only.",
+        "--task-type", "update_figure_table",
+        "--figure-table-id", "Figure 4",
+        "--document-class", "figure_and_caption",
+        "--article-type", "original_research",
+        "--manuscript-component", "figure_and_caption",
+        "--exclude-manuscript-component", "Results prose",
+        "--exclude-manuscript-component", "Methods subsection",
+    ])
+    assert main() == 0
+    request = json.loads(capsys.readouterr().out)
+    assert request["manuscript_output_contract"]["document_class"] == "figure_and_caption"
+    assert request["manuscript_output_contract"]["requested_components"] == ["figure_and_caption"]
+    assert request["manuscript_output_contract"]["explicit_exclusions"] == [
+        "Results prose", "Methods subsection"
+    ]
