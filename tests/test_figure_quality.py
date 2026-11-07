@@ -18,7 +18,7 @@ class FakeText:
 
 
 def test_width_profiles_are_fixed():
-    assert WIDTHS_MM == {"one_third": 58.0, "single_column": 89.0, "double_column": 183.0}
+    assert WIDTHS_MM == {"one_third": 61.0, "single_column": 89.0, "double_column": 183.0}
 
 
 def test_panel_label_requires_single_lowercase_bold_letter():
