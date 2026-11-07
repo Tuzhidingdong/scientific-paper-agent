@@ -182,7 +182,7 @@ def test_handoff_limits_file_count_and_total_transfer_size(tmp_path: Path) -> No
         path = root / f"f{index}.txt"
         path.write_text("x", encoding="utf-8")
         files.append(path.relative_to(root))
-    with pytest.raises(ValueError, match="per-handoff limit"):
+    with pytest.raises(ValueError, match="more than 50 distinct input files"):
         SMAFBridge(root).prepare(
             request_id=request_id, target="opencode", objective="Batch.",
             input_files=files,
