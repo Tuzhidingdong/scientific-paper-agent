@@ -151,6 +151,8 @@ class BlueprintManager:
         ):
             if not isinstance(payload.get(field), list):
                 raise ValueError(f"{field} must be an array")
+        if not payload["narrative_arc"]:
+            raise ValueError("narrative_arc must contain at least one proposed reasoning step")
         if not payload["paper_outline"]:
             raise ValueError("paper_outline must contain at least one proposed section")
         if not set(payload["unassigned_artifact_ids"]).issubset(
