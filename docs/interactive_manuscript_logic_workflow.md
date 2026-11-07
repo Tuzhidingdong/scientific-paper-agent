@@ -16,7 +16,7 @@ The full lifecycle is:
 
 ## Author-selected scope
 
-The author may identify assets by registered artifact ID, filename/path, directory/intake batch, dataset/sample/experiment identity, or explicitly request all registered assets. Resolve names to artifact IDs and show the resolution. Ambiguous matches require clarification. The system must not silently expand a selected subset to the whole registry.
+The author may identify assets by registered artifact ID, filename/path, directory/intake batch, dataset/sample/experiment identity, or explicitly request all registered assets. Resolve names to artifact IDs, persist the exact selection in author_selected_artifact_ids, and show the resolution. Ambiguous matches require clarification. The system must not silently expand a selected subset to the whole registry. The blueprint still accounts for every registered artifact, but non-selected assets are marked unassigned for this manuscript and are not semantically interpreted or used in its argument.
 
 Every supplied file remains preserved in the data registry. A file not selected for a particular paper is not deleted, marked invalid or automatically excluded from future projects.
 
