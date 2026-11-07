@@ -13,6 +13,7 @@ dependencies = []
 
 [project.optional-dependencies]
 validation = ["jsonschema>=4.20", "PyYAML>=6.0"]
+plotting = ["matplotlib>=3.8", "Pillow>=10.0"]
 dev = ["pytest>=8.0", "ruff>=0.6"]
 
 [project.scripts]
@@ -27,6 +28,7 @@ smaf-interpretation = "smaf.project.interpretations:main"
 smaf-dependency = "smaf.project.dependencies:main"
 smaf-impact = "smaf.project.dependencies:impact_main"
 smaf-bridge = "smaf.runtime.bridge:main"
+smaf-figure-qc = "smaf.figures.quality:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
