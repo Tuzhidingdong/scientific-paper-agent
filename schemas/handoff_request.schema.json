@@ -20,6 +20,7 @@
     "expected_outputs",
     "acceptance_criteria",
     "constraints",
+    "quality_gates",
     "communication_policy",
     "routing",
     "packet_metrics"
@@ -145,6 +146,26 @@
           "additionalProperties": false
         }
       ]
+    },
+    "quality_gates": {
+      "type": "object",
+      "required": [
+        "figure_export",
+        "figure_qc_report_required",
+        "figure_qc_status",
+        "required_exports",
+        "no_direct_savefig_delivery"
+      ],
+      "properties": {
+        "figure_export": {"const": "smaf.figures.quality.export_figure"},
+        "figure_qc_report_required": {"const": true},
+        "figure_qc_status": {"const": "PASS_WITH_VISUAL_REVIEW"},
+        "required_exports": {
+          "const": ["pdf", "svg", "tif", "png"]
+        },
+        "no_direct_savefig_delivery": {"const": true}
+      },
+      "additionalProperties": false
     },
     "communication_policy": {
       "type": "object",
