@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
+from smaf.project.blueprint import BlueprintManager, WRITING_TASK_TYPES
 from smaf.project.state import ProjectState, _read_json, _write_json_new
 
 PROTOCOL_VERSION = "1.0"
@@ -148,6 +149,10 @@ class SMAFBridge:
                 f"cannot dispatch a {request['status']} Change Request; create a new request for follow-up"
             )
 
+        approved_blueprint = None
+        if target == "worker_a" and request["task_type"] in WRITING_TASK_TYPES:
+            approved_blueprint = BlueprintManager(self.project_root).require_approved()
+
         refs: list[dict[str, Any]] = []
         seen: set[str] = set()
         total_bytes = 0
@@ -206,6 +211,16 @@ class SMAFBridge:
             "expected_outputs": list(expected_outputs) or list(request.get("expected_outputs", [])),
             "acceptance_criteria": list(acceptance_criteria),
             "constraints": list(constraints) or list(request.get("constraints", [])),
+            "manuscript_blueprint": (
+                {
+                    "blueprint_id": approved_blueprint["blueprint_id"],
+                    "blueprint_version": approved_blueprint["blueprint_version"],
+                    "record_path": (
+                        f"plans/blueprints/records/{approved_blueprint['blueprint_id']}.json"
+                    ),
+                }
+                if approved_blueprint else None
+            ),
             "communication_policy": {
                 "transport": "project_filesystem",
                 "include_chat_history": False,
@@ -263,6 +278,7 @@ class SMAFBridge:
             "expected_outputs": packet["expected_outputs"],
             "acceptance_criteria": packet["acceptance_criteria"],
             "constraints": packet["constraints"],
+            "manuscript_blueprint": packet.get("manuscript_blueprint"),
             "communication_policy": packet["communication_policy"],
         }
 
@@ -398,6 +414,16 @@ class SMAFBridge:
             raise ValueError("worker result request_id mismatch")
         if result.get("worker") != packet["target"]:
             raise ValueError("worker result role does not match the handoff target")
+        if packet["target"] == "worker_a":
+            request = self.state.get_change_request(packet["request_id"])
+            if request["task_type"] in WRITING_TASK_TYPES:
+                current_blueprint = BlueprintManager(self.project_root).require_approved()
+                packet_blueprint = packet.get("manuscript_blueprint") or {}
+                if current_blueprint["blueprint_id"] != packet_blueprint.get("blueprint_id"):
+                    raise ValueError(
+                        "the approved manuscript blueprint changed after handoff; "
+                        "do not integrate this result against a different blueprint"
+                    )
         if result.get("execution_lane") != packet["execution_lane"]:
             raise ValueError("worker result execution lane does not match the handoff")
         if result.get("status") not in {"completed", "blocked", "failed"}:
