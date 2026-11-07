@@ -324,6 +324,13 @@ def _validate_manuscript_content_outputs(
                 f"MANUSCRIPT_CONTENT_GATE: {item['relative_path']} contains non-manuscript "
                 f"or internal production material: {details}"
             )
+        journal_profile = contract.get("journal_profile")
+        if journal_profile not in (None, "", "GENERAL_BASELINE"):
+            raise PermissionError(
+                f"JOURNAL_DOCX_PROFILE_GATE: no deterministic DOCX normaliser/auditor is registered "
+                f"for journal profile {journal_profile!r}. Do not apply GENERAL_BASELINE typography "
+                "to an exact journal template; register and test its profile-specific rules first."
+            )
         typography_report = audit_docx_typography(path)
         if typography_report.get("status") != "PASS":
             details = "; ".join(typography_report.get("errors", [])[:12])
