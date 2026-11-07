@@ -12,6 +12,21 @@ from smaf.runtime.bridge import SMAFBridge
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def _blank_baseline_document(template_path: Path):
+    from docx import Document
+    from docx.oxml.ns import qn
+    from smaf.manuscript.formatting import create_template
+
+    template_path.parent.mkdir(parents=True, exist_ok=True)
+    create_template(template_path)
+    document = Document(template_path)
+    body = document._element.body
+    for child in list(body):
+        if child.tag != qn("w:sectPr"):
+            body.remove(child)
+    return document
+
+
 def _project(
     tmp_path: Path, manuscript_output_contract: dict | None = None
 ) -> tuple[Path, str]:
@@ -805,7 +820,6 @@ def test_worker_a_docx_rejects_blue_or_non_tnr_runs(tmp_path: Path) -> None:
 
 
 def test_worker_a_accepts_normalised_academic_docx_and_records_both_gates(tmp_path: Path) -> None:
-    from docx import Document
     from smaf.manuscript.formatting import normalise_document_file, audit_docx_typography
 
     contract = {
@@ -821,7 +835,7 @@ def test_worker_a_accepts_normalised_academic_docx_and_records_both_gates(tmp_pa
     )
     source = root / "manuscript" / "source_fragment.docx"
     source.parent.mkdir(parents=True, exist_ok=True)
-    document = Document()
+    document = _blank_baseline_document(root / "manuscript" / "baseline_template.docx")
     document.add_paragraph("Results", style="Heading 1")
     document.add_paragraph("The requested result is reported here.")
     document.save(source)
@@ -841,7 +855,6 @@ def test_worker_a_accepts_normalised_academic_docx_and_records_both_gates(tmp_pa
 
 
 def test_worker_a_figure_caption_docx_passes_exact_content_and_typography_gates(tmp_path: Path) -> None:
-    from docx import Document
     from PIL import Image
     from smaf.manuscript.formatting import normalise_document_file
 
@@ -865,12 +878,17 @@ def test_worker_a_figure_caption_docx_passes_exact_content_and_typography_gates(
     image_path.parent.mkdir(parents=True, exist_ok=True)
     Image.new("RGB", (160, 100), "white").save(image_path)
     source_path = root / "manuscript" / "Figure_4_source.docx"
-    document = Document()
-    document.add_paragraph().add_run().add_picture(str(image_path))
-    document.add_paragraph(
+    document = _blank_baseline_document(root / "manuscript" / "baseline_template.docx")
+    image_paragraph = document.add_paragraph(style="SMAF Figure Image")
+    image_paragraph.paragraph_format.keep_with_next = True
+    image_paragraph.paragraph_format.keep_together = True
+    image_paragraph.add_run().add_picture(str(image_path))
+    caption = document.add_paragraph(
         "Figure 4. MACE validation and metadynamics results. a, Energy parity; "
-        "b, energy conservation; c,d, free-energy surfaces."
+        "b, energy conservation; c,d, free-energy surfaces.",
+        style="SMAF Figure Caption",
     )
+    caption.paragraph_format.keep_together = True
     document.save(source_path)
     output_path = normalise_document_file(source_path, root / "manuscript" / "Figure_4.docx")
 
