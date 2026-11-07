@@ -439,15 +439,15 @@ def _paragraphs(doc: Any):
 
 
 INTERNAL_MANUSCRIPT_LEAK_PATTERNS = (
-    re.compile(r"\\bPASS_WITH_VISUAL_REVIEW\\b", re.IGNORECASE),
-    re.compile(r"\\bQC\\s+Compliance\\s+Status\\b", re.IGNORECASE),
-    re.compile(r"\\bDeliverable\\s+Assets\\s+Exported\\b", re.IGNORECASE),
-    re.compile(r"\\bSource\\s+Artifact\\s+IDs\\b", re.IGNORECASE),
-    re.compile(r"\\bSource\\s+Script\\s*&\\s*Checksum\\b", re.IGNORECASE),
-    re.compile(r"\\bSMAF\\s+Figure\\s+Quality\\s+Control\\b", re.IGNORECASE),
-    re.compile(r"\\bAudit-bound\\b", re.IGNORECASE),
-    re.compile(r"\\bART-[0-9a-f]{12,}\\b", re.IGNORECASE),
-    re.compile(r"\\bNature\\s+Portfolio\\s+House\\s+Style\\b", re.IGNORECASE),
+    re.compile(r"\bPASS_WITH_VISUAL_REVIEW\\b", re.IGNORECASE),
+    re.compile(r"\bQC\s+Compliance\s+Status\\b", re.IGNORECASE),
+    re.compile(r"\bDeliverable\s+Assets\s+Exported\\b", re.IGNORECASE),
+    re.compile(r"\bSource\s+Artifact\s+IDs\\b", re.IGNORECASE),
+    re.compile(r"\bSource\s+Script\s*&\s*Checksum\\b", re.IGNORECASE),
+    re.compile(r"\bSMAF\s+Figure\s+Quality\s+Control\\b", re.IGNORECASE),
+    re.compile(r"\bAudit-bound\\b", re.IGNORECASE),
+    re.compile(r"\bART-[0-9a-f]{12,}\\b", re.IGNORECASE),
+    re.compile(r"\bNature\s+Portfolio\s+House\s+Style\\b", re.IGNORECASE),
 )
 
 MANUSCRIPT_DOCUMENT_CLASSES = {
@@ -476,7 +476,7 @@ def audit_manuscript_content(
     all_text: list[str] = []
     for root in _document_xml_roots(document):
         all_text.extend(node.text or "" for node in root.iter(qn("w:t")))
-    complete_text = "\\n".join(all_text)
+    complete_text = "\n".join(all_text)
     for pattern in INTERNAL_MANUSCRIPT_LEAK_PATTERNS:
         match = pattern.search(complete_text)
         if match:
@@ -493,7 +493,7 @@ def audit_manuscript_content(
                 image_count += 1
                 body_items.append(("image", text_value))
             elif text_value:
-                if re.match(r"^Figure\\s+\\d+\\.", text_value, re.IGNORECASE):
+                if re.match(r"^Figure\s+\d+\.", text_value, re.IGNORECASE):
                     caption_count += 1
                     body_items.append(("caption", text_value))
                 else:
@@ -535,7 +535,7 @@ def manuscript_content_qc_main() -> int:
     rendered = json.dumps(report, ensure_ascii=False, indent=2)
     print(rendered)
     if args.json_path:
-        Path(args.json_path).write_text(rendered + "\\n", encoding="utf-8")
+        Path(args.json_path).write_text(rendered + "\n", encoding="utf-8")
     return 0 if report["status"] == "PASS" else 1
 
 
