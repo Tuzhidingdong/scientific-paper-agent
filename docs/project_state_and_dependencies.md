@@ -18,7 +18,7 @@ Create one scoped request for each user instruction:
 
     smaf-change create --project-root "E:\Research\Paper1" --request "Revise only Discussion paragraph 2 using claim CLM-014." --task-type revise_section --manuscript-version v0.3 --manuscript-file "manuscript\main.docx" --claim-id CLM-014 --location "Discussion / paragraph 2" --expect "Revised paragraph and updated claim-to-text trace" --constraint "Preserve every other section."
 
-The command creates a metadata snapshot and an immutable request record. The manuscript-file argument is repeatable and must resolve inside the project directory. Only explicitly supplied manuscript files are hashed. The manifest hash is captured when a root project.yaml, project.yml or project_manifest.yaml exists. The snapshot also records registered data artifact IDs and a fingerprint of dependency graph records.
+The command creates a metadata snapshot and an immutable request record. The manuscript-file argument is repeatable and must resolve inside the project directory. Only explicitly supplied manuscript files are hashed. The manifest hash is captured when a root project.yaml, project.yml or project_manifest.yaml exists. The snapshot also records registered data artifact IDs, a fingerprint of artifact/decision/event records in the data registry, and a fingerprint of dependency graph records.
 
 Inspect current and prior requests:
 

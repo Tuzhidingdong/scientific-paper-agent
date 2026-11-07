@@ -37,6 +37,8 @@ def test_create_request_captures_snapshot_scope_and_manifest_hash(tmp_path: Path
     )
     assert snapshot["project_manifest"]["relative_path"] == "project.yaml"
     assert snapshot["manuscript_files"][0]["relative_path"] == "manuscript.docx"
+    assert snapshot["data_registry"]["artifacts"] == 0
+    assert len(snapshot["data_registry"]["sha256"]) == 64
     assert request["scope"]["manuscript_locations"] == ["Discussion / paragraph 2"]
     jsonschema.validate(request, json.loads((ROOT / "schemas" / "change_request.schema.json").read_text()))
 

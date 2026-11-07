@@ -38,7 +38,7 @@ The existing Worker Manager remains the execution backend. SMAF does not create 
 ### 1. Project and task governance
 The local smaf-change utility creates an immutable metadata snapshot and Change Request record. Request lifecycle/result changes are append-only events. The smaf-dependency utility maintains typed nodes and directed edges; smaf-impact marks only registered downstream dependants STALE. Incorrect edges are retired through append-only tombstone events.
 
-Snapshots record the project-manifest hash, explicitly supplied manuscript-file hashes, registered artifact IDs and a dependency-log fingerprint. They are metadata anchors, not full project backups or rollback archives.
+Snapshots record the project-manifest hash, explicitly supplied manuscript-file hashes, registered artifact IDs, a data-registry fingerprint and a dependency-log fingerprint. They are metadata anchors, not full project backups or rollback archives.
 
 ### 2. Data governance
 Every user-supplied file is preserved as an immutable original_as_received artifact, whether it is an instrument raw file or a previously processed author file. Scientific source class, custody class, quality, analysis eligibility and manuscript-use status are separate.

@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import uuid
 from datetime import datetime, timezone
@@ -54,6 +55,7 @@ def _write_json_new(path: Path, payload: dict[str, Any]) -> None:
         json.dump(payload, stream, ensure_ascii=False, sort_keys=True, indent=2)
         stream.write("\n")
         stream.flush()
+        os.fsync(stream.fileno())
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -114,6 +116,19 @@ class ProjectState:
                 digest.update(_sha256(path).encode("ascii"))
         return {**counts, "sha256": digest.hexdigest()}
 
+    def _data_registry_fingerprint(self) -> dict[str, Any]:
+        root = self.project_root / "data" / "registry"
+        counts: dict[str, int] = {}
+        digest = hashlib.sha256()
+        for label in ("artifacts", "decisions", "events"):
+            folder = root / label
+            files = sorted(folder.glob("*.json")) if folder.is_dir() else []
+            counts[label] = len(files)
+            for path in files:
+                digest.update(path.name.encode("utf-8"))
+                digest.update(_sha256(path).encode("ascii"))
+        return {**counts, "sha256": digest.hexdigest()}
+
     def create_snapshot(
         self,
         *,
@@ -160,10 +175,11 @@ class ProjectState:
             "registered_artifact_ids": artifact_ids,
             "change_request_count_before_snapshot": request_count,
             "dependency_graph": self._dependency_fingerprint(),
+            "data_registry": self._data_registry_fingerprint(),
             "note": note,
             "snapshot_scope": (
-                "manifest hash, registered artifact IDs, dependency-log fingerprint, "
-                "and only the explicitly supplied manuscript-file hashes"
+                "manifest hash, explicitly supplied manuscript-file hashes, registered artifact IDs, "
+                "data-registry fingerprint and dependency-log fingerprint"
             ),
         }
         _write_json_new(self.snapshots_root / f"{snapshot['snapshot_id']}.json", snapshot)
@@ -198,16 +214,16 @@ class ProjectState:
         if prepare_submission and task_type != "submission_preparation":
             raise ValueError("prepare_submission is allowed only for submission_preparation tasks")
 
-        snapshot = self.create_snapshot(
-            manuscript_version=manuscript_version,
-            manuscript_files=manuscript_files,
-            note="Automatically captured when the Change Request was created.",
-        )
         request_id = request_id or _new_id("CR")
         _validate_id(request_id, "CR-")
         request_path = self.requests_root / f"{request_id}.json"
         if request_path.exists():
             raise FileExistsError(f"Change Request already exists: {request_id}")
+        snapshot = self.create_snapshot(
+            manuscript_version=manuscript_version,
+            manuscript_files=manuscript_files,
+            note="Automatically captured when the Change Request was created.",
+        )
 
         supplied_scope = scope or {}
         normalized_scope = {

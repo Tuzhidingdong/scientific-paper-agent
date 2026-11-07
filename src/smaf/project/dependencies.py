@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import uuid
 from collections import deque
@@ -43,6 +44,7 @@ def _write_new(path: Path, record: dict[str, Any]) -> None:
         json.dump(record, stream, ensure_ascii=False, sort_keys=True, indent=2)
         stream.write("\n")
         stream.flush()
+        os.fsync(stream.fileno())
 
 
 def _load(path: Path) -> dict[str, Any]:

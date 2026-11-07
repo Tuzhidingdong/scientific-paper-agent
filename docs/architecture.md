@@ -40,7 +40,7 @@ Agents resume from project files, not assumed chat continuity.
 
 ## 4. Executable project state and Change Requests
 
-smaf-change create captures a snapshot, then writes an immutable request record. The snapshot records the manifest hash (when present), registered artifact IDs, dependency-log fingerprint, base manuscript version and hashes only for manuscript files explicitly supplied to the command. It is a metadata anchor, not a complete project backup or automatic rollback point.
+smaf-change create captures a snapshot, then writes an immutable request record. The snapshot records the manifest hash (when present), registered artifact IDs, data-registry fingerprint, dependency-log fingerprint, base manuscript version and hashes only for manuscript files explicitly supplied to the command. It is a metadata anchor, not a complete project backup or automatic rollback point.
 
 Request status changes are separate append-only events. The original Change Request is never rewritten. Allowed lifecycle transitions prevent accidental reopening of a terminal task. A completed request does not imply the project is complete.
 
