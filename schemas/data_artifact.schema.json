@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/data_artifact.schema.json",
+  "title": "SMAF Data Artifact Record",
+  "type": "object",
+  "required": ["artifact_id", "relative_path", "file_name", "size_bytes", "sha256", "received_at", "source_class", "custody_class", "quality_status", "analysis_eligibility", "manuscript_use_status", "provenance"],
+  "properties": {
+    "artifact_id": {"type": "string", "pattern": "^ART-[A-Za-z0-9._-]+$"},
+    "dataset_id": {"type": ["string", "null"]},
+    "relative_path": {"type": "string", "minLength": 1},
+    "file_name": {"type": "string", "minLength": 1},
+    "size_bytes": {"type": "integer", "minimum": 0},
+    "sha256": {"type": "string", "pattern": "^[a-fA-F0-9]{64}$"},
+    "received_at": {"type": "string", "format": "date-time"},
+    "intake_batch_id": {"type": "string"},
+    "source_class": {"enum": ["instrument_raw", "instrument_export", "author_processed", "computational_output", "ml_output", "published_dataset", "literature_document", "manuscript_asset", "other", "unknown"]},
+    "custody_class": {"enum": ["original_as_received", "smaf_generated"]},
+    "processing_stage": {"enum": ["raw_acquisition", "instrument_processed", "author_processed", "smaf_derived", "not_applicable", "unknown"]},
+    "quality_status": {"enum": ["not_assessed", "acceptable", "acceptable_with_caveat", "suspect", "failed_qc", "unreadable"]},
+    "analysis_eligibility": {"enum": ["not_assessed", "eligible", "eligible_with_caveat", "ineligible", "pending_author_decision"]},
+    "manuscript_use_status": {"enum": ["undecided", "candidate", "used", "not_used", "pending_author_decision"]},
+    "duplicate_status": {"enum": ["not_checked", "unique", "exact_duplicate", "suspected_duplicate"]},
+    "duplicate_of_artifact_id": {"type": "string"},
+    "derived_from_artifact_ids": {"type": "array", "items": {"type": "string"}},
+    "related_artifact_ids": {"type": "array", "items": {"type": "string"}},
+    "supersedes_artifact_id": {"type": "string"},
+    "sample_ids": {"type": "array", "items": {"type": "string"}},
+    "experiment_ids": {"type": "array", "items": {"type": "string"}},
+    "format_id": {"type": "string"},
+    "format_version": {"type": "string"},
+    "provenance": {
+      "type": "object",
+      "required": ["received_from"],
+      "properties": {
+        "received_from": {"enum": ["author", "instrument_system", "collaborator", "publication", "repository", "other", "unknown"]},
+        "original_path_or_uri": {"type": "string"},
+        "provider_or_operator": {"type": "string"},
+        "instrument": {"type": "string"},
+        "instrument_software": {"type": "string"},
+        "acquisition_date": {"type": "string", "format": "date-time"},
+        "notes": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "notes": {"type": "string"}
+  },
+  "additionalProperties": false
+}

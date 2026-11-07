@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/academic_baseline.schema.json",
+  "title": "SMAF Core Academic Baseline",
+  "type": "object",
+  "required": ["baseline_version", "rules"],
+  "properties": {
+    "baseline_version": {"type": "string"},
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["rule_id", "category", "requirement", "acceptance_criteria", "failure_action"],
+        "properties": {
+          "rule_id": {"type": "string", "pattern": "^BASE-[A-Z0-9-]+$"},
+          "category": {"enum": ["UNIVERSAL", "CONDITIONAL_BY_STUDY", "AUTHOR_CONFIRMATION"]},
+          "requirement": {"type": "string"},
+          "applicability": {"type": "string"},
+          "acceptance_criteria": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+          "failure_action": {"enum": ["BLOCK", "NEEDS_AUTHOR_INPUT", "DISCLOSE_LIMITATION", "NOT_APPLICABLE"]},
+          "related_evidence": {"type": "array", "items": {"type": "string"}}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

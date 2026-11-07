@@ -39,3 +39,15 @@ metadata/extraction_cache/
 metadata/data_inventory.jsonl
 metadata/inventory_summary.json
 metadata/extraction_manifest.json
+
+# Local manuscript project content (keep research projects outside the framework repository)
+data/original_received/
+data/derived/
+data/registry/
+tasks/change_requests/
+state/
+manuscript/
+analysis/
+evidence/
+figures/
+tables/

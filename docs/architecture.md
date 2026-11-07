@@ -1,34 +1,67 @@
-# SMAF v0.1 architecture
+# SMAF v0.3 architecture
 
-## Scope
-SMAF is a scientific reporting and manuscript-production framework. It starts after the researcher has generated experimental, computational, or ML results. It can perform additional analysis on supplied data, but it is not tasked with independently discovering or generating research results.
+## 1. Project-first, request-scoped design
 
-## Why three workers
+A manuscript is a long-lived project, not a single generation request. The project stores durable state across sessions. Each user interaction becomes a scoped Change Request. The default is incremental work, and task completion does not close the project or imply submission readiness.
 
-### Worker A: Scientific Analyst & Writer
-Analysis and writing remain in one role so the worker interpreting the dataset also constructs the Results and Discussion narrative. This reduces lossy handoffs and preserves continuity between analytical decisions and prose.
+Antigravity reads the project state, interprets the user's request, defines scope and dependencies, and delegates only the necessary work. It must not turn a request to analyse one dataset or revise one paragraph into a full-paper workflow.
 
-### Worker B: Critical Reviewer
-An independent reviewer is valuable because Worker A is invested in its own narrative. Worker B reads the manuscript and relevant evidence independently and produces findings; it does not edit manuscript files.
+## 2. Roles
 
-### Worker C: Journal Compliance Editor
-Technical submission compliance is separate from scientific quality. Worker C uses current official journal and publisher instructions to audit files and formatting. It does not decide whether the science is correct.
+### Antigravity — Chief Scientific Editor
+Owns project state, request classification, task routing, version/snapshot management, dependency impact and human approval gates.
 
-## Orchestrator
-Antigravity owns project state, chooses which work to delegate, provides file references rather than chat transcripts, enforces gates, and integrates reports. It should not create unnecessary worker sessions for trivial tasks.
+### OpenCode — Local data engineering
+Performs deterministic copying, inventory, hashing, parsing, batch processing, plotting, file conversion and bounded code tasks. It returns structured results and reports rather than large raw arrays. The existing Worker Manager remains the execution backend.
 
-## File ownership
-- Researcher owns and supplies original data.
-- Worker A owns derived analysis and manuscript files.
-- Worker B owns scientific review reports.
-- Worker C owns journal profiles and compliance reports.
-- Antigravity owns workflow state and final handoff.
-- Python validators are read-only with respect to source files and write reports only.
+### Worker A — Scientific Analyst & Writer
+Owns continuity from data understanding and analysis through literature synthesis, interpretation, drafting and revision. It may work on one dataset, one result, one figure or one paragraph without generating a whole paper. It is the only role that edits manuscript content.
 
-No two workers should modify the same artifact concurrently.
+### Worker B — Critical Reviewer
+Performs independent full-paper or delta review when requested or scheduled. It writes reports only and never edits the manuscript.
 
-## Evidence model
-The claim ledger links manuscript statements to evidence records. A claim may be an observed fact, derived finding, literature statement, mechanistic interpretation, hypothesis, or methodological statement. Evidence records identify the source and precise location. Contradictory evidence and limitations must be preserved.
+### Worker C — Journal Compliance Editor
+Checks the selected journal's current official format and submission rules when requested. It does not assess scientific validity, modify content or ask about/infer/decide AI use or disclosure.
 
-## Quality gates
-Scientific review and journal compliance are independent gates. A package is complete only when required issues are resolved or explicitly surfaced as author decisions. The deterministic submission checker verifies manifest-declared files; Worker C remains responsible for confirming that the manifest reflects current official journal requirements.
+## 3. Durable project state
+
+A project includes:
+- project manifest and snapshots;
+- append-only data artifact registry, data decisions and intake events;
+- derived analysis artifacts and processing provenance;
+- evidence records, claim ledger and dependency graph;
+- manuscript versions and scoped Change Requests;
+- review reports, baseline reports and journal-compliance reports.
+
+Agents resume from project files, not assumed chat continuity.
+
+## 4. Data custody and authority
+
+Every user-supplied file is immutable as received by SMAF, regardless of whether it is instrument-raw or previously processed by the author. Scientific source class and custody class are separate.
+
+Quality, analysis eligibility and manuscript use are separate. The agent can report objective file/quality observations and flag potential issues. It cannot silently delete or exclude data. Exclusion requires an author decision or a pre-approved documented study rule, with the source file and reason retained.
+
+Every SMAF-derived artifact records parent IDs, method, parameters, tool/software version, timestamp and content hash.
+
+## 5. Incremental dependencies and versioning
+
+The project graph links source artifacts to analyses, evidence, claims, figures/tables and manuscript passages. Changes mark affected descendants stale; unrelated outputs remain current. Stale outputs are never silently treated as current.
+
+Every task has a base project snapshot and manuscript version. Every manuscript change creates a traceable patch or new version. Unrequested sections are preserved.
+
+## 6. Academic baseline and journal-specific rules
+
+SMAF has a framework-wide core academic baseline in docs/academic_baseline.md. It covers research integrity, authentic and complete references, citation/bibliography correspondence, truthful and reproducible Methods, data provenance, statistical reporting where applicable, transparent data exclusions, traceable figures/tables, consistent units and evidence-proportionate conclusions.
+
+Conditional rules apply only when the study design triggers them. Worker C separately applies journal-dependent presentation and submission requirements. Journal style cannot waive the core academic baseline.
+
+## 7. File ownership
+
+- Researcher: source files and author decisions.
+- OpenCode/deterministic tools: derived data processing and mechanical reports, never source mutation.
+- Worker A: analysis outputs and manuscript content.
+- Worker B: independent scientific review reports.
+- Worker C: journal profiles and compliance reports.
+- Antigravity: project state, Change Requests, snapshots, task integration and final approval gates.
+
+No two workers modify the same artifact concurrently.

@@ -1,16 +1,34 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.org/smaf/schemas/project_manifest.schema.json",
-  "title": "SMAF Project Manifest",
+  "title": "SMAF Long-lived Manuscript Project Manifest",
   "type": "object",
   "required": ["project_id", "title", "research_materials", "scope"],
   "properties": {
     "project_id": {"type": "string", "minLength": 1},
     "title": {"type": "string", "minLength": 1},
+    "project_status": {"enum": ["active", "paused", "archived", "closed"]},
+    "current_snapshot_id": {"type": "string"},
+    "current_manuscript_version": {"type": "string"},
     "target_journal": {"type": ["string", "null"]},
     "article_type": {"type": ["string", "null"]},
     "submission_stage": {"enum": ["initial", "revision", "resubmission", "unknown"]},
     "research_brief": {"type": ["string", "null"]},
+    "data_registry": {
+      "type": "object",
+      "properties": {
+        "artifact_records": {"type": "string"},
+        "decision_records": {"type": "string"},
+        "event_records": {"type": "string"},
+        "original_storage": {"type": "string"},
+        "derived_storage": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "change_request_log": {"type": "string"},
+    "dependency_graph": {"type": "string"},
+    "academic_baseline_version": {"type": "string"},
+    "submission_requires_explicit_author_approval": {"const": true},
     "research_materials": {
       "type": "array",
       "items": {

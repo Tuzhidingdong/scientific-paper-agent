@@ -1,0 +1,28 @@
+{
+  "artifact_id": "ART-2026-0001",
+  "dataset_id": "DATA-001",
+  "relative_path": "data/original_received/intake-001/sample-01.opju",
+  "file_name": "sample-01.opju",
+  "size_bytes": 123456,
+  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "received_at": "2026-11-07T10:00:00+08:00",
+  "intake_batch_id": "INTAKE-001",
+  "source_class": "author_processed",
+  "custody_class": "original_as_received",
+  "processing_stage": "author_processed",
+  "quality_status": "not_assessed",
+  "analysis_eligibility": "not_assessed",
+  "manuscript_use_status": "undecided",
+  "duplicate_status": "not_checked",
+  "derived_from_artifact_ids": [],
+  "related_artifact_ids": [],
+  "sample_ids": ["S-01"],
+  "experiment_ids": ["EXP-01"],
+  "format_id": "origin_opju",
+  "provenance": {
+    "received_from": "author",
+    "original_path_or_uri": "E:/Research/Batch1/sample-01.opju",
+    "notes": "Received unchanged; prior processing status declared by researcher."
+  },
+  "notes": "Example only; replace placeholder metadata."
+}

@@ -1,19 +1,26 @@
 project_id: replace-with-stable-id
 title: "Research manuscript title or working title"
+project_status: active
+current_snapshot_id: SNAPSHOT-000
+current_manuscript_version: MANUSCRIPT-v0
 target_journal: null
 article_type: null
 submission_stage: initial
 research_brief: research_brief.md
 
-research_materials:
-  - path: data/raw/
-    material_type: experimental_data
-    description: "Researcher-supplied experimental measurements"
-    provenance: "Describe source, instrument/export, and date where known"
-  - path: computation/results/
-    material_type: computational_result
-    description: "Researcher-supplied computational outputs"
-    provenance: "Describe software, version, method, and calculation record where known"
+data_registry:
+  artifact_records: data/registry/artifacts/
+  decision_records: data/registry/decisions/
+  event_records: data/registry/events/
+  original_storage: data/original_received/
+  derived_storage: data/derived/
+
+change_request_log: tasks/change_requests/
+dependency_graph: state/dependency_graph/
+academic_baseline_version: "1.0.0"
+submission_requires_explicit_author_approval: true
+
+research_materials: []
 
 scope:
   analyse_supplied_results: true
@@ -24,4 +31,4 @@ scope:
   autonomous_model_training: false
 
 author_queries: []
-notes: "Do not infer missing experimental or computational metadata."
+notes: "Start with a long-lived project. Register files as they arrive; do not require all materials at initialization."

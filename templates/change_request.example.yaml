@@ -1,0 +1,29 @@
+request_id: CR-2026-0001
+created_at: "2026-11-07T10:00:00+08:00"
+project_snapshot_id: PROJECT-SNAPSHOT-004
+base_manuscript_version: MANUSCRIPT-v0.3
+task_type: revise_section
+user_request: "Revise only the second paragraph of the Discussion using claim CLM-014."
+scope:
+  artifact_ids: []
+  analysis_ids: []
+  claim_ids:
+    - CLM-014
+  figure_table_ids: []
+  manuscript_locations:
+    - "Discussion / paragraph 2"
+  explicit_full_scope: false
+execution_policy:
+  mode: incremental
+  recompute_dependents: false
+  rewrite_unrequested_sections: false
+  prepare_submission: false
+  run_worker_b: false
+  run_worker_c: false
+expected_outputs:
+  - "A new version of Discussion paragraph 2"
+  - "Updated claim-to-text trace"
+constraints:
+  - "Preserve all other manuscript sections."
+  - "Do not alter the data or methods."
+status: pending

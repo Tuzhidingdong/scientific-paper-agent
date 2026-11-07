@@ -1,0 +1,106 @@
+baseline_version: "1.0.0"
+rules:
+  - rule_id: BASE-INT-001
+    category: UNIVERSAL
+    requirement: "Do not fabricate or silently alter scientific facts, methods, data, statistics, references or declarations."
+    applicability: "Every manuscript and project artifact."
+    acceptance_criteria:
+      - "Every reported fact is traceable to supplied evidence, a reproducible derivation, a verified source or an explicit author statement."
+      - "Unknown information is labelled unknown or sent to author queries."
+    failure_action: BLOCK
+  - rule_id: BASE-DATA-001
+    category: UNIVERSAL
+    requirement: "Preserve provenance and distinguish source files from SMAF-derived outputs."
+    applicability: "Every data-based study."
+    acceptance_criteria:
+      - "Each used data artifact has an ID, SHA-256, source class, custody class and provenance record."
+      - "Derived outputs record parent artifact IDs, processing method, parameters, software/tool version and output hash."
+    failure_action: BLOCK
+  - rule_id: BASE-REF-001
+    category: UNIVERSAL
+    requirement: "Every scholarly reference must be real and independently verifiable."
+    applicability: "Every manuscript that cites scholarly sources."
+    acceptance_criteria:
+      - "Bibliographic metadata is checked against an authoritative source or original source document."
+      - "No fabricated DOI, author, title, journal, year, volume, page or article number is present."
+    failure_action: BLOCK
+  - rule_id: BASE-REF-002
+    category: UNIVERSAL
+    requirement: "In-text citations and bibliography records must resolve consistently."
+    applicability: "Every manuscript with citations or references."
+    acceptance_criteria:
+      - "Every in-text citation resolves to a complete bibliography entry or an explicitly permitted citation type."
+      - "No duplicate or orphaned records remain unless the selected article type or journal explicitly permits them."
+    failure_action: BLOCK
+  - rule_id: BASE-REF-003
+    category: UNIVERSAL
+    requirement: "Bibliographic records must contain all fields available from verified source metadata."
+    applicability: "Every bibliography record."
+    acceptance_criteria:
+      - "Available authors, title, journal/source, year, volume, pages/article number and DOI/identifier are captured as applicable."
+      - "Unavailable fields are not invented and are recorded as unresolved when material."
+    failure_action: BLOCK
+  - rule_id: BASE-METHOD-001
+    category: UNIVERSAL
+    requirement: "Methods must truthfully describe the work actually performed and support reproducibility."
+    applicability: "Every research article."
+    acceptance_criteria:
+      - "Materials, conditions, instruments, software, versions, parameters and processing steps are reported where material to the study."
+      - "Missing details are queried or disclosed, never guessed."
+    failure_action: BLOCK
+  - rule_id: BASE-STAT-001
+    category: CONDITIONAL_BY_STUDY
+    requirement: "Statistical reporting must match the study design and data structure."
+    applicability: "Whenever statistical inference, uncertainty or replicate comparisons are reported."
+    acceptance_criteria:
+      - "n, independent units and technical replicates are distinguished."
+      - "Tests, comparisons, relevant assumptions and uncertainty measures are reported consistently with the analysis record."
+    failure_action: NEEDS_AUTHOR_INPUT
+  - rule_id: BASE-DATA-002
+    category: UNIVERSAL
+    requirement: "Do not silently discard failed, suspect, duplicated or unused data."
+    applicability: "Every data-based study."
+    acceptance_criteria:
+      - "Data quality, eligibility and manuscript-use states are separate."
+      - "Exclusions preserve the source artifact and record reason and decision authority."
+    failure_action: BLOCK
+  - rule_id: BASE-CLAIM-001
+    category: UNIVERSAL
+    requirement: "Conclusions and mechanistic claims must not exceed the evidence."
+    applicability: "Every manuscript."
+    acceptance_criteria:
+      - "Observations, derived results, literature statements, interpretations and hypotheses are distinguished."
+      - "Contradictory evidence, alternatives and limitations are addressed where material."
+    failure_action: BLOCK
+  - rule_id: BASE-FIG-001
+    category: UNIVERSAL
+    requirement: "Figures and tables must be traceable, correctly labelled and consistent with the text."
+    applicability: "Every manuscript containing figures or tables."
+    acceptance_criteria:
+      - "Every figure/table has source or generation provenance, units, sample identity and a meaningful caption."
+      - "All text references resolve to existing assets and values agree across text, tables and figures."
+    failure_action: BLOCK
+  - rule_id: BASE-UNIT-001
+    category: UNIVERSAL
+    requirement: "Units, symbols, sample names and numerical precision must be internally consistent."
+    applicability: "Every manuscript reporting quantitative results."
+    acceptance_criteria:
+      - "Conversions, significant figures, uncertainty and rounding are consistent across manuscript and supporting files."
+      - "Non-standard abbreviations and symbols are defined at first relevant use."
+    failure_action: BLOCK
+  - rule_id: BASE-ETH-001
+    category: CONDITIONAL_BY_STUDY
+    requirement: "Applicable ethics, consent, permits, registry, safety and welfare requirements must be documented truthfully."
+    applicability: "When the study involves human participants/data, animals, clinical registration, protected resources, hazardous or regulated materials, or other regulated activities."
+    acceptance_criteria:
+      - "Required approvals, consent, permits or registry identifiers are supplied by the author and match the study."
+      - "Non-applicability is grounded in study facts, not guessed."
+    failure_action: NEEDS_AUTHOR_INPUT
+  - rule_id: BASE-CONS-001
+    category: UNIVERSAL
+    requirement: "The abstract, results, discussion and conclusions must not contradict one another."
+    applicability: "Every manuscript."
+    acceptance_criteria:
+      - "Repeated numerical values and claim strength agree across all sections."
+      - "The abstract and conclusion accurately reflect the final results and limitations."
+    failure_action: BLOCK

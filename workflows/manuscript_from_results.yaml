@@ -1,9 +1,10 @@
-workflow_id: manuscript_from_results
-name: Manuscript from Research Results
-version: 0.2.0
+workflow_id: manuscript_project
+name: Iterative Manuscript Project Workflow
+version: 0.3.0
 purpose: >-
-  Produce an evidence-grounded natural-science manuscript and a journal-specific
-  submission package from research materials already supplied by the user.
+  Maintain a long-lived, evidence-grounded manuscript project that supports
+  incremental data intake, partial analysis, partial drafting, repeated revision,
+  evidence replacement, independent review and journal-specific preparation.
 scope:
   autonomous_experiment_design: false
   autonomous_experiment_execution: false
@@ -12,6 +13,14 @@ scope:
   analyse_supplied_results: true
   literature_research: true
   manuscript_writing: true
+project_model:
+  lifecycle: long_lived_until_author_closes
+  durable_state_required: true
+  default_user_interaction: scoped_change_request
+  default_execution_mode: incremental
+  project_completion_is_not_implied_by_task_completion: true
+  full_manuscript_rewrite_requires_explicit_scope: true
+  submission_requires_explicit_author_instruction_and_final_approval: true
 roles:
   orchestrator: antigravity
   data_engineering: opencode_local_execution
@@ -26,84 +35,123 @@ execution_policy:
   workers_b_c_write_reports_only: true
   pass_file_references_not_chat_histories: true
   immutable_original_inputs: true
+  append_only_data_decisions: true
   deterministic_ingestion_before_llm_interpretation: true
   prefer_existing_tools_before_new_parsers: true
   model_calls_for_inventory_and_hashing: false
   optional_tools_installed_automatically: false
-stages:
-  - id: intake
+  default_recompute_scope: affected_dependencies_only
+  rewrite_unrequested_sections: false
+  auto_invoke_worker_b: false
+  auto_invoke_worker_c: false
+  auto_prepare_submission: false
+change_request_types:
+  - project_initialization
+  - register_new_material
+  - data_triage
+  - data_analysis
+  - data_comparison
+  - draft_section
+  - revise_section
+  - replace_evidence
+  - update_figure_table
+  - update_claims
+  - integrate_changes
+  - scientific_review
+  - journal_compliance
+  - submission_preparation
+  - full_project_review
+  - other
+entry:
+  - id: resume_project_state
     role: antigravity
-    action: create_project_manifest_and_intake_contract
-    outputs: [project_manifest.yaml, research_brief.md]
-    gate: project_scope_and_inputs_identified
-  - id: deterministic_inventory
+    action: read_project_manifest_snapshot_registries_and_current_versions
+    outputs: [state/project_state.yaml, state/current_snapshot.yaml]
+    gate: project_state_known_or_new_project_initialised
+  - id: classify_user_request
+    role: antigravity
+    action: create_scoped_change_request
+    inputs: [user_request, state/project_state.yaml]
+    outputs: [tasks/change_requests/]
+    schema: schemas/change_request.schema.json
+    gate: task_scope_and_base_version_recorded
+  - id: register_new_material_if_any
     role: opencode
-    action: inventory_hash_identify_formats_and_sidecars
-    inputs: [data/raw/, computation/, figures/original/, literature/]
-    outputs: [metadata/data_inventory.jsonl, metadata/inventory_summary.json]
-    gate: input_inventory_recorded_and_ambiguous_formats_flagged
-  - id: scientific_data_ingestion
-    role: opencode
-    action: route_to_existing_local_readers_and_create_extraction_manifest
-    inputs: [metadata/data_inventory.jsonl, integrations/tool_registry.json, integrations/format_registry.json]
-    outputs: [metadata/extraction_manifest.json, metadata/ingestion_report.md, data/processed/]
-    gate: parser_version_and_assurance_recorded_or_author_action_created
-  - id: source_and_data_audit
+    action: preserve_and_register_new_source_files_only
+    condition: new_files_or_directories_supplied
+    inputs: [incoming_material, docs/data_governance.md, schemas/data_artifact.schema.json]
+    outputs: [data/original_received/, data/registry/artifacts/, data/registry/events/]
+    gate: source_hashes_and_originals_preserved
+  - id: triage_if_requested_or_required
     role: worker_a
-    action: inspect_ingested_results_and_identify_gaps
-    inputs: [metadata/data_inventory.jsonl, metadata/extraction_manifest.json, data/processed/]
-    outputs: [data_audit.md, author_queries.md]
-    gate: no_silent_assumptions
-  - id: literature_and_analysis
+    action: assess_requested_artifacts_without_silent_exclusion
+    condition: task_type_includes_data_triage_or_new_material_requires_classification
+    inputs: [data/registry/artifacts/, data/registry/decisions/]
+    outputs: [data/audits/]
+    gate: quality_eligibility_and_manuscript_use_are_separate
+  - id: calculate_dependency_impact
+    role: antigravity
+    action: map_requested_changes_to_downstream_artifacts
+    inputs: [tasks/change_requests/, state/dependency_graph/]
+    outputs: [tasks/dependency_impact/]
+    gate: unrelated_outputs_preserved_and_stale_dependants_identified
+  - id: execute_requested_scope
     role: worker_a
-    action: investigate_literature_and_analyse_supplied_results
-    parallel_subtasks_allowed: true
-    outputs: [literature/source_registry.jsonl, evidence/evidence_records.jsonl, analysis/, results/]
-    gate: key_results_traceable
-  - id: narrative_and_draft
-    role: worker_a
-    action: build_scientific_narrative_and_write_manuscript
-    outputs: [manuscript/, evidence/claim_ledger.yaml]
-    gate: claims_have_evidence_or_are_labelled_interpretations
-  - id: scientific_review
+    action: perform_only_requested_analysis_writing_or_integration
+    inputs: [current_registered_artifacts, current_analysis, evidence/, manuscript/]
+    outputs: [analysis/, results/, evidence/, figures/, tables/, manuscript/]
+    gate: outputs_trace_to_current_inputs_and_request
+  - id: apply_core_academic_baseline
+    role: worker_a_and_deterministic_validators
+    action: check_affected_rules_and_required_global_consistency
+    inputs: [docs/academic_baseline.md, templates/academic_baseline_checklist.yaml, affected_project_artifacts]
+    outputs: [audits/academic_baseline/]
+    gate: no_unresolved_universal_failure_in_changed_scope
+  - id: independent_scientific_review
     role: worker_b
-    action: independently_review_scientific_content
-    inputs: [manuscript/, evidence/, analysis/, literature/]
-    outputs: [reviews/scientific_review.yaml, reviews/scientific_review.md]
-    gate: major_scientific_issues_resolved_or_disclosed
+    action: review_requested_full_or_delta_scope
+    condition: explicitly_requested_or_named_project_milestone
+    inputs: [exact_manuscript_version, relevant_evidence, data_decisions, claim_ledger]
+    outputs: [reviews/scientific_review/]
+    gate: findings_refer_to_exact_versions_and_scope
   - id: journal_compliance
     role: worker_c
-    action: audit_current_official_journal_requirements
-    condition: target_journal_selected
-    inputs: [manuscript/, submission/, publisher_guides/]
-    outputs: [audits/compliance_report.yaml, audits/compliance_report.md]
-    gate: mandatory_requirements_passed_and_author_inputs_resolved
-  - id: revision
-    role: worker_a
-    action: revise_against_scientific_and_compliance_reports
-    outputs: [manuscript/, revision_log.md]
-    gate: all_actionable_findings_addressed
-  - id: final_validation
+    action: audit_current_official_journal_rules_and_package
+    condition: explicitly_requested_and_target_journal_selected
+    inputs: [exact_manuscript_version, submission/, publisher_guides/]
+    outputs: [audits/journal_compliance/]
+    gate: applicable_journal_requirements_verified
+  - id: prepare_submission
     role: antigravity
-    action: run_deterministic_validators_and_confirm_gates
-    outputs: [audits/final_audit.md, submission_package/]
-    gate: scientific_and_compliance_gates_passed
-  - id: handoff
+    action: assemble_submission_package_for_human_approval
+    condition: explicitly_requested_and_author_has_approved_submission_preparation
+    inputs: [current_manuscript_version, academic_baseline_report, worker_b_report, worker_c_report]
+    outputs: [submission_package/, audits/final_audit.md]
+    gate: human_approval_required_before_any_external_submission
+  - id: record_task_and_snapshot
     role: antigravity
-    action: produce_author_review_package
-    outputs: [FINAL_HANDOFF.md]
-    gate: unresolved_author_actions_explicit
+    action: append_change_log_update_project_state_and_create_snapshot
+    outputs: [state/project_state.yaml, state/snapshots/, tasks/change_requests/]
+    gate: changed_outputs_and_stale_dependencies_recorded
+invariants:
+  original_as_received_files_are_immutable: true
+  all_user_supplied_files_are_registered: true
+  derived_artifacts_record_parent_ids_and_processing_provenance: true
+  excluded_or_unused_data_are_retained: true
+  exclusion_requires_author_or_approved_rule: true
+  quality_analysis_eligibility_and_manuscript_use_are_separate: true
+  every_task_has_a_scope_and_base_version: true
+  partial_edits_preserve_unrequested_content: true
+  stale_dependants_are_never_silently_presented_as_current: true
+  academic_baseline_is_journal_independent: true
+  worker_c_does_not_assess_ai_use_or_disclosure: true
+  no_external_submission_without_explicit_human_approval: true
 stop_conditions:
   - INSUFFICIENT_EVIDENCE
   - UNSUPPORTED_FORMAT
   - AMBIGUOUS_FORMAT
   - CORRUPT_INPUT
   - INSUFFICIENT_METADATA
-  - missing_required_author_information
+  - AUTHOR_DECISION_REQUIRED
+  - unresolved_universal_academic_baseline_failure
   - unverified_or_conflicting_official_journal_rules
-  - repeated_failure_after_revision_limit
-revision_policy:
-  max_revision_cycles: 2
-  do_not_repeat_unchanged_tasks: true
-  every_revision_must_reference_finding_ids: true
-  reuse_extractions_only_when_source_hash_parser_version_config_and_output_hashes_match: true
