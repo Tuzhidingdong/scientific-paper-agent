@@ -28,7 +28,7 @@ Use this skill before interpreting researcher-supplied raw or processed data, in
 
 1. Run smaf-inventory --root <project-root> --output <project-root>/metadata/data_inventory.jsonl.
 2. Review ambiguous/unknown formats and sidecar relationships.
-3. For OpenReadout-compatible files run openreadout info FILE --json and openreadout check FILE --json. Capture the complete JSON and exit code.
+3. For OpenReadout-compatible files, batch files with the same action using multiple paths and --jsonl (for example openreadout info FILE1 FILE2 --jsonl); use info/check individually for special cases. Capture one JSON envelope per file and the process exit code. Do not launch one LLM task per file.
 4. Review assurance.level; inspect reasons, undecoded, assumed, inferred, and calibrations. Use strict mode where supported and appropriate.
 5. Route to specialist tools only when required by the modality or an OpenReadout limitation.
 6. Write a machine-readable extraction manifest before downstream analysis.
@@ -38,6 +38,7 @@ Use this skill before interpreting researcher-supplied raw or processed data, in
 ## Model and token policy
 
 - Inventory, hashing, file signatures, CSV/Excel parsing, format readers, conversions, deterministic signal processing and figure generation do not require LLM calls.
+- Prefer OpenReadout JSONL batch mode over repeated per-file calls when many compatible files share the same operation.
 - Use a fast/low-cost coding model only when a script or adapter needs to be written or debugged.
 - Call a vision model only for visual information not recoverable from structured source data (for example a scanned annotation or a complex figure).
 - Worker A receives compact structured results, source locations, previews and selected raw ranges—not a repeated dump of whole files.

@@ -8,7 +8,7 @@ import pytest
 
 from smaf.ingestion.cache import ExtractionCache, make_cache_key
 from smaf.ingestion.inventory import detect_format, inventory_directory, write_jsonl
-from smaf.ingestion.openreadout import OpenReadoutUnavailable, run_openreadout
+from smaf.ingestion.openreadout import OpenReadoutUnavailable, run_openreadout, run_openreadout_batch
 
 
 def test_detect_origin_magic_signatures(tmp_path: Path) -> None:
@@ -255,3 +255,50 @@ def test_cache_rejects_empty_output_list(tmp_path: Path) -> None:
 def test_cache_rejects_invalid_source_hash() -> None:
     with pytest.raises(ValueError):
         make_cache_key(source_sha256="not-a-sha", adapter_id="reader", adapter_version="1")
+
+
+def test_openreadout_batch_rejects_empty_paths() -> None:
+    with pytest.raises(ValueError):
+        run_openreadout_batch([])
+
+
+def test_openreadout_batch_parses_jsonl_and_preserves_exit_status(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    first = tmp_path / "first.csv"
+    second = tmp_path / "second.csv"
+    first.write_text("x,y\n1,2\n", encoding="utf-8")
+    second.write_text("x,y\n3,4\n", encoding="utf-8")
+    captured: dict[str, object] = {}
+
+    def fake_run(args, **kwargs):
+        captured["args"] = args
+        captured["kwargs"] = kwargs
+        stdout = (
+            json.dumps({"ok": True, "data": {"file": "first.csv"}}) + "\n"
+            + json.dumps({"ok": False, "error": {"code": "unsupported_feature"}}) + "\n"
+        )
+        return subprocess.CompletedProcess(args=args, returncode=6, stdout=stdout, stderr="one file refused")
+
+    monkeypatch.setattr("smaf.ingestion.openreadout.shutil.which", lambda _: "openreadout")
+    monkeypatch.setattr("smaf.ingestion.openreadout.subprocess.run", fake_run)
+    result = run_openreadout_batch([first, second], action="info", strict=True)
+
+    assert result["returncode"] == 6
+    assert result["reported_files"] == 2
+    assert result["ok"] is False
+    assert captured["kwargs"]["shell"] is False
+    assert captured["args"][-2:] == ["--strict", "--jsonl"]
+
+
+def test_openreadout_batch_reports_malformed_jsonl(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    source = tmp_path / "file.csv"
+    source.write_text("x,y\n1,2\n", encoding="utf-8")
+
+    def fake_run(args, **kwargs):
+        return subprocess.CompletedProcess(args=args, returncode=0, stdout="not json\n", stderr="")
+
+    monkeypatch.setattr("smaf.ingestion.openreadout.shutil.which", lambda _: "openreadout")
+    monkeypatch.setattr("smaf.ingestion.openreadout.subprocess.run", fake_run)
+    result = run_openreadout_batch([source])
+
+    assert result["ok"] is False
+    assert result["parse_errors"]
