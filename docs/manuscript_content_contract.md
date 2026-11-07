@@ -119,7 +119,9 @@ Before producing a Word file, the orchestrator must:
 7. Run smaf-manuscript-normalize and smaf-manuscript-qc for GENERAL_BASELINE typography, then render and inspect the DOCX.
 8. Report QC outcomes separately in the conversation or project audit record.
 
-For Worker A DOCX outputs, the runtime bridge independently rejects known internal-only production text and rejects any text run that does not have explicit Times New Roman, black RGB and the expected size. This gate complements—not replaces—the full document-class and scientific review.
+For Worker A DOCX outputs using `journal_profile=null` or `GENERAL_BASELINE`, the runtime bridge independently rejects known internal-only production text, rejects text runs without explicit Times New Roman/black/baseline size, and runs the complete GENERAL_BASELINE layout audit. This gate complements—not replaces—the full document-class and scientific review.
+
+A named journal profile must have its own registered deterministic DOCX normalizer and QC profile. The GENERAL_BASELINE normalizer must never overwrite an exact journal template. SMAF does not yet ship journal-specific DOCX normalizers/auditors; until a requested journal profile is implemented and tested, the bridge blocks DOCX delivery for that profile rather than silently applying the wrong format.
 
 ## 7. Standard basis and scope limitation
 
