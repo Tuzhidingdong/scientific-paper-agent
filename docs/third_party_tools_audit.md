@@ -62,7 +62,7 @@ Official references:
   - the upstream format notes describe best-effort/loss-aware areas and known omissions;
   - SMAF has not tested it against the user's Origin files.
 - SMAF integration policy: treat it as an optional, isolated adapter. First validate numeric columns, X/Y designations, labels, units, sample identity and figure-to-column bindings against trusted exported reference data. Do not claim that editable Origin graph projects can be perfectly reconstructed.
-- Runtime isolation: because it requires Python >=3.11 while SMAF core supports Python >=3.10, use a separate environment or subprocess adapter rather than raising SMAF's minimum Python version.
+- Runtime isolation: because it requires Python >=3.11 while SMAF core supports Python >=3.11, use a separate environment or subprocess adapter rather than raising SMAF's minimum Python version.
 - Do not install Origin and do not enable the optional COM feature.
 
 References:

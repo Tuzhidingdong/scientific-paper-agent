@@ -18,7 +18,7 @@ The role Markdown files are portable instructions, not automatic platform config
 
 ## 3. Install the SMAF core utilities
 
-Use a Python 3.10+ environment:
+Use a supported Python 3.11+ environment:
 
     python -m pip install -e ".[dev,validation]"
     smaf-inventory --help

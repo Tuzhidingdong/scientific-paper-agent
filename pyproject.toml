@@ -7,7 +7,7 @@ name = "scientific-paper-agent"
 version = "0.2.0"
 description = "Evidence-based scientific manuscript production from existing research results"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "No license selected; all rights reserved by default" }
 dependencies = []
 
