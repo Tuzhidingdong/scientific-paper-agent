@@ -20,7 +20,7 @@ Use this skill for scientific interpretation, data analysis, manuscript drafting
 Before generating/editing any figure or table, read docs/scientific_figure_standard.md. Never improvise styling.
 
 - Apply styles/smaf_publication.mplstyle and the smaf-figure-qc workflow.
-- Figure width must be 58 mm (one-third), 89 mm (single column) or 183 mm (double column); maximum house height 230 mm unless the journal is stricter.
+- Figure width must be 61 mm (one-third), 89 mm (single column) or 183 mm (double column); maximum house height 230 mm unless the journal is stricter.
 - Arial only. Missing Arial is a hard failure; no silent fallback.
 - Every text element is exactly 7 pt and pure black; only panel labels are 8 pt bold black.
 - No in-plot overall title by default; put descriptive information in the manuscript caption.
