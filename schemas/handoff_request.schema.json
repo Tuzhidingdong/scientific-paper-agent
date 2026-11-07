@@ -131,6 +131,21 @@
         "type": "string"
       }
     },
+    "manuscript_blueprint": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "required": ["blueprint_id", "blueprint_version", "record_path"],
+          "properties": {
+            "blueprint_id": {"type": "string", "pattern": "^MBP-[A-Za-z0-9._-]+$"},
+            "blueprint_version": {"type": "integer", "minimum": 1},
+            "record_path": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
     "communication_policy": {
       "type": "object",
       "required": [
