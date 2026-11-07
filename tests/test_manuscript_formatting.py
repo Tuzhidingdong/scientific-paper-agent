@@ -81,7 +81,6 @@ def test_captions_and_references_are_single_spaced() -> None:
     from smaf.manuscript.formatting import SINGLE, SINGLE_SPACED_STYLES
 
     assert {"SMAF Figure Caption", "SMAF Table Caption", "SMAF References"} <= SINGLE_SPACED_STYLES
-    document_path = create_template(Path("unused.docx")) if False else None
     # Style-level assertions are independent of renderer-specific pagination.
     from docx import Document
     from tempfile import TemporaryDirectory
