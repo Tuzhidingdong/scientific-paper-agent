@@ -71,7 +71,7 @@ SMAF must determine applicability from project facts and ask when it cannot. It 
 
 ## 4. Default manuscript preparation when no journal is specified
 
-Apply docs/cross_publisher_manuscript_baseline.md and docs/manuscript_formatting_standard.md. Together they define the default article structure, title/abstract/keywords, section logic, strict Times New Roman 12 pt black DOCX formatting, double line spacing, paragraph spacing, heading hierarchy, page/line numbering, references, figures/tables, Supporting Information, declarations, reporting-guideline selection and portable file package. This is a conservative working standard, not a claim of universal publisher compliance. When no target journal is known, continue writing under GENERAL_BASELINE; do not stop for a publisher choice and do not claim journal-specific compliance.
+Apply docs/cross_publisher_manuscript_baseline.md and docs/manuscript_formatting_standard.md. Together they define the default article structure, title/abstract/keywords, section logic, strict Times New Roman 12 pt black DOCX formatting, double-spaced body text, single-spaced captions and references, paragraph spacing, heading hierarchy, first-citation figure placement, page/line numbering, references, figures/tables, Supporting Information, declarations, reporting-guideline selection and portable file package. This is a conservative working standard, not a claim of universal publisher compliance. When no target journal is known, continue writing under GENERAL_BASELINE; do not stop for a publisher choice and do not claim journal-specific compliance.
 
 ## 5. Journal-dependent requirements (not part of the universal baseline)
 
