@@ -724,7 +724,10 @@ def manuscript_content_qc_main() -> int:
     return 0 if report["status"] == "PASS" else 1
 
 
-def audit_document(path: str | Path) -> dict[str, Any]:
+def audit_document(
+    path: str | Path, document_class: str = "manuscript_fragment",
+    requested_components: list[str] | None = None,
+) -> dict[str, Any]:
     """Mechanically audit a DOCX; visual and scientific review remain separate."""
     checks: list[dict[str, str]] = []
 
@@ -875,7 +878,9 @@ def audit_document(path: str | Path) -> dict[str, Any]:
     add("Maximum of three heading levels, no skipped levels", not heading_depth_errors,
         "; ".join(heading_depth_errors) or "Heading hierarchy passes.")
 
-    manuscript_content = audit_manuscript_content(path)
+    manuscript_content = audit_manuscript_content(
+        path, document_class, requested_components
+    )
     add("No internal QC, provenance certificate or execution report in manuscript DOCX",
         manuscript_content["status"] == "PASS",
         "; ".join(manuscript_content["errors"]) or "No known internal-only production text detected.")
@@ -918,7 +923,7 @@ def audit_document(path: str | Path) -> dict[str, Any]:
         if not caption.paragraph_format.keep_together:
             figure_layout_errors.append(f"Figure caption at paragraph {index + 2} can split across pages")
         caption_match = re.match(r"Figure\s+(\d+)\.", caption.text.strip(), re.IGNORECASE)
-        if caption_match:
+        if caption_match and document_class != "figure_and_caption":
             number = int(caption_match.group(1))
             pattern = _figure_citation_pattern(number)
             citations = [p for p in body_paragraphs[:index] if pattern.search(p.text)]
