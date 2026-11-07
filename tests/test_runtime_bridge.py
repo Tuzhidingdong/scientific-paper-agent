@@ -632,3 +632,28 @@ def test_figure_qc_gate_rejects_a_plot_script_that_calls_raw_savefig(tmp_path: P
             summary="Attempted direct savefig after declaring export_figure.",
             output_files=outputs,
         )
+
+
+def test_figure_qc_gate_rejects_style_loaded_after_plot_creation(tmp_path: Path) -> None:
+    root, request_id = _project(tmp_path)
+    bridge = SMAFBridge(root)
+    receipt = bridge.prepare(
+        request_id=request_id, target="opencode",
+        objective="Try to apply the shared style after constructing the figure.",
+    )
+    outputs = _make_qc_passed_figure_outputs(root)
+    script_path = root / "figures" / "plot_1.py"
+    script_path.write_text(
+        "import matplotlib.pyplot as plt\n"
+        "from smaf.figures.quality import export_figure\n"
+        "fig, ax = plt.subplots()\n"
+        "plt.style.use('styles/smaf_publication.mplstyle')\n"
+        "export_figure(fig, 'figures/Figure_1')\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(PermissionError, match="before creating plot artists"):
+        bridge.complete(
+            handoff_id=receipt["handoff_id"], status="completed",
+            summary="Applied the publication style too late.",
+            output_files=outputs,
+        )
