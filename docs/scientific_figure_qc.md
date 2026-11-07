@@ -111,3 +111,6 @@ This gate enforces the Matplotlib deliverable route. External tools (Origin, Ill
 ### Root cause addressed
 
 Previously, the plotting rules lived in Skills and documentation, while `export_figure` and the `smaf-figure-qc` command were opt-in utilities. The bridge checked output existence and hashes but did not require a QC report. A worker could therefore bypass the approved exporter with raw `savefig` and still return the image successfully. The runtime gate above closes that gap at result completion and collection; the Skill instructions alone are not treated as enforcement.
+
+
+Failure-state handling: the QC gate applies to outputs marked `completed`, because only completed figure bundles are eligible for integration. A `failed` or `blocked` worker result may retain partial/debug images for diagnosis, but the result remains non-integrable and those images must not be described as accepted figures. Collection does not promote such files into the manuscript.
