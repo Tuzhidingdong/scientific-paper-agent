@@ -26,6 +26,8 @@ The required sequence is:
 
 `smaf-inventory` is a file inventory and conservative format detector. It does not, by itself, understand what a graph means, interpret a model's scientific contribution, or establish that a file is a training/validation/test dataset. A format hint is not scientific interpretation.
 
+**Mixed-folder intake:** one `smaf-register-data` command applies the same `--source-class` value to every file in that intake batch. When a folder contains mixed datasets, figures, code and method documents, register the folder with `--source-class unknown` (or split it into genuinely homogeneous batches). Use the blueprint's per-artifact `asset_kind` and `proposed_role` for the later semantic mapping; do not mislabel the whole folder based on its dominant contents.
+
 ### Scientific interpretation (Worker A, coordinated by Antigravity)
 
 Worker A receives compact extracted content, file references and selected visual previews. It proposes:
