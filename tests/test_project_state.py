@@ -149,6 +149,10 @@ def test_create_request_persists_manuscript_output_contract(tmp_path: Path) -> N
     )
     assert request["manuscript_output_contract"] == contract
     jsonschema.validate(request, json.loads((ROOT / "schemas" / "change_request.schema.json").read_text()))
+    jsonschema.validate(
+        request["manuscript_output_contract"],
+        json.loads((ROOT / "schemas" / "manuscript_output_contract.schema.json").read_text()),
+    )
 
 
 def test_create_request_rejects_inconsistent_manuscript_output_contract(tmp_path: Path) -> None:
