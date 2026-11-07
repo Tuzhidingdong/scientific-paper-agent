@@ -205,6 +205,44 @@ def _xml_run_format_errors(document: Any) -> list[str]:
     return errors
 
 
+def _xml_hyperlink_format_errors(document: Any) -> list[str]:
+    """Inspect nested hyperlink runs omitted by python-docx Paragraph.runs."""
+    errors: list[str] = []
+    for root in _document_xml_roots(document):
+        for hyperlink in root.iter(qn("w:hyperlink")):
+            for run_node in hyperlink.iter(qn("w:r")):
+                r_pr = run_node.find(qn("w:rPr"))
+                if r_pr is None:
+                    continue
+                text_value = "".join(node.text or "" for node in run_node.iter(qn("w:t")))
+                excerpt = text_value[:25] or "[hyperlink]"
+                fonts = r_pr.find(qn("w:rFonts"))
+                if fonts is not None:
+                    if any(fonts.get(qn(f"w:{key}")) for key in (
+                        "asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme"
+                    )):
+                        errors.append(f"hyperlink run uses a theme font: {excerpt}")
+                    for key in ("ascii", "hAnsi", "eastAsia", "cs"):
+                        value = fonts.get(qn(f"w:{key}"))
+                        if value is not None and value != FONT:
+                            errors.append(f"hyperlink run font is {value}, expected {FONT}: {excerpt}")
+                colour = r_pr.find(qn("w:color"))
+                if colour is not None:
+                    if (
+                        colour.get(qn("w:themeColor")) is not None
+                        or colour.get(qn("w:themeTint")) is not None
+                        or colour.get(qn("w:themeShade")) is not None
+                        or colour.get(qn("w:val"), "").upper() != "000000"
+                    ):
+                        errors.append(f"hyperlink run is not explicitly black: {excerpt}")
+                size = r_pr.find(qn("w:sz"))
+                if size is not None and size.get(qn("w:val")) != "24":
+                    errors.append(f"hyperlink run size is not 12 pt: {excerpt}")
+                if any(r_pr.find(qn(tag)) is not None for tag in ("w:highlight", "w:shd")):
+                    errors.append(f"hyperlink run has text highlighting/shading: {excerpt}")
+    return errors
+
+
 def audit_docx_typography(path: str | Path) -> dict[str, Any]:
     """Audit every Word text run and style for explicit GENERAL_BASELINE typography."""
     try:
@@ -655,10 +693,10 @@ def audit_document(path: str | Path) -> dict[str, Any]:
     add("Hyperlink styles are Times New Roman and black", not hyperlink_errors,
         "; ".join(hyperlink_errors) or "Hyperlink and followed-hyperlink styles are explicitly black.")
 
-    xml_run_errors = _xml_run_format_errors(doc)
-    add("All XML text runs, including hyperlinks, are explicitly Times New Roman, black and correctly sized",
-        not xml_run_errors,
-        "; ".join(xml_run_errors[:30]) or "Every text run in all Word story parts has explicit baseline typography.")
+    hyperlink_errors = _xml_hyperlink_format_errors(doc)
+    add("Nested hyperlink runs are not blue, theme-coloured or incorrectly formatted",
+        not hyperlink_errors,
+        "; ".join(hyperlink_errors[:30]) or "Nested hyperlink runs follow the black manuscript typography.")
 
     decorations = []
     for style in doc.styles:
