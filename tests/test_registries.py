@@ -40,7 +40,7 @@ def test_workflow_places_deterministic_ingestion_before_scientific_audit() -> No
     stage_ids = [stage["id"] for stage in workflow["stages"]]
     assert stage_ids.index("deterministic_inventory") < stage_ids.index("scientific_data_ingestion")
     assert stage_ids.index("scientific_data_ingestion") < stage_ids.index("source_and_data_audit")
-    assert workflow["execution_policy"]["model_calls_for_inventory"] is False
+    assert workflow["execution_policy"]["model_calls_for_inventory_and_hashing"] is False
 
 
 def test_registry_and_format_profiles_are_snapshotted_with_audit_date() -> None:
