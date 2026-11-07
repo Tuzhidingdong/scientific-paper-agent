@@ -1,6 +1,6 @@
 workflow_id: manuscript_project
 name: Iterative Manuscript Project Workflow
-version: 0.3.0
+version: 0.4.0
 purpose: >-
   Maintain a long-lived, evidence-grounded manuscript project that supports
   incremental data intake, partial analysis, partial drafting, repeated revision,
@@ -36,6 +36,8 @@ execution_policy:
   pass_file_references_not_chat_histories: true
   immutable_original_inputs: true
   append_only_data_decisions: true
+  append_only_change_request_events: true
+  append_only_dependency_events: true
   deterministic_ingestion_before_llm_interpretation: true
   prefer_existing_tools_before_new_parsers: true
   model_calls_for_inventory_and_hashing: false
@@ -65,42 +67,55 @@ change_request_types:
 entry:
   - id: resume_project_state
     role: antigravity
-    action: read_project_manifest_snapshot_registries_and_current_versions
-    outputs: [state/project_state.yaml, state/current_snapshot.yaml]
+    action: read_manifest_latest_snapshot_request_events_registry_and_graph_status
+    inputs: [project.yaml, state/snapshots/, tasks/change_requests/, data/registry/, state/dependencies/]
+    outputs: [current_project_context, relevant_dependency_subgraph]
     gate: project_state_known_or_new_project_initialised
   - id: classify_user_request
     role: antigravity
-    action: create_scoped_change_request
-    inputs: [user_request, state/project_state.yaml]
-    outputs: [tasks/change_requests/]
+    action: create_scoped_change_request_with_snapshot
+    command: smaf-change create
+    inputs: [user_request, current_project_context, manuscript_version, exact_scope]
+    outputs: [state/snapshots/, tasks/change_requests/records/]
     schema: schemas/change_request.schema.json
     gate: task_scope_and_base_version_recorded
   - id: register_new_material_if_any
     role: opencode
     action: preserve_and_register_new_source_files_only
+    command: smaf-register-data
     condition: new_files_or_directories_supplied
     inputs: [incoming_material, docs/data_governance.md, schemas/data_artifact.schema.json]
     outputs: [data/original_received/, data/registry/artifacts/, data/registry/events/]
     gate: source_hashes_and_originals_preserved
-  - id: triage_if_requested_or_required
-    role: worker_a
-    action: assess_requested_artifacts_without_silent_exclusion
-    condition: task_type_includes_data_triage_or_new_material_requires_classification
-    inputs: [data/registry/artifacts/, data/registry/decisions/]
-    outputs: [data/audits/]
-    gate: quality_eligibility_and_manuscript_use_are_separate
+  - id: map_or_update_dependencies
+    role: antigravity_and_worker_a
+    action: register_scientifically_valid_dependency_nodes_and_edges
+    commands: [smaf-dependency_add-node, smaf-dependency_add-edge]
+    condition: new_analysis_or_evidence_relationships_or_changed_upstream_inputs
+    inputs: [change_request_scope, artifact_ids, analysis_ids, evidence_ids, claim_ids, figure_table_ids, manuscript_locations]
+    outputs: [state/dependencies/nodes/, state/dependencies/edges/]
+    gate: edges_reflect_real_use_or_support_relationships_and_graph_is_acyclic
   - id: calculate_dependency_impact
-    role: antigravity
-    action: map_requested_changes_to_downstream_artifacts
-    inputs: [tasks/change_requests/, state/dependency_graph/]
-    outputs: [tasks/dependency_impact/]
-    gate: unrelated_outputs_preserved_and_stale_dependants_identified
+    role: opencode
+    action: mark_only_registered_downstream_dependants_stale
+    command: smaf-impact
+    condition: an_existing_upstream_input_or_result_has_changed
+    inputs: [changed_node_id, reason, change_request_id]
+    outputs: [state/dependencies/events/]
+    gate: only_reachable_downstream_nodes_marked_stale
   - id: execute_requested_scope
     role: worker_a
     action: perform_only_requested_analysis_writing_or_integration
-    inputs: [current_registered_artifacts, current_analysis, evidence/, manuscript/]
+    inputs: [current_registered_artifacts, current_analysis, evidence/, manuscript/, relevant_dependency_subgraph]
     outputs: [analysis/, results/, evidence/, figures/, tables/, manuscript/]
     gate: outputs_trace_to_current_inputs_and_request
+  - id: refresh_dependency_status
+    role: antigravity_and_opencode
+    action: mark_recomputed_outputs_current_and_record_reason
+    command: smaf-dependency mark-current
+    condition: stale_output_was_recomputed_or_revised_and_checked
+    outputs: [state/dependencies/events/]
+    gate: no_node_marked_current_without_refresh_and_verification
   - id: apply_core_academic_baseline
     role: worker_a_and_deterministic_validators
     action: check_affected_rules_and_required_global_consistency
@@ -121,18 +136,18 @@ entry:
     inputs: [exact_manuscript_version, submission/, publisher_guides/]
     outputs: [audits/journal_compliance/]
     gate: applicable_journal_requirements_verified
-  - id: prepare_submission
+  - id: record_task_result
     role: antigravity
-    action: assemble_submission_package_for_human_approval
-    condition: explicitly_requested_and_author_has_approved_submission_preparation
-    inputs: [current_manuscript_version, academic_baseline_report, worker_b_report, worker_c_report]
-    outputs: [submission_package/, audits/final_audit.md]
-    gate: human_approval_required_before_any_external_submission
-  - id: record_task_and_snapshot
+    action: append_result_and_transition_change_request
+    command: smaf-change transition
+    outputs: [tasks/change_requests/events/]
+    gate: changed_outputs_stale_dependants_open_items_and_task_status_recorded
+  - id: capture_followup_snapshot
     role: antigravity
-    action: append_change_log_update_project_state_and_create_snapshot
-    outputs: [state/project_state.yaml, state/snapshots/, tasks/change_requests/]
-    gate: changed_outputs_and_stale_dependencies_recorded
+    action: create_metadata_snapshot_after_task_integration
+    command: smaf-change snapshot
+    outputs: [state/snapshots/]
+    gate: project_version_and_current_artifact_references_captured
 invariants:
   original_as_received_files_are_immutable: true
   all_user_supplied_files_are_registered: true
@@ -143,6 +158,8 @@ invariants:
   every_task_has_a_scope_and_base_version: true
   partial_edits_preserve_unrequested_content: true
   stale_dependants_are_never_silently_presented_as_current: true
+  graph_cycle_is_rejected: true
+  dependency_edges_are_explicit_not_inferred_from_filenames: true
   academic_baseline_is_journal_independent: true
   worker_c_does_not_assess_ai_use_or_disclosure: true
   no_external_submission_without_explicit_human_approval: true
@@ -155,3 +172,4 @@ stop_conditions:
   - AUTHOR_DECISION_REQUIRED
   - unresolved_universal_academic_baseline_failure
   - unverified_or_conflicting_official_journal_rules
+  - missing_dependency_relationship_for_impact_assessment

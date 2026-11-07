@@ -9,24 +9,32 @@ Use this skill at the start of every interaction that belongs to an existing man
 
 ## 1. Resume the project from durable state
 
-Read the project manifest and current project-state record. Then inspect only the change requests, data artifacts, evidence, claims, manuscript sections and dependency records relevant to the user's current request. Do not rely on chat history as the authoritative project state.
+Read the project manifest, latest metadata snapshot, current Change Request event history, data registry and relevant dependency status. Use local commands rather than assuming chat memory is authoritative:
+
+- smaf-change list --project-root <project>
+- smaf-change show --project-root <project> --request-id <CR-ID>
+- smaf-dependency status --project-root <project>
+- smaf-data-status --project-root <project>
+
+Inspect only the requests, data artifacts, evidence, claims, manuscript sections and dependencies relevant to the user's current request.
 
 If this is a new project, create its persistent workspace and initialise its registries. Do not require all research data, target journal, author metadata or manuscript sections to be available before the project can begin.
 
 ## 2. Interpret the user's request as a bounded task
 
-Map the user's natural-language request to one or more modes in docs/iterative_project_workflow.md. Create a Change Request record using schemas/change_request.schema.json.
+Map the user's natural-language request to one or more modes in docs/iterative_project_workflow.md. Create a Change Request record using smaf-change create and schemas/change_request.schema.json.
 
 The request must preserve the user's original wording and identify:
 - requested task type;
 - target datasets/artifact IDs, analyses, claims, figures/tables or manuscript locations;
 - base project snapshot and manuscript version;
-- expected outputs;
-- constraints and author decisions;
+- expected outputs and constraints;
 - whether dependent outputs need recomputation;
 - whether Worker B or Worker C was explicitly requested.
 
 When a scope can be safely inferred, proceed with the narrowest sufficient scope. Ask one concise question only when a missing detail prevents safe execution. Never convert a request to revise one paragraph into a full manuscript rewrite.
+
+The command captures a metadata snapshot. Supply --manuscript-file for each relevant in-project file whose exact hash should be captured; do not imply that the snapshot is a full backup.
 
 ## 3. Default to incremental work
 
@@ -38,18 +46,32 @@ When a scope can be safely inferred, proceed with the narrowest sufficient scope
 - Do not prepare a submission package or submit a manuscript unless explicitly requested.
 - Do not treat task completion as project completion.
 
-## 4. Manage project versions and dependencies
+## 4. Manage versions and Change Request lifecycle
 
-Maintain durable IDs for projects, snapshots, manuscript versions, change requests, source artifacts, analysis runs, evidence records, claims and figures/tables.
+The immutable request record lives in tasks/change_requests/records/; status/result history lives in tasks/change_requests/events/. Create a task with smaf-change create, inspect it with show or list, and append lifecycle changes with smaf-change transition.
 
-Record dependencies such as:
-source artifact -> analysis run -> evidence record -> claim -> figure/table or manuscript passage.
+The default mode is incremental. The CLI rejects full_requested_scope unless --explicit-full-scope is present. Submission preparation is accepted only for the submission-preparation task type; external submission still requires explicit author approval.
 
-When an input changes, mark only known descendants STALE. Do not silently present stale outputs as current. Do not automatically recompute a broad dependency tree outside the user's requested scope. Report the impact and ask/act according to the Change Request.
+Allowed lifecycle:
+- pending -> in_progress, blocked or cancelled;
+- in_progress -> blocked, completed, completed_with_open_items or cancelled;
+- blocked -> in_progress or cancelled.
 
-Worker A is the only manuscript content writer. Create a new version or traceable patch for every modification. Preserve prior snapshots and unrelated manuscript content.
+Terminal requests are not reopened. Start a new Change Request for follow-up work. Worker A is the only manuscript content writer. Create a new manuscript version or traceable patch for every modification and preserve old versions and unrelated content.
 
-## 5. Data registry and decision authority
+## 5. Maintain explicit dependencies and stale state
+
+Register graph nodes with smaf-dependency add-node and directed upstream-to-downstream relationships with smaf-dependency add-edge. Typical node types are source_artifact, derived_artifact, analysis, evidence, claim, figure_table and manuscript_passage.
+
+When an existing upstream input or result changes, run smaf-impact for that node. It appends STALE events only for its reachable descendants. Check the impact output and record stale IDs in the Change Request result.
+
+After an affected output has actually been recomputed or revised and checked against current inputs, use smaf-dependency mark-current with a reason and verifier. Never mark a node current just because the task is complete.
+
+If a dependency edge was entered incorrectly or no longer applies, use smaf-dependency remove-edge; this appends a retirement event and retains the original edge record. Do not edit or delete graph records.
+
+**Dependency coverage is explicit, not inferred.** The engine cannot discover scientific relationships from file names, manuscript text or model reasoning. Missing edges cause incomplete impact reporting. Antigravity and Worker A are responsible for establishing accurate links; OpenCode runs deterministic graph operations. No stale result may be silently presented as current.
+
+## 6. Data registry and decision authority
 
 Read docs/data_governance.md and use schemas/data_artifact.schema.json and schemas/data_decision.schema.json. Register incoming files with smaf-register-data, inspect state with smaf-data-status, and record human/approved-rule decisions with smaf-data-decide.
 
@@ -60,11 +82,13 @@ Distinguish:
 - analysis eligibility;
 - manuscript-use status.
 
-Every user-supplied file is an immutable original_as_received artifact, even if the author says that it was processed before arrival. Never alter its bytes. Any transformation creates a new derived artifact with parent IDs, processing details and hashes.
+Every user-supplied file is an immutable original_as_received artifact, even if the author says that it was processed before arrival. Never alter its bytes. Any transformation creates a new derived artifact with parent IDs, processing details, tool/software version, timestamp and hashes.
 
 Never delete a bad, duplicate, outlier, failed or unused dataset. The agent may flag quality issues and exact hash duplicates. Excluding data from analysis or manuscript use requires an author decision or a pre-approved, documented study rule. Keep the reason and decision history.
 
-## 6. Enforce the core academic baseline
+Data registration does not automatically create dependency nodes. Link a source to an analysis only when that analysis actually uses it.
+
+## 7. Enforce the core academic baseline
 
 Read docs/academic_baseline.md and templates/academic_baseline_checklist.yaml.
 
@@ -72,8 +96,8 @@ The baseline is independent of journal formatting. Enforce its universal require
 
 For a narrow task, check affected rules plus inexpensive global consistency conditions. Run a full baseline audit at initial full-draft and final pre-submission milestones. A NOT_CHECKED item is never a pass.
 
-## 7. Close each task with a state update
+## 8. Close each task with a state update
 
-Append the task result, changed artifact IDs, output versions, dependency impact, stale descendants, unresolved questions and baseline-check results to project state/change history.
+Append the task result, changed artifact IDs, output versions, dependency impact, stale descendants, unresolved questions and baseline-check results with smaf-change transition. Capture a follow-up metadata snapshot with smaf-change snapshot after task integration.
 
 Report what changed and what was deliberately left untouched. Keep the project open unless the author explicitly closes or archives it.

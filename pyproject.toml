@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "scientific-paper-agent"
-version = "0.3.0"
+version = "0.4.0"
 description = "Iterative, evidence-governed scientific manuscript project framework"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -21,6 +21,9 @@ smaf-inventory = "smaf.ingestion.inventory:main"
 smaf-register-data = "smaf.project.registry:register_main"
 smaf-data-decide = "smaf.project.registry:decide_main"
 smaf-data-status = "smaf.project.registry:status_main"
+smaf-change = "smaf.project.state:main"
+smaf-dependency = "smaf.project.dependencies:main"
+smaf-impact = "smaf.project.dependencies:impact_main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

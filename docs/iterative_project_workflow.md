@@ -4,22 +4,23 @@
 
 SMAF maintains a durable project workspace across many independent user requests and sessions. The project remains open until the human author closes or archives it. Finishing one request does not mean the manuscript is complete, reviewed, ready to submit, or submitted.
 
-The project state is stored in files, not in an agent's chat memory. A new session must be able to resume from the project manifest, current manuscript snapshot, artifact registry, evidence/claim ledgers, change-request log, and dependency state.
+The project state is stored in files, not in an agent's chat memory. A new session resumes from the project manifest, latest metadata snapshot, immutable Change Request records, append-only task events, data registry, evidence/claim ledgers and dependency state.
 
 ## 2. Every user request becomes a scoped Change Request
 
-A Change Request captures:
+Create it with smaf-change create. It captures:
 - the user's request in their own words;
 - the kind of work requested;
-- exactly which datasets, analyses, claims, figures, tables, sections, or files are in scope;
-- the base project/manuscript version it starts from;
+- exactly which datasets, analyses, claims, figures, tables, sections or files are in scope;
+- the base project snapshot and manuscript version it starts from;
+- hashes of explicitly supplied manuscript files and the project manifest (when present);
 - expected outputs and constraints;
 - whether dependent work should be updated;
-- the resulting files, decisions, and changed dependency states.
+- the resulting files, decisions and dependency states.
 
-A request may be as small as checking one dataset, calculating one value, drafting one paragraph, replacing two inputs, revising a figure caption, or responding to one reviewer comment. It may also explicitly request a full-project draft or review.
+The request record is immutable. Lifecycle/result updates are separate append-only events. A request may be as small as checking one dataset, calculating one value, drafting one paragraph, replacing two inputs, revising a figure caption or responding to one reviewer comment. It may also explicitly request a full-project draft or review.
 
-Do not infer a full-paper task from a narrow request. Do not start Worker B, Worker C, a full literature review, a full manuscript rewrite, or submission preparation unless requested or explicitly required by the scoped dependency impact and agreed with the author.
+Do not infer a full-paper task from a narrow request. Do not start Worker B, Worker C, a full literature review, a full manuscript rewrite or submission preparation unless requested or explicitly required by the scoped dependency impact and agreed with the author.
 
 ## 3. Supported work modes
 
@@ -48,47 +49,41 @@ A request can combine modes, for example register new XRD data, compare it with 
 ## 4. Incremental execution is the default
 
 The default execution policy is INCREMENTAL:
-1. Read the current project state and the relevant prior artifacts.
-2. Identify the smallest sufficient task boundary.
-3. Reuse unaffected valid outputs.
-4. Execute only the requested work.
-5. Recompute or mark stale only downstream artifacts that depend on changed inputs.
-6. Preserve unrelated manuscript sections, figures, and decisions.
-7. Record the result and updated project state.
+1. Read the current project state and relevant prior artifacts.
+2. Create an immutable Change Request and a metadata snapshot.
+3. Identify the smallest sufficient task boundary.
+4. Reuse unaffected, current artifacts.
+5. Execute only the requested work.
+6. Recompute or mark stale only downstream artifacts that depend on changed inputs.
+7. Preserve unrelated manuscript sections, figures and decisions.
+8. Append the task result and capture a follow-up snapshot.
 
-Use RECOMPUTE_DEPENDENTS when a changed input affects downstream analyses, figures, claims or text. Use FULL_REQUESTED_SCOPE only when the user explicitly requests a full-project operation.
-
-A new file does not automatically invalidate the entire manuscript. It affects only work that actually depends on it, unless the author asks for a full reassessment.
+Use RECOMPUTE_DEPENDENTS when a changed input affects downstream analyses, figures, claims or text. Use FULL_REQUESTED_SCOPE only when the user explicitly requests a full-project operation; the CLI requires an explicit scope flag.
 
 ## 5. Dependency and staleness management
 
-SMAF must maintain explicit links between:
-- source artifacts;
-- derived datasets and analysis runs;
-- evidence records;
-- claims;
-- figures/tables;
-- manuscript passages;
-- review findings;
-- journal-compliance checks.
+SMAF's dependency manager stores typed nodes and explicit directed edges:
+- source artifacts -> derived artifacts/analysis runs;
+- analysis runs -> evidence records;
+- evidence records -> claims;
+- claims -> figures/tables and manuscript passages.
 
-When an upstream artifact changes, do not silently preserve old results as if they were current. Mark affected descendants STALE and explain why. Unrelated artifacts remain CURRENT.
+Use smaf-dependency add-node and smaf-dependency add-edge to establish relationships. The graph rejects unknown endpoints and cycles. Use smaf-impact when an upstream node changes; the command appends STALE events to reachable descendants and leaves unrelated nodes unchanged. Use smaf-dependency mark-current only after a descendant is actually recomputed or revised and checked. Incorrect edges can be retired by tombstone event; historical records are retained.
 
-A stale artifact is not automatically deleted or overwritten. Worker A decides, within the author's request, whether to recompute, replace, retain with a limitation, or ask the author.
+**The graph is explicit and does not auto-discover scientific dependencies.** Data registration does not create dependency nodes by itself. The impact report is complete only to the extent that the project graph has accurate, maintained edges. If the graph is incomplete, stop and record that the impact assessment is incomplete rather than claiming no further dependants exist.
 
-Example:
-ART-XRD-02 -> ANA-014 -> EVD-031 -> CLM-008 -> Figure 4 -> Results paragraph 3.
-Replacing ART-XRD-02 makes those descendants stale; it does not invalidate unrelated FTIR results or the Introduction.
+A stale artifact is not automatically deleted or overwritten. Worker A decides, within the author's request, whether to recompute, replace, retain with a limitation or ask the author.
 
 ## 6. Versioning and safe manuscript edits
 
-- Every task records the project snapshot and manuscript version it used.
+- Every task records the base project snapshot and manuscript version.
+- A snapshot records metadata and hashes, not a full copy of the project or rollback archive. Provide the exact manuscript files to capture their hashes.
 - Every revision creates a new version or a traceable patch; never silently replace the only copy of a prior draft.
 - Worker A is the only role that edits manuscript content.
 - A local paragraph revision must preserve unrelated text and verify transitions around the changed passage.
-- A data replacement must preserve the old artifact and record superseded_by or the relevant relationship.
+- A data replacement must preserve the old artifact and record supersession/relationship information.
 - Review and compliance results refer to exact artifact/version hashes. A PASS on an older file does not transfer automatically to a modified file.
-- Use change logs and snapshot records to support rollback.
+- Use append-only lifecycle and dependency events to reconstruct history. Automatic rollback is not currently implemented.
 
 ## 7. Completion is task-specific, not paper-specific
 
@@ -100,14 +95,15 @@ At the end of a request report:
 - what assumptions or author decisions remain;
 - whether any hard academic baseline checks were affected.
 
-Do not state that the paper is complete or ready to submit unless a full-project review and the requested journal-specific checks support that status. Never submit without explicit human instruction and final approval.
+Transition the Change Request with smaf-change transition. Do not state that the paper is complete or ready to submit unless a full-project review and requested journal-specific checks support that status. Never submit without explicit human instruction and final approval.
 
 ## 8. Orchestration and model-cost discipline
 
-- Antigravity classifies the request and owns project state.
-- OpenCode handles deterministic inventory, copying, hashing, parsing, batch processing, transformations and tests.
+- Antigravity classifies the request, creates the snapshot/Change Request, maintains graph semantics and owns integration.
+- OpenCode handles deterministic inventory, copying, hashing, parsing, batch processing, transformations, graph events and tests.
 - Worker A handles scientific reasoning and writing continuously within the requested scope.
 - Worker B is invoked for requested or scheduled independent scientific review; it never rewrites.
-- Worker C is invoked only when a journal/compliance task is requested or explicitly included in a project milestone; its AI-use/disclosure exclusion remains unchanged.
+- Worker C is invoked only when a journal/compliance task is requested or explicitly included in a project milestone. Its existing exclusion of AI-use/disclosure assessment is unchanged.
 - Pass artifact IDs, file paths, concise summaries and exact task contracts rather than large arrays or entire chat histories.
 - Do not open new model sessions for deterministic per-file operations.
+- Keep the existing Worker Manager as the only worker execution backend.

@@ -8,7 +8,7 @@ SMAF reports and explains research that the human researcher has already perform
 2. Every user request is a scoped Change Request. The default is incremental execution; never infer a full-paper rewrite, review or submission from a narrow request.
 3. The project remains open across sessions. Its durable state, versions, data registry, decisions and dependencies live in project files, not chat memory.
 4. New data can arrive at any time. Register it, assess it and connect it to relevant outputs without automatically invalidating unrelated work.
-5. Revisions create new versions or traceable patches. Preserve prior versions and all unmodified manuscript sections.
+5. Revisions create new versions or traceable patches. Preserve old versions and all unmodified manuscript sections.
 6. Never submit a manuscript without explicit human instruction and final approval.
 
 ## Integrity and data rules
@@ -16,7 +16,7 @@ SMAF reports and explains research that the human researcher has already perform
 2. Preserve all user-supplied files as immutable original_as_received artifacts, regardless of whether they are instrument raw files or previously processed author files.
 3. Distinguish scientific source class, custody class, quality status, analysis eligibility and manuscript-use status. These are not interchangeable.
 4. Never delete or silently discard bad, duplicate, failed, suspect, outlier or unused data. Exclusion from analysis or manuscript use requires an author decision or a pre-approved documented study rule; preserve the reason.
-5. Every derived artifact must identify its parent artifact IDs, processing method, parameters, software/tool version, timestamp and output hash.
+5. Every derived artifact must identify its parent artifact IDs, processing method, parameters, software/tool version, timestamp and hash.
 6. Separate supplied observations, reproducibly derived findings, literature facts and scientific interpretations.
 7. Trace every important numerical or mechanistic claim to evidence, or label it as interpretation/hypothesis.
 8. Apply docs/academic_baseline.md to all manuscript work. Journal style cannot waive the core academic baseline.
@@ -24,23 +24,25 @@ SMAF reports and explains research that the human researcher has already perform
 10. Human authors own scientific accuracy, authorship, ethics, permissions and AI-use disclosure decisions. Worker C must not ask about, infer, classify or decide AI-use/disclosure.
 
 ## Roles
-- Antigravity: Chief Scientific Editor and project orchestrator; classifies requests, manages project state and delegates bounded tasks.
-- Worker A: Scientific Analyst & Writer; continuous owner of analysis, literature synthesis, interpretation and all manuscript-content edits.
+- Antigravity: Chief Scientific Editor and project orchestrator; classifies requests, manages project state and dependencies, and owns integration.
+- Worker A: Scientific Analyst & Writer; continuous owner of analysis, literature, interpretation and all manuscript-content edits.
 - Worker B: independent Critical Reviewer; full or delta review only when requested/scheduled; reports findings but does not edit.
 - Worker C: Journal Compliance Editor; audits target-journal presentation/submission requirements when requested; reports findings but does not edit manuscript content.
-- OpenCode: deterministic local execution/data-engineering route for registration, inventory, hashing, batch parsing, conversions, plotting and bounded code tasks. It is not a second scientific decision-maker.
+- OpenCode: deterministic local execution/data-engineering route for registration, inventory, hashing, batch parsing, conversions, plotting and graph operations. It is not a second scientific decision-maker.
 
 ## Orchestration
 - Read manuscript-project-management before acting on a project request.
-- Convert user instructions to a scoped Change Request while preserving the original wording.
+- Use smaf-change create to capture a scoped request and base metadata snapshot; use smaf-change show/list to resume; use smaf-change transition to append task results.
+- Use smaf-dependency to register stable graph nodes and explicit upstream/downstream edges. Run smaf-impact after an existing upstream dependency changes.
+- Only mark a stale output CURRENT after it has actually been recomputed/revised and checked against current inputs. Record the reason and verifier.
+- The graph is explicit, not inferred. Report incomplete impact when dependencies are missing or uncertain.
 - Reuse current outputs unaffected by the request; re-compute only affected dependencies.
 - Worker A alone writes manuscript content. B and C write reports only. Never let multiple workers edit the same artifact concurrently.
 - Use the existing Worker Manager as the execution backend; do not create a parallel job/session database in SMAF.
-- Deterministic inventory, hashing, copying, file-signature detection and parsing must not invoke a model.
+- Deterministic inventory, hashing, copying, file-signature detection, graph propagation and parsing must not invoke a model.
 - Give workers artifact IDs, file paths and concise task contracts, not entire chat histories or huge arrays.
 - Before building a parser/converter, inspect integrations/tool_registry.json and docs/third_party_tools_audit.md; prefer REUSE/WRAP over BUILD.
 - Record tool/model versions, task inputs/outputs, decisions and dependency changes.
-- Mark only affected downstream artifacts STALE when upstream material changes. Do not silently use stale results as current.
 - Preserve Worker C's explicit exclusion of AI-use/disclosure assessment; do not reintroduce it indirectly through academic-baseline checks.
 
 ## Academic baseline

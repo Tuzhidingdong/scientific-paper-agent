@@ -1,4 +1,4 @@
-# SMAF v0.3 architecture
+# SMAF v0.4 architecture
 
 ## 1. Project-first, request-scoped design
 
@@ -6,13 +6,15 @@ A manuscript is a long-lived project, not a single generation request. The proje
 
 Antigravity reads the project state, interprets the user's request, defines scope and dependencies, and delegates only the necessary work. It must not turn a request to analyse one dataset or revise one paragraph into a full-paper workflow.
 
+The local project-state utilities are implemented in smaf.project.state and smaf.project.dependencies. They use immutable JSON records and append-only lifecycle/status events. See docs/project_state_and_dependencies.md for the executable path and current boundaries.
+
 ## 2. Roles
 
 ### Antigravity — Chief Scientific Editor
 Owns project state, request classification, task routing, version/snapshot management, dependency impact and human approval gates.
 
 ### OpenCode — Local data engineering
-Performs deterministic copying, inventory, hashing, parsing, batch processing, plotting, file conversion and bounded code tasks. It returns structured results and reports rather than large raw arrays. The existing Worker Manager remains the execution backend.
+Performs deterministic copying, inventory, hashing, parsing, batch processing, plotting, file conversion, graph updates and bounded code tasks. It returns structured results and reports rather than large raw arrays. The existing Worker Manager remains the execution backend.
 
 ### Worker A — Scientific Analyst & Writer
 Owns continuity from data understanding and analysis through literature synthesis, interpretation, drafting and revision. It may work on one dataset, one result, one figure or one paragraph without generating a whole paper. It is the only role that edits manuscript content.
@@ -26,16 +28,31 @@ Checks the selected journal's current official format and submission rules when 
 ## 3. Durable project state
 
 A project includes:
-- project manifest and snapshots;
+- project manifest and metadata snapshots;
 - append-only data artifact registry, data decisions and intake events;
 - derived analysis artifacts and processing provenance;
 - evidence records, claim ledger and dependency graph;
-- manuscript versions and scoped Change Requests;
+- immutable Change Request records and append-only request lifecycle events;
+- manuscript versions and selected manuscript-file hashes;
 - review reports, baseline reports and journal-compliance reports.
 
 Agents resume from project files, not assumed chat continuity.
 
-## 4. Data custody and authority
+## 4. Executable project state and Change Requests
+
+smaf-change create captures a snapshot, then writes an immutable request record. The snapshot records the manifest hash (when present), registered artifact IDs, dependency-log fingerprint, base manuscript version and hashes only for manuscript files explicitly supplied to the command. It is a metadata anchor, not a complete project backup or automatic rollback point.
+
+Request status changes are separate append-only events. The original Change Request is never rewritten. Allowed lifecycle transitions prevent accidental reopening of a terminal task. A completed request does not imply the project is complete.
+
+## 5. Dependency graph and STALE propagation
+
+The graph stores typed nodes (source/derived artifacts, analyses, evidence, claims, figures/tables, manuscript passages and reports) and directed upstream-to-downstream edges. Edges must reference registered nodes; cycles are rejected.
+
+smaf-impact traverses active downstream edges and appends a STALE event to each reachable dependant. The changed root and unrelated nodes remain unchanged. A recomputed output can be marked CURRENT only through a new event with a reason and verifier. Incorrect edges are retired by tombstone events; historical edge records are retained.
+
+The engine is deterministic and graph-based. It does not infer edges from content, filenames or scientific semantics. Impact coverage depends on the completeness and correctness of links established by the orchestrator and scientific workers. It does not automatically recompute stale analyses or rewrite affected manuscript passages.
+
+## 6. Data custody and authority
 
 Every user-supplied file is immutable as received by SMAF, regardless of whether it is instrument-raw or previously processed by the author. Scientific source class and custody class are separate.
 
@@ -43,25 +60,25 @@ Quality, analysis eligibility and manuscript use are separate. The agent can rep
 
 Every SMAF-derived artifact records parent IDs, method, parameters, tool/software version, timestamp and content hash.
 
-## 5. Incremental dependencies and versioning
-
-The project graph links source artifacts to analyses, evidence, claims, figures/tables and manuscript passages. Changes mark affected descendants stale; unrelated outputs remain current. Stale outputs are never silently treated as current.
-
-Every task has a base project snapshot and manuscript version. Every manuscript change creates a traceable patch or new version. Unrequested sections are preserved.
-
-## 6. Academic baseline and journal-specific rules
+## 7. Academic baseline and journal-specific rules
 
 SMAF has a framework-wide core academic baseline in docs/academic_baseline.md. It covers research integrity, authentic and complete references, citation/bibliography correspondence, truthful and reproducible Methods, data provenance, statistical reporting where applicable, transparent data exclusions, traceable figures/tables, consistent units and evidence-proportionate conclusions.
 
 Conditional rules apply only when the study design triggers them. Worker C separately applies journal-dependent presentation and submission requirements. Journal style cannot waive the core academic baseline.
 
-## 7. File ownership
+## 8. File ownership and execution path
 
 - Researcher: source files and author decisions.
-- OpenCode/deterministic tools: derived data processing and mechanical reports, never source mutation.
+- Antigravity: Change Request, snapshot, scope, graph semantics, task integration and approval gates.
+- OpenCode/Python: deterministic data operations, file operations, graph events, schema checks and reports.
 - Worker A: analysis outputs and manuscript content.
 - Worker B: independent scientific review reports.
 - Worker C: journal profiles and compliance reports.
-- Antigravity: project state, Change Requests, snapshots, task integration and final approval gates.
 
-No two workers modify the same artifact concurrently.
+No two workers modify the same artifact concurrently. The existing Worker Manager is the only job/session backend; SMAF does not create another worker scheduler or job database.
+
+## 9. Current implementation boundaries
+
+Implemented locally: append-only source-data registry; Change Request/snapshot manager; dependency nodes, edges, cycle prevention, edge retirement and STALE/CURRENT event history; existing schemas, Skills and CI tests.
+
+Still not automated: scientific inference of dependency edges; automatic node creation from data registration; manuscript snapshot copying/rollback; automatic recomputation or text/figure reconciliation; runtime-specific Antigravity/OpenCode adapters; comprehensive DOI/reference-resolution audit. The project-management Skill governs these steps until the corresponding dedicated tools exist.

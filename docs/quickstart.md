@@ -10,24 +10,36 @@ Use the canonical project directories:
 - data/registry/artifacts/ — artifact metadata.
 - data/registry/decisions/ — append-only quality/use/exclusion decisions.
 - data/registry/events/ — intake and lifecycle events.
-- tasks/change_requests/ — one scoped request per work item.
-- state/ — project snapshots and dependency graph.
+- tasks/change_requests/records/ — immutable Change Request records.
+- tasks/change_requests/events/ — append-only task lifecycle events.
+- state/snapshots/ — immutable project snapshot metadata.
+- state/dependencies/nodes/, edges/ and events/ — dependency graph records and status events.
 
-See docs/data_governance.md before registering or classifying data.
+See docs/data_governance.md and docs/project_state_and_dependencies.md before registering or classifying data.
 
-## 2. Work incrementally
+## 2. Create and manage a scoped Change Request
 
-Each user request should be recorded as a Change Request using schemas/change_request.schema.json. Examples:
-- analyse only one FTIR dataset;
-- draft only the Methods paragraph for XRD;
-- replace the data source for Figure 3 and update its dependent claims/paragraphs;
-- revise only two paragraphs of Discussion;
-- review the full paper;
-- prepare a specific journal submission package.
+Install SMAF in the local Python environment:
 
-The default is incremental. Unrequested sections remain untouched. Worker B and Worker C are not invoked automatically. Submission preparation requires explicit instruction and author approval.
+    python -m pip install -e ".[dev,validation]"
 
-Read docs/iterative_project_workflow.md and use .agents/skills/manuscript-project-management/SKILL.md for every project interaction.
+Create a request. The manuscript-file argument is optional, repeatable and must point inside the project workspace. When supplied, the snapshot records its SHA-256; SMAF does not copy or modify it.
+
+    smaf-change create --project-root "E:\Research\Paper1" --request "Revise only Discussion paragraph 2 using claim CLM-014." --task-type revise_section --manuscript-version v0.3 --manuscript-file "manuscript\main.docx" --claim-id CLM-014 --location "Discussion / paragraph 2" --expect "A revised paragraph and updated claim-to-text trace" --constraint "Preserve all other sections."
+
+The command creates a metadata snapshot, then an immutable request record with default pending status.
+
+Inspect requests and history:
+
+    smaf-change list --project-root "E:\Research\Paper1"
+    smaf-change show --project-root "E:\Research\Paper1" --request-id CR-...
+
+Transition the request as work starts or finishes. Transitions are separate append-only events; the original request record is not rewritten.
+
+    smaf-change transition --project-root "E:\Research\Paper1" --request-id CR-... --to in_progress --reason "Assigned to Worker A."
+    smaf-change transition --project-root "E:\Research\Paper1" --request-id CR-... --to completed_with_open_items --reason "The requested revision is complete." --result-summary "Discussion paragraph 2 updated." --changed-id TXT-DISC-02 --open-item "Author to confirm the final wording."
+
+The default mode is incremental. full_requested_scope is rejected unless --explicit-full-scope is supplied. Worker B and Worker C remain opt-in. Submission preparation is accepted only for a submission_preparation task and still does not submit anything externally.
 
 ## 3. Preserve and classify data
 
@@ -49,9 +61,49 @@ Record an author decision only after the author has decided:
 
     smaf-data-decide --project-root "E:\Research\Paper1" --artifact-id ART-... --decision-type manuscript_use --new-value not_used --reason "Outside the scope of this manuscript" --decided-by author --author-approval
 
-The data registry is append-only. The dependency-state engine and automatic reconciliation of manuscript text/figures after data replacement remain future implementation work.
+The data registry and its decisions are append-only. Data registration does not automatically create dependency-graph nodes; connect only artifacts and outputs that genuinely depend on one another.
 
-## 4. Core academic baseline
+## 4. Maintain the dependency graph and propagate STALE
+
+Register nodes with stable IDs and semantic types:
+
+    smaf-dependency add-node --project-root "E:\Research\Paper1" --id ART-XRD-01 --type source_artifact
+    smaf-dependency add-node --project-root "E:\Research\Paper1" --id ANA-014 --type analysis
+    smaf-dependency add-node --project-root "E:\Research\Paper1" --id EVD-031 --type evidence
+    smaf-dependency add-node --project-root "E:\Research\Paper1" --id CLM-008 --type claim
+    smaf-dependency add-node --project-root "E:\Research\Paper1" --id FIG-004 --type figure_table
+    smaf-dependency add-node --project-root "E:\Research\Paper1" --id TXT-DISC-03 --type manuscript_passage
+
+Connect upstream to downstream:
+
+    smaf-dependency add-edge --project-root "E:\Research\Paper1" --upstream ART-XRD-01 --downstream ANA-014 --type derived_from
+    smaf-dependency add-edge --project-root "E:\Research\Paper1" --upstream ANA-014 --downstream EVD-031 --type supports
+    smaf-dependency add-edge --project-root "E:\Research\Paper1" --upstream EVD-031 --downstream CLM-008 --type supports
+    smaf-dependency add-edge --project-root "E:\Research\Paper1" --upstream CLM-008 --downstream FIG-004 --type illustrates
+    smaf-dependency add-edge --project-root "E:\Research\Paper1" --upstream FIG-004 --downstream TXT-DISC-03 --type described_by
+
+When a source or upstream result changes, propagate STALE only to its known descendants:
+
+    smaf-impact --project-root "E:\Research\Paper1" --changed-id ART-XRD-01 --reason "Author replaced the XRD input with a new registered version." --change-request-id CR-...
+
+Inspect status:
+
+    smaf-dependency status --project-root "E:\Research\Paper1"
+    smaf-dependency status --project-root "E:\Research\Paper1" --id ANA-014
+
+After an affected output has actually been recalculated/revised and checked against current inputs, append a CURRENT event:
+
+    smaf-dependency mark-current --project-root "E:\Research\Paper1" --id ANA-014 --reason "Analysis rerun against the replacement XRD artifact." --verified-by "Worker A"
+
+Do not mark a node current merely because a task ended. An incorrect dependency edge can be retired without deleting history:
+
+    smaf-dependency remove-edge --project-root "E:\Research\Paper1" --edge-id EDGE-... --reason "This analysis did not use the claimed input."
+
+The edge record remains in the audit history; the retirement event removes it from future impact propagation. Cycles and edges referencing unregistered nodes are rejected.
+
+**Important boundary:** the impact engine follows only edges that have been registered. It does not infer scientific dependencies from filenames, parse manuscript text to build the graph or automatically connect new data-registry entries. Antigravity/Worker A must define scientifically valid links; OpenCode executes the deterministic graph operation. Missing links can cause under-reporting of impact.
+
+## 5. Core academic baseline
 
 Before a full draft or final handoff, apply docs/academic_baseline.md and templates/academic_baseline_checklist.yaml. This is independent of journal style.
 
@@ -59,29 +111,33 @@ It hard-enforces authentic and verifiable references, complete available bibliog
 
 Worker C separately checks the selected journal's current formatting and submission rules.
 
-## 5. Connect the agent runtime
+## 6. Connect the agent runtime
 
 - Make this repository root available to Antigravity and OpenCode.
 - Ensure both runtimes can discover .agents/skills/.
+- Read .agents/skills/manuscript-project-management/SKILL.md before every existing-project interaction.
+- Antigravity creates and transitions Change Requests, identifies relevant dependency nodes and records task-level decisions.
+- OpenCode runs the local deterministic CLI commands; it does not become a second scientific decision-maker.
 - Map the role descriptions in agents/ to Antigravity/OpenCode agent configuration.
 - Treat AGENTS.md as shared project-level operating guidance.
-- Use the existing Worker Manager as an execution backend; do not duplicate its job/session database in SMAF.
+- Use the existing Worker Manager as the execution backend; do not duplicate its job/session database in SMAF.
 
 The role Markdown files are portable instructions, not automatic platform configuration. A runtime adapter is still required to launch sessions and pass task contracts.
 
-## 6. Core utilities and data ingestion
+## 7. Core utilities and data ingestion
 
 Use a supported Python 3.11+ environment:
 
     python -m pip install -e ".[dev,validation]"
     smaf-inventory --help
+    smaf-change --help
+    smaf-dependency --help
+    smaf-impact --help
     python -m pytest -q
-
-Run deterministic inventory when new material arrives. The inventory records file sizes, SHA-256 and conservative format hints; it is not a substitute for the future project artifact registry and it does not validate scientific eligibility.
 
 OpenReadout and other specialist readers are optional; they are not installed automatically. See docs/third_party_tools_audit.md and integrations/tool_registry.json.
 
-## 7. Journal and submission work
+## 8. Journal and submission work
 
 Select a target journal and article type when ready. Worker C should be invoked explicitly for an official-source audit. It checks journal-dependent presentation/submission rules, not scientific validity.
 
