@@ -54,12 +54,6 @@ This release does **not** install external readers or claim that user instrument
 
 **No Origin or OriginPro installation is required or assumed.** The optional Quantized route uses its clean-room reader, not its separate COM bridge, and must be validated against trusted exports from the actual project files.
 
-## Browser-based journal submission
-
-The reusable browser workflow lives in .agents/skills/browser-form-automation/SKILL.md. It prefers Antigravity's native Browser Subagent and adapts to browser tools already exposed by other compatible agents; it does not require a second browser-control stack. The workflow covers live-page inspection, form mapping, author and reviewer metadata, file uploads, generated-PDF checks, dynamic-dialog recovery, and a human approval gate before final submission.
-
-templates/submission_template.json is the blank, version-controlled profile structure for authors, ORCIDs, affiliations, funding/grant numbers, and preferred/opposed reviewer candidates. Put real personal details in the local root file submission_profile.local.json; it is ignored by Git. Never put passwords, MFA codes, cookies, or tokens in either profile.
-
 ## Evidence and claim discipline
 
 Every important manuscript claim should be traceable to one or more of:
