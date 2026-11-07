@@ -21,7 +21,7 @@ from smaf.project.state import ProjectState, _read_json, _write_json_new
 PROTOCOL_VERSION = "1.0"
 TARGETS = {"opencode", "worker_a", "worker_b", "worker_c"}
 OUTPUT_KINDS = {
-    "data", "analysis", "figure", "table", "manuscript_content",
+    "data", "analysis", "figure", "table", "blueprint", "manuscript_content",
     "review_report", "compliance_report", "script", "log", "other",
 }
 MAX_BRIEF_CHARS = 10_000
@@ -290,6 +290,8 @@ class SMAFBridge:
             raise PermissionError("Worker B may return review_report or other outputs only")
         if target == "worker_c" and kind not in {"compliance_report", "other"}:
             raise PermissionError("Worker C may return compliance_report or other outputs only")
+        if kind == "blueprint" and target != "worker_a":
+            raise PermissionError("only Worker A may return a manuscript blueprint proposal")
 
     def complete(
         self,
@@ -320,11 +322,20 @@ class SMAFBridge:
                 "Keep the return message concise and put details in output files."
             )
 
+        request = self.state.get_change_request(packet["request_id"])
         outputs: list[dict[str, Any]] = []
         seen_outputs: set[str] = set()
         for supplied in output_files:
             kind, raw_path = _parse_output(supplied)
             self._validate_output_kind(packet["target"], kind)
+            if (
+                packet["target"] == "worker_a"
+                and request["task_type"] == "manuscript_blueprint"
+                and kind == "manuscript_content"
+            ):
+                raise PermissionError(
+                    "a manuscript_blueprint task is planning-only and cannot return manuscript_content"
+                )
             path = _safe_file(self.project_root, raw_path)
             relative = _relative(self.project_root, path)
             if relative in seen_outputs:
