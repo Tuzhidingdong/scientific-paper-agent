@@ -167,7 +167,7 @@ def main() -> int:
     files = report.get("files", {})
     missing = sorted(required - set(files))
     invalid = [name for name in required if name in files and (not Path(files[name]).is_file() or Path(files[name]).stat().st_size == 0)]
-     tiff_dpi_ok = False
+    tiff_dpi_ok = False
     if "tif" in files and Path(files["tif"]).is_file():
         try:
             from PIL import Image
