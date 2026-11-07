@@ -102,7 +102,7 @@ The `smaf-bridge complete` and `smaf-bridge collect` operations inspect every fi
 - valid profile/physical dimensions, maximum 230 mm height, Arial 7 pt/8 pt panel labels, black text declaration and at least 600 dpi;
 - TIFF readability, RGB/RGBA mode, DPI metadata and pixel dimensions;
 - non-empty FigureSpec, source artifact IDs and corresponding SHA-256 values;
-- the source plotting script included in the handoff.
+- the source plotting script included in the handoff. The bridge also statically checks that this Python script loads `styles/smaf_publication.mplstyle` via Matplotlib before its first `plt.figure()/plt.subplots()`, calls `export_figure(...)`, and contains no direct `fig.savefig()/plt.savefig()` delivery call.
 
 A missing, failing, mismatched or malformed report raises a hard error before the result record is written. Changing the output kind from `figure` to `other` does not bypass detection. Collection repeats the checks after verifying output hashes, so modifying a report or figure after completion also blocks integration.
 
