@@ -155,3 +155,27 @@ def test_blueprint_must_account_for_every_registered_artifact(tmp_path: Path) ->
 
     with pytest.raises(ValueError, match="every registered artifact"):
         BlueprintManager(root).propose(proposal_path)
+
+
+
+def test_newly_registered_artifacts_make_an_approved_blueprint_stale(tmp_path: Path) -> None:
+    root, proposal_path, _ = _project(tmp_path)
+    manager = BlueprintManager(root)
+    proposed = manager.propose(proposal_path)
+    manager.approve(
+        proposed["blueprint_id"],
+        decided_by="author",
+        author_approval=True,
+        reason="Approved before a new intake batch."
+    )
+
+    artifact_dir = root / "data" / "registry" / "artifacts"
+    new_artifact_id = "ART-EXAMPLE-002"
+    (artifact_dir / f"{new_artifact_id}.json").write_text(
+        json.dumps({"artifact_id": new_artifact_id}), encoding="utf-8"
+    )
+
+    with pytest.raises(ValueError, match="registered artifact set has changed"):
+        manager.require_approved()
+    status = manager.latest()
+    assert status["current_approval_status"] == "approved"
