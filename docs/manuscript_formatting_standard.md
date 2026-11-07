@@ -60,6 +60,7 @@ Unless an exact journal instruction or an author-approved, justified accessibili
 | Heading 2 | Double (2.0) | 12 pt | 6 pt | No indent |
 | Heading 3 | Double (2.0) | 6 pt | 3 pt | No indent |
 | Figure/table caption | Double (2.0) | 6 pt | 6 pt | No indent |
+| Native list paragraph | Double (2.0) | 0 pt | 0 pt | Indentation comes from Word numbering definitions; no manual tabs/spaces |
 | Reference entry | Double (2.0) | 0 pt | 0 pt | Hanging indent 0.50 in; no first-line indent |
 | Author/affiliation lines | Double (2.0) | 0 pt | 0 pt | Centred; no first-line indent |
 | Declaration text | Double (2.0) | 0 pt | 0 pt | First line 0.50 in |
@@ -104,7 +105,7 @@ Use Word's semantic paragraph styles, not manual visual formatting:
 ### 2.6 Body paragraphs, lists, equations and references
 
 - Body paragraphs use \`Normal\`; Times New Roman 12 pt, black, double-spaced, 0/0 pt paragraph spacing, first-line indent 0.50 in, left-aligned. Do not use full justification unless the journal requires it.
-- Lists use Word's built-in list definitions; Times New Roman 12 pt, black, double-spaced. Do not type bullet symbols or manual numbering into text.
+- Lists use Word's built-in list definitions and the named `List Paragraph` style; Times New Roman 12 pt, black, double-spaced, 0/0 pt paragraph spacing. List indentation comes from native numbering definitions, not hand-inserted tabs/spaces. Do not type bullet symbols or manual numbering into text.
 - Equations must be editable Word equations or retained LaTeX source, not screenshots. Equation paragraph is centred with no first-line indent; equation numbering, if used, is automatically aligned and sequential.
 - References use Times New Roman 12 pt, black, double-spaced, hanging indent 0.50 in, 0/0 pt spacing. Citation system and punctuation remain provisional until the journal is selected; preserve stable citation keys in the reference records.
 - Table contents in the manuscript draft remain editable and use Times New Roman 12 pt, black, double-spaced. This is distinct from publication-ready standalone tables or plotted figure labels, which follow their separate production standard.
