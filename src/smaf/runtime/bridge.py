@@ -567,6 +567,7 @@ class SMAFBridge:
             "acceptance_criteria": packet["acceptance_criteria"],
             "constraints": packet["constraints"],
             "manuscript_blueprint": packet.get("manuscript_blueprint"),
+            "manuscript_content_contract": packet.get("manuscript_content_contract"),
             "communication_policy": packet["communication_policy"],
             "quality_gates": packet.get("quality_gates", {}),
         }
