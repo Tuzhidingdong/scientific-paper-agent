@@ -154,7 +154,10 @@
         "figure_qc_report_required",
         "figure_qc_status",
         "required_exports",
-        "no_direct_savefig_delivery"
+        "no_direct_savefig_delivery",
+        "shared_style",
+        "shared_style_before_artists",
+        "source_script_must_call_export_figure"
       ],
       "properties": {
         "figure_export": {"const": "smaf.figures.quality.export_figure"},
@@ -163,7 +166,10 @@
         "required_exports": {
           "const": ["pdf", "svg", "tif", "png"]
         },
-        "no_direct_savefig_delivery": {"const": true}
+        "no_direct_savefig_delivery": {"const": true},
+        "shared_style": {"const": "styles/smaf_publication.mplstyle"},
+        "shared_style_before_artists": {"const": true},
+        "source_script_must_call_export_figure": {"const": true}
       },
       "additionalProperties": false
     },
