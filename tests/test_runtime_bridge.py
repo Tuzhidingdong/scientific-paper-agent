@@ -93,7 +93,7 @@ def test_worker_a_handoff_preserves_explicit_figure_caption_contract(tmp_path: P
     assert packet["manuscript_content_contract"]["requested_components"] == ["figure_and_caption"]
     assert "QC certificate" in packet["manuscript_content_contract"]["explicit_exclusions"]
     jsonschema.validate(
-        packet,
+        json.loads((root / receipt["handoff_path"]).read_text(encoding="utf-8")),
         json.loads((ROOT / "schemas" / "handoff_request.schema.json").read_text()),
     )
 
@@ -773,7 +773,6 @@ def test_worker_a_docx_rejects_internal_qc_material_even_when_labelled_other(tmp
 def test_worker_a_docx_rejects_blue_or_non_tnr_runs(tmp_path: Path) -> None:
     from docx import Document
     from docx.shared import RGBColor
-    from smaf.manuscript.formatting import create_template
 
     contract = {
         "document_class": "academic_section", "article_type": "original_research",
@@ -786,12 +785,15 @@ def test_worker_a_docx_rejects_blue_or_non_tnr_runs(tmp_path: Path) -> None:
     receipt = bridge.prepare(
         request_id=request_id, target="worker_a", objective="Create a scoped manuscript fragment."
     )
-    source = create_template(root / "manuscript" / "source_template.docx")
-    document = Document(source)
-    paragraph = next(p for p in document.paragraphs if p.text.startswith("[Write the abstract"))
+    source = root / "manuscript" / "source_blue_fragment.docx"
+    source.parent.mkdir(parents=True, exist_ok=True)
+    document = Document()
+    document.add_paragraph("Results", style="Heading 1")
+    paragraph = document.add_paragraph("A result that was incorrectly formatted blue.")
     paragraph.runs[0].font.color.rgb = RGBColor(0, 0, 255)
+    document.save(source)
     output = root / "manuscript" / "blue_fragment.docx"
-    document.save(output)
+    source.replace(output)
 
     with pytest.raises(PermissionError, match="DOCX_TYPOGRAPHY_GATE"):
         bridge.complete(
