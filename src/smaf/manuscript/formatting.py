@@ -514,21 +514,51 @@ MANUSCRIPT_DOCUMENT_CLASSES = {
 }
 
 
-def audit_manuscript_content(
-    path: str | Path, document_class: str = "manuscript_fragment"
-) -> dict[str, Any]:
-    """Reject internal production/audit material in any manuscript DOCX.
+SECTION_COMPONENT_ALIASES = (
+    ("results_and_discussion", re.compile(r"^(?:results?\s+and\s+discussion|results?\s*&\s*discussion)$", re.IGNORECASE)),
+    ("introduction", re.compile(r"^(?:introduction|background|introduction\s+and\s+background)$", re.IGNORECASE)),
+    ("materials_and_methods", re.compile(r"^(?:materials?\s+and\s+methods?|methods?|experimental\s+section|computational\s+methods?|methodology)$", re.IGNORECASE)),
+    ("results", re.compile(r"^results?$", re.IGNORECASE)),
+    ("discussion", re.compile(r"^discussion$", re.IGNORECASE)),
+    ("conclusions", re.compile(r"^conclusions?$", re.IGNORECASE)),
+    ("abstract", re.compile(r"^abstract$", re.IGNORECASE)),
+    ("keywords", re.compile(r"^keywords?$", re.IGNORECASE)),
+    ("references", re.compile(r"^(?:references|bibliography)$", re.IGNORECASE)),
+    ("declarations", re.compile(r"^(?:declarations?|competing\s+interests?|conflict\s+of\s+interest|funding|author\s+contributions?|data\s+availability)$", re.IGNORECASE)),
+    ("supporting_information", re.compile(r"^(?:supporting\s+information|supplementary\s+information|supplementary\s+materials?)$", re.IGNORECASE)),
+    ("appendix", re.compile(r"^(?:appendix|appendices)$", re.IGNORECASE)),
+)
 
-    The figure_and_caption class additionally permits only the requested figure
-    artwork and its editable Figure caption in the document body.
-    """
+
+def _section_component(heading: str) -> str | None:
+    value = re.sub(r"^\s*\d+(?:\.[A-Za-z0-9]+)*[.)]?\s*", "", heading).strip()
+    value = re.sub(r"\s*[:：].*$", "", value).strip()
+    for component, pattern in SECTION_COMPONENT_ALIASES:
+        if pattern.fullmatch(value):
+            return component
+    return None
+
+
+def audit_manuscript_content(
+    path: str | Path, document_class: str = "manuscript_fragment",
+    requested_components: list[str] | None = None, article_type: str = "unknown",
+) -> dict[str, Any]:
+    """Reject internal production material and enforce declared manuscript component boundaries."""
     if document_class not in MANUSCRIPT_DOCUMENT_CLASSES:
         raise ValueError(f"Unsupported manuscript document class: {document_class}")
+    if requested_components is not None and (
+        not isinstance(requested_components, list)
+        or any(not isinstance(item, str) or not item for item in requested_components)
+    ):
+        raise ValueError("requested_components must be a list of non-empty strings")
+    requested_set = set(requested_components or [])
     try:
         document = Document(path)
     except Exception as exc:
-        return {"file": str(path), "document_class": document_class, "status": "FAIL",
-                "errors": [f"DOCX is not readable: {exc}"]}
+        return {
+            "file": str(path), "document_class": document_class,
+            "status": "FAIL", "errors": [f"DOCX is not readable: {exc}"],
+        }
 
     errors: list[str] = []
     all_text: list[str] = []
@@ -538,12 +568,55 @@ def audit_manuscript_content(
     for pattern in INTERNAL_MANUSCRIPT_LEAK_PATTERNS:
         match = pattern.search(complete_text)
         if match:
-            errors.append(f"Internal production/audit material is not manuscript content: {match.group(0)}")
+            errors.append(
+                f"Internal production/audit material is not manuscript content: {match.group(0)}"
+            )
+
+    # When the Change Request names its components, reject extra semantic top-level sections.
+    if requested_components:
+        current_component: str | None = None
+        for paragraph in document.paragraphs:
+            if not paragraph.text.strip() or not paragraph.style.name.startswith("Heading "):
+                continue
+            level = paragraph.style.name
+            component = _section_component(paragraph.text)
+            if level == "Heading 1":
+                current_component = component
+                if component is None:
+                    errors.append(
+                        "Unclassified top-level manuscript heading; verify it belongs to a requested "
+                        f"academic component: {paragraph.text[:80]}"
+                    )
+                elif component == "results_and_discussion":
+                    if not {"results", "discussion"}.issubset(requested_set):
+                        errors.append(
+                            "Results and Discussion heading exceeds the requested manuscript components"
+                        )
+                elif component not in requested_set:
+                    errors.append(
+                        f"Unrequested manuscript section heading ({component}): {paragraph.text[:80]}"
+                    )
+            elif component is not None:
+                required = (
+                    {"results", "discussion"}
+                    if component == "results_and_discussion" else {component}
+                )
+                if not required.issubset(requested_set):
+                    errors.append(
+                        f"Unrequested manuscript subsection heading ({component}): {paragraph.text[:80]}"
+                    )
+                if current_component is None:
+                    errors.append(
+                        "Subsection heading has no recognised requested parent section: "
+                        + paragraph.text[:80]
+                    )
 
     if document_class == "figure_and_caption":
-        body_items = []
+        body_items: list[tuple[str, str]] = []
         image_count = 0
         caption_count = 0
+        if document.tables:
+            errors.append("figure_and_caption DOCX must not contain additional Word tables")
         for paragraph in document.paragraphs:
             has_image = bool(paragraph._p.xpath(".//w:drawing"))
             text_value = paragraph.text.strip()
@@ -562,24 +635,67 @@ def audit_manuscript_content(
         if image_count < 1:
             errors.append("figure_and_caption DOCX must contain at least one figure image; found none")
         if caption_count != 1:
-            errors.append(f"figure_and_caption DOCX must contain exactly one editable Figure caption; found {caption_count}")
-        item_kinds = [kind for kind, _ in body_items]
-        if (
-            not item_kinds or item_kinds[-1] != "caption"
-            or any(kind != "image" for kind in item_kinds[:-1])
-        ):
+            errors.append(
+                "figure_and_caption DOCX must contain exactly one editable Figure caption; "
+                f"found {caption_count}"
+            )
+        kinds = [kind for kind, _ in body_items]
+        if not kinds or kinds[-1] != "caption" or any(kind != "image" for kind in kinds[:-1]):
             errors.append(
                 "figure_and_caption DOCX must place its figure image(s) immediately before one caption"
             )
 
+    if document_class == "table_and_caption":
+        body_items: list[tuple[str, str]] = []
+        caption_count = 0
+        table_count = 0
+        for child in document._element.body:
+            if child.tag == qn("w:p"):
+                paragraph_text = "".join(
+                    node.text or "" for node in child.iter(qn("w:t"))
+                ).strip()
+                if not paragraph_text:
+                    continue
+                if re.match(r"^Table\s+\d+\.", paragraph_text, re.IGNORECASE):
+                    caption_count += 1
+                    body_items.append(("caption", paragraph_text))
+                elif table_count > 0 and re.match(
+                    r"^(?:Notes?|Abbreviations?|[a-z]\)|[*†‡])",
+                    paragraph_text, re.IGNORECASE
+                ):
+                    body_items.append(("footnote", paragraph_text))
+                else:
+                    errors.append(
+                        "table_and_caption DOCX contains unrequested body text: "
+                        + paragraph_text[:80]
+                    )
+            elif child.tag == qn("w:tbl"):
+                table_count += 1
+                body_items.append(("table", ""))
+        if table_count < 1:
+            errors.append("table_and_caption DOCX must contain at least one editable Word table")
+        if caption_count != 1:
+            errors.append(
+                f"table_and_caption DOCX must contain exactly one editable Table caption; found {caption_count}"
+            )
+        kinds = [kind for kind, _ in body_items]
+        if (
+            "caption" not in kinds or "table" not in kinds
+            or kinds.index("caption") > kinds.index("table")
+        ):
+            errors.append("table_and_caption DOCX must place its caption before the editable table")
+
     return {
         "file": str(path),
         "document_class": document_class,
+        "article_type": article_type,
+        "requested_components": requested_components or [],
         "status": "FAIL" if errors else "PASS",
         "errors": errors,
         "limitations": [
-            "This deterministic check catches known internal-report leakage and enforces the exact figure_and_caption fragment shape.",
-            "It does not determine whether arbitrary prose is scientifically appropriate; scope and academic-content review remain mandatory."
+            "Deterministic checks enforce known internal-report exclusions and declared semantic section scope.",
+            "The Figure-and-caption and Table-and-caption classes enforce a narrow document structure.",
+            "This checker cannot determine whether arbitrary prose is scientifically valid or evidence-supported."
         ],
     }
 
