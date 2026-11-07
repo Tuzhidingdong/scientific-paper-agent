@@ -304,8 +304,18 @@ def _validate_manuscript_content_outputs(
     verified: list[str] = []
     for item in candidates:
         path = _safe_file(project_root, item["relative_path"])
-        document_class = (content_contract or {}).get("document_class", "manuscript_fragment")
-        content_report = audit_manuscript_content(path, document_class)
+        contract = content_contract or {}
+        document_class = contract.get("document_class", "manuscript_fragment")
+        requested_components = contract.get("requested_components", [])
+        if not requested_components:
+            raise PermissionError(
+                "MANUSCRIPT_CONTENT_GATE: every Worker A DOCX needs an explicit non-empty "
+                "requested_components list in its Change Request."
+            )
+        content_report = audit_manuscript_content(
+            path, document_class, requested_components,
+            contract.get("article_type", "unknown"),
+        )
         if content_report.get("status") != "PASS":
             details = "; ".join(content_report.get("errors", []))
             raise PermissionError(
