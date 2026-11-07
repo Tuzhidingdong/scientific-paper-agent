@@ -125,10 +125,17 @@ def _configure_styles(document: Any) -> None:
         try:
             style = document.styles[name]
         except KeyError:
-            continue
+            style = document.styles.add_style(name, WD_STYLE_TYPE.CHARACTER)
         style.font.name = FONT
         style.font.color.rgb = BLACK
         style.font.underline = True
+        r_pr = style._element.get_or_add_rPr()
+        fonts = r_pr.rFonts
+        if fonts is None:
+            fonts = OxmlElement("w:rFonts")
+            r_pr.insert(0, fonts)
+        for key in ("ascii", "hAnsi", "eastAsia", "cs"):
+            fonts.set(qn(f"w:{key}"), FONT)
     _clear_theme_decoration(document)
 
 
@@ -344,6 +351,17 @@ def audit_document(path: str | Path) -> dict[str, Any]:
             style_errors.append(f"{name}: incorrect first-line or hanging indent")
     add("Named styles: Times New Roman, sizes, black and exact spacing", style_ok,
         "; ".join(style_errors) or "All required styles match the profile.")
+
+    hyperlink_errors = []
+    for name in ("Hyperlink", "FollowedHyperlink"):
+        if name not in doc.styles:
+            hyperlink_errors.append(f"missing character style: {name}")
+            continue
+        link_font, _, link_colour = _style_font(doc.styles[name])
+        if link_font != FONT or link_colour != "000000":
+            hyperlink_errors.append(f"{name}: expected Times New Roman and black")
+    add("Hyperlink styles are Times New Roman and black", not hyperlink_errors,
+        "; ".join(hyperlink_errors) or "Hyperlink and followed-hyperlink styles are explicitly black.")
 
     decorations = []
     for style in doc.styles:
