@@ -151,3 +151,13 @@ Before any model-assisted image/document interpretation, check the persistent in
 Present the blueprint as a readable scientific argument and a figure/panel map. Every panel needs its proposed source asset(s), intended observation or claim, rationale, confidence and unresolved questions. For each revision requested by the author, explain which claims, narrative steps, figures, captions, methods and manuscript sections are affected, then store a new immutable blueprint version.
 
 Do not produce final publication figures or manuscript prose before explicit approval of the latest blueprint. After approval, use deterministic code for numerical processing and plotting, preserve plotting scripts and provenance, and draft only against the approved evidence map. If the central argument or figure sequence changes, return to blueprint review and approval.
+
+## 11. Academic-paper-only content and deterministic DOCX enforcement
+
+Every Worker A DOCX manuscript deliverable is governed by docs/manuscript_content_contract.md and schemas/manuscript_output_contract.schema.json. Before dispatch, record a document_class and exact requested_components in the Change Request. A complete manuscript follows the appropriate article-type structure; a partial manuscript contains only the requested paper components. Do not equate "Word file" with permission to generate an internal report.
+
+The DOCX must not contain SMAF QC certificates, QC statuses, Artifact IDs, hashes, local paths, source-script paths, exported-file lists, DPI/font audit details, worker/model/token details, handoff or Change Request IDs, task summaries or other internal production records. These remain separate project audit outputs.
+
+For a Figure-and-caption Word output, use document_class=figure_and_caption: one requested figure artwork followed by one editable caption, and no other body text. Results/Discussion/Methods paragraphs and QC/provenance certificates are prohibited unless separately requested as distinct academic components.
+
+Before a Worker A DOCX can be integrated, the bridge checks for known internal-only text and audits every text run in the DOCX package (including hyperlinks) for explicit Times New Roman, pure black RGB and the expected size. The worker must normalise the DOCX with smaf-manuscript-normalize, run smaf-manuscript-content-qc with the declared class, run smaf-manuscript-qc, and visually inspect the rendered pages. This is deterministic enforcement; it does not establish that the scientific prose is correct.
