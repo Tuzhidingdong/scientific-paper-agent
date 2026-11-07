@@ -33,35 +33,11 @@ See docs/iterative_project_workflow.md and .agents/skills/manuscript-project-man
 
 The existing Worker Manager remains the execution backend. SMAF does not create a parallel job/session database.
 
-## Communication and runtime routing
+## Governance
 
-The local smaf-bridge creates immutable task and result packets in the shared project workspace. The default cost policy is reference-only: no chat-history transfer, no inline copies of large files, one bounded task packet and one result packet.
+SMAF separates project/task governance, data governance and academic quality. Its framework-wide academic baseline is in docs/academic_baseline.md.
 
-Three lanes balance latency and reasoning cost:
-- deterministic_local: OpenCode/Python, no model and no Worker Manager.
-- direct_agent: bounded OpenCode agent reasoning, one direct handoff, no Worker Manager.
-- model_worker: Worker A/B/C through the existing Worker Manager.
-
-The bridge verifies request/worker correlation, file containment, output hashes and role permissions. Actual input/output and cache-read/cache-write token usage is recorded only when available, with provider counters kept separate. See docs/runtime_bridge.md and runtime/bridge_profile.example.json.
-
-## Three independent governance layers
-
-### 1. Project and task governance
-The local smaf-change utility creates an immutable metadata snapshot and Change Request record. Request lifecycle/result changes are append-only events. The smaf-dependency utility maintains typed nodes and directed edges; smaf-impact marks only registered downstream dependants STALE. Incorrect edges are retired through append-only tombstone events.
-
-Snapshots record the project-manifest hash, explicitly supplied manuscript-file hashes, registered artifact IDs, a data-registry fingerprint and a dependency-log fingerprint. They are metadata anchors, not full project backups or rollback archives.
-
-### 2. Data governance
-Every user-supplied file is preserved as an immutable original_as_received artifact, whether it is an instrument raw file or a previously processed author file. Scientific source class, custody class, quality, analysis eligibility and manuscript-use status are separate.
-
-Failed, suspect, duplicated and unused data remain in the project record. The agent may flag concerns but cannot silently discard data. Exclusion requires an author decision or a pre-approved study rule, with reason and provenance retained.
-
-The append-only local artifact registry is implemented through smaf-register-data, smaf-data-status and smaf-data-decide. It copies source files, verifies hashes, detects exact duplicates and preserves decision history. Data registration does not automatically infer or create scientific dependency links.
-
-### 3. Core academic baseline and journal rules
-SMAF has a framework-wide academic baseline in docs/academic_baseline.md. It requires authentic and independently verifiable references, complete available bibliographic metadata, correct in-text citation/reference correspondence, truthful and reproducible Methods, data and figure provenance, accurate statistics/units, transparent data exclusions and evidence-proportionate claims.
-
-Study-design-specific requirements (ethics, consent, permits, clinical registration, biosafety, specialised reporting) apply conditionally. Worker C separately checks journal-dependent styles and submission rules such as word limits, citation formatting, artwork specifications, headings, file types and upload forms. Journal style cannot waive the core academic baseline.
+**Figure appearance is governed separately by [the SMAF Scientific Figure Standard](docs/scientific_figure_standard.md).** It defines a common Nature-informed, cross-publisher default for typography, colours, dimensions, line work, resolution and export. Matplotlib workers must use [the shared publication style](styles/smaf_publication.mplstyle); per-figure style improvisation is not allowed. Worker C checks official journal-specific overrides before final submission.
 
 ## Executable local commands
 
@@ -71,24 +47,13 @@ Install with python -m pip install -e ".[dev,validation]":
 - smaf-dependency add-node|add-edge|remove-edge|mark-current|status — explicit dependency graph.
 - smaf-impact — deterministic STALE propagation to reachable downstream nodes.
 - smaf-register-data, smaf-data-status and smaf-data-decide — immutable data intake and decision history.
-- smaf-blueprint propose|show|list|status|approve|request-changes — source-linked paper outline, artifact/method/figure mapping and append-only author approval.
-- smaf-interpretation record|show|list|status — persist and reuse model-assisted image/document interpretations without repeating the model call.
+- smaf-blueprint propose|show|list|status|approve|request-changes — source-linked paper outline and author approval.
+- smaf-interpretation record|show|list|status — persist and reuse model-assisted interpretations.
 - smaf-inventory — file inventory, SHA-256 and conservative format hints.
 - smaf-audit-submission — existing submission-package mechanical checks.
-- smaf-bridge prepare|inspect|complete|collect — low-overhead task/result protocol between Antigravity, OpenCode and Workers.
+- smaf-bridge prepare|inspect|complete|collect — low-overhead task/result protocol.
 
-See docs/interactive_manuscript_logic_workflow.md for the author-facing workflow, docs/project_state_and_dependencies.md for state/dependency operations and docs/runtime_bridge.md for runtime communication.
-
-## Scientific data ingestion
-
-The deterministic ingestion foundation includes:
-- smaf-inventory for file inventory, SHA-256 and conservative format hints;
-- a content-addressed extraction cache;
-- an optional, shell-free OpenReadout CLI wrapper with JSON and JSONL batch support;
-- tool and format registries with tool-selection and validation policies;
-- scientific-data-ingestion Skill.
-
-External readers remain optional and are not installed automatically. The existence of a format in the registry is not a claim that it has been sample-validated. Origin is not required; Quantized is only a candidate clean-room route for .opj/.opju.
+The figure style is a reusable Matplotlib profile; it does not yet constitute a standalone plotting engine or an automatic visual-layout validator. See docs/scientific_figure_standard.md for the required workflow and quality-control checklist.
 
 ## Repository layout
 
@@ -99,17 +64,18 @@ External readers remain optional and are not installed automatically. The existe
 - integrations/ — third-party tool and file-format routing registries.
 - src/smaf/project/ — append-only data registry, project snapshots, Change Requests and dependency graph.
 - src/smaf/runtime/ — immutable task/result handoff protocol.
-- src/smaf/ingestion/ — deterministic inventory, SHA-256 cache and optional OpenReadout wrapper.
+- src/smaf/ingestion/ — deterministic inventory, SHA-256 cache and optional reader wrapper.
+- styles/ — shared plotting style profiles.
 - publisher_guides/ — curated official publisher guidance and journal profiles.
 - templates/ — project, task, data and academic-baseline templates.
-- tests/ — schema, data-registry, project-state, dependency-graph and runtime-bridge tests.
-- docs/ — architecture, project workflow, data governance, academic baseline and tool audits.
+- tests/ — schema and workflow tests.
+- docs/ — architecture, project workflow, data governance, academic baseline and figure standard.
 
 Research projects, private data and manuscript materials should live in separate project workspaces/repositories, not in this reusable framework repository.
 
 ## Status
 
-SMAF v0.7 adds an append-only model-assisted interpretation registry keyed by source hash, interpretation type, model, prompt and schema version; exact duplicate interpretations are rejected. The dedicated manuscript-logic-design Skill defines author-selected asset scope, interpretation reuse, readable figure/panel reasoning and iterative blueprint revision. SMAF v0.7 retains the v0.6 append-only data registry, Change Request/snapshot manager, explicit dependency graph and a filesystem runtime handoff protocol with role-aware result validation. Three execution lanes separate deterministic local work, direct OpenCode agent work and Worker A/B/C jobs. The bridge does not launch processes or replace the existing Worker Manager. Manuscript blueprint proposals account for every registered artifact, record proposed methods/figure/story mappings and require an explicit author approval before Worker A writing handoffs. The bridge pins the approved blueprint and rejects dispatch/collection against a missing or changed approval. Scientific dependency inference, automatic recomputation/manuscript reconciliation, complete citation authenticity resolution and platform-specific process invocation remain future work. The framework is not yet a fully autonomous or production-validated end-to-end manuscript system.
+SMAF v0.7 provides append-only data and interpretation registries, project Change Requests/snapshots, explicit dependency tracking, approved manuscript blueprints and a filesystem runtime handoff protocol. The Nature-informed Scientific Figure Standard v1.0 and shared Matplotlib style profile establish consistent appearance rules. A standalone plotting engine and automatic visual-layout validation remain future work; workers must follow the documented style and preserve figure provenance.
 
 ## License
 
