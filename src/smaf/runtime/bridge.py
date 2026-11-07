@@ -6,6 +6,7 @@ Manager remains responsible for launching and waiting on model workers.
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import json
 import os
@@ -174,32 +175,58 @@ def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]
             raise ValueError("FIGURE_QC_GATE: Matplotlib figure source_script must be a Python .py file.")
         try:
             plotting_source = source_script.read_text(encoding="utf-8")
+            plotting_tree = ast.parse(plotting_source, filename=source_script_relative)
         except UnicodeDecodeError as exc:
             raise ValueError(f"FIGURE_QC_GATE: plotting script must be UTF-8 text: {source_script_relative}") from exc
-        style_call = re.search(
-            r"\b(?:plt|pyplot|mpl)\s*\.\s*style\s*\.\s*use\s*\(",
-            plotting_source,
-        )
-        if "smaf_publication.mplstyle" not in plotting_source or style_call is None:
+        except SyntaxError as exc:
+            raise ValueError(f"FIGURE_QC_GATE: plotting script has a Python syntax error: {source_script_relative}") from exc
+
+        calls = [node for node in ast.walk(plotting_tree) if isinstance(node, ast.Call)]
+
+        def called_name(node: ast.Call) -> str | None:
+            if isinstance(node.func, ast.Name):
+                return node.func.id
+            if isinstance(node.func, ast.Attribute):
+                return node.func.attr
+            return None
+
+        style_calls = []
+        for node in calls:
+            func = node.func
+            if (
+                isinstance(func, ast.Attribute)
+                and func.attr == "use"
+                and isinstance(func.value, ast.Attribute)
+                and func.value.attr == "style"
+            ):
+                source_segment = ast.get_source_segment(plotting_source, node) or ""
+                if "smaf_publication.mplstyle" in source_segment:
+                    style_calls.append(node)
+        if not style_calls:
             raise PermissionError(
                 f"FIGURE_QC_GATE: plotting script {source_script_relative} must load "
-                "styles/smaf_publication.mplstyle with the plotting style API."
+                "styles/smaf_publication.mplstyle through Matplotlib's style API."
             )
-        first_figure = re.search(
-            r"\b(?:plt|pyplot)\s*\.\s*(?:subplots|figure)\s*\(",
-            plotting_source,
-        )
-        if first_figure is not None and style_call.start() > first_figure.start():
+        style_call = min(style_calls, key=lambda node: node.lineno)
+
+        figure_calls = [
+            node for node in calls
+            if called_name(node) in {"figure", "subplots"}
+            and isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id in {"plt", "pyplot"}
+        ]
+        if figure_calls and style_call.lineno > min(node.lineno for node in figure_calls):
             raise PermissionError(
-                f"FIGURE_QC_GATE: the shared publication style must be loaded before creating plot artists."
+                "FIGURE_QC_GATE: the shared publication style must be loaded before creating plot artists."
             )
-        if not re.search(r"\bexport_figure\s*\(", plotting_source):
+        if not any(called_name(node) == "export_figure" for node in calls):
             raise PermissionError(
                 f"FIGURE_QC_GATE: plotting script {source_script_relative} does not call export_figure(...)."
             )
-        if re.search(r"\b(?:fig|figure|plt)\s*\.\s*savefig\s*\(", plotting_source):
+        if any(called_name(node) == "savefig" for node in calls):
             raise PermissionError(
-                f"FIGURE_QC_GATE: raw Matplotlib savefig() calls are prohibited in deliverable plotting scripts."
+                "FIGURE_QC_GATE: raw Matplotlib savefig() calls are prohibited in deliverable plotting scripts."
             )
 
         files = report.get("files")
