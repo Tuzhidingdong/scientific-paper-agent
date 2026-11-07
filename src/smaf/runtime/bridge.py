@@ -96,7 +96,7 @@ def _is_figure_output(output: dict[str, Any]) -> bool:
         return True
     if any(part.casefold() in {"figure", "figures"} for part in path.parts[:-1]):
         return True
-    return bool(re.match(r"^(?:figure|fig)[-_. ]?\\d+", path.stem, re.IGNORECASE))
+    return bool(re.match(r"^(?:figure|fig)[-_. ]?\d+", path.stem, re.IGNORECASE))
 
 
 def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]]) -> list[str]:
