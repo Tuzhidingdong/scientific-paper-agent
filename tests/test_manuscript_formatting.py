@@ -188,3 +188,36 @@ def test_multiple_figures_cited_in_one_paragraph_keep_order_and_pass_qc(tmp_path
     assert paras[citation_index + 4].text.startswith("Figure 2.")
     report = audit_document(outputs[-1])
     assert report["status"] == "PASS_WITH_VISUAL_REVIEW", report
+
+
+def test_template_title_and_hyperlinks_have_no_blue_theme_decoration(tmp_path: Path) -> None:
+    from docx.oxml.ns import qn
+
+    output = create_template(tmp_path / "plain_title.docx")
+    document = Document(output)
+    title_style = document.styles["Title"]
+    assert str(title_style.font.color.rgb).upper() == "000000"
+    assert title_style._element.pPr is None or title_style._element.pPr.find(qn("w:pBdr")) is None
+    assert title_style._element.pPr is None or title_style._element.pPr.find(qn("w:shd")) is None
+    hyperlink_style = document.styles["Hyperlink"]
+    assert str(hyperlink_style.font.color.rgb).upper() == "000000"
+
+
+def test_qc_rejects_title_style_theme_border(tmp_path: Path) -> None:
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+
+    output = create_template(tmp_path / "blue_title_border.docx")
+    document = Document(output)
+    p_pr = document.styles["Title"]._element.get_or_add_pPr()
+    borders = OxmlElement("w:pBdr")
+    bottom = OxmlElement("w:bottom")
+    bottom.set(qn("w:val"), "single")
+    bottom.set(qn("w:sz"), "6")
+    bottom.set(qn("w:color"), "4472C4")
+    borders.append(bottom)
+    p_pr.append(borders)
+    document.save(output)
+    report = audit_document(output)
+    assert report["status"] == "FAIL"
+    assert any("paragraph borders" in item["check"] for item in report["checks"])
