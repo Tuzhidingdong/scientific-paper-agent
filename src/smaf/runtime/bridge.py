@@ -397,6 +397,11 @@ class SMAFBridge:
 
         approved_blueprint = None
         if target == "worker_a" and request["task_type"] in WRITING_TASK_TYPES:
+            if not request.get("manuscript_output_contract"):
+                raise ValueError(
+                    "Worker A manuscript writing is blocked: declare manuscript_output_contract "
+                    "with document_class and requested_components in the Change Request first."
+                )
             approved_blueprint = BlueprintManager(self.project_root).require_approved()
 
         refs: list[dict[str, Any]] = []
