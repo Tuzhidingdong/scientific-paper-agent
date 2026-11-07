@@ -299,3 +299,93 @@ def test_model_token_usage_must_be_paired_nonnegative_and_not_fabricated_for_loc
             input_tokens=10,
             output_tokens=10,
         )
+
+
+def test_worker_a_writing_handoff_requires_and_pins_current_approved_blueprint(tmp_path: Path) -> None:
+    root, _ = _project(tmp_path)
+    state = ProjectState(root)
+    request = state.create_change_request(
+        user_request="Prepare the first Results section using the approved paper plan.",
+        task_type="draft_section",
+        scope={"artifact_ids": [], "manuscript_locations": ["Results"]},
+        expected_outputs=["manuscript patch"],
+    )
+    state.transition_change_request(
+        request["request_id"], new_status="in_progress", reason="Ready for scoped drafting."
+    )
+    bridge = SMAFBridge(root)
+
+    with pytest.raises(ValueError, match="no manuscript blueprint"):
+        bridge.prepare(
+            request_id=request["request_id"],
+            target="worker_a",
+            objective="Draft only the Results section specified by the blueprint.",
+        )
+
+    artifact_id = "ART-PLAN-001"
+    artifact_dir = root / "data" / "registry" / "artifacts"
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+    (artifact_dir / f"{artifact_id}.json").write_text(
+        json.dumps({"artifact_id": artifact_id}), encoding="utf-8"
+    )
+    proposal = {
+        "working_title": "A candidate ML paper",
+        "research_question": "Can the model predict the target property?",
+        "research_gap": "To be verified against the literature.",
+        "proposed_thesis": "The supplied results support a candidate data-driven relationship.",
+        "registered_artifact_ids": [artifact_id],
+        "potential_contributions": [{
+            "statement": "Candidate contribution.",
+            "status": "requires_literature_verification",
+            "supporting_artifact_ids": [artifact_id],
+        }],
+        "artifact_assignments": [{
+            "artifact_id": artifact_id,
+            "asset_kind": "dataset",
+            "proposed_role": "training_data",
+            "rationale": "The author supplied it as the training dataset.",
+            "confidence": "medium",
+        }],
+        "methods_map": [],
+        "figure_plan": [],
+        "paper_outline": [{"section": "Results", "purpose": "Present model performance."}],
+        "unassigned_artifact_ids": [],
+        "open_questions": [],
+        "limitations": [],
+    }
+    proposal_path = root / "blueprint_proposal.json"
+    proposal_path.write_text(json.dumps(proposal), encoding="utf-8")
+    from smaf.project.blueprint import BlueprintManager
+
+    blueprints = BlueprintManager(root)
+    proposed = blueprints.propose(proposal_path)
+    blueprints.approve(
+        proposed["blueprint_id"],
+        decided_by="author",
+        author_approval=True,
+        reason="I approve this manuscript structure.",
+    )
+
+    receipt = bridge.prepare(
+        request_id=request["request_id"],
+        target="worker_a",
+        objective="Draft only the Results section specified by the blueprint.",
+    )
+    packet = bridge.inspect(receipt["handoff_id"])
+    assert packet["manuscript_blueprint"]["blueprint_id"] == proposed["blueprint_id"]
+
+    output = root / "manuscript" / "results_patch.md"
+    output.parent.mkdir(parents=True)
+    output.write_text("## Results\\nApproved-scope draft.\\n", encoding="utf-8")
+    bridge.complete(
+        handoff_id=receipt["handoff_id"],
+        status="completed",
+        summary="Created the requested Results patch.",
+        output_files=[f"manuscript_content=manuscript/results_patch.md"],
+    )
+    collected = bridge.collect(receipt["handoff_id"])
+    assert collected["verification"]["ready_for_antigravity_integration"] is True
+
+    # A newly proposed blueprint invalidates the previous approval for subsequent integration.
+    revised = blueprints.propose(proposal_path)
+    assert revised["blueprint_id"] != proposed["blueprint_id"]
