@@ -126,3 +126,40 @@ def test_request_list_is_sorted_newest_first_and_missing_ids_fail_closed(tmp_pat
     assert manager.list_change_requests()[0]["request_id"] == second["request_id"]
     with pytest.raises(FileNotFoundError):
         manager.get_change_request("CR-NOT-THERE")
+
+
+
+def test_create_request_persists_manuscript_output_contract(tmp_path: Path) -> None:
+    project = tmp_path / "paper"
+    project.mkdir()
+    contract = {
+        "document_class": "figure_and_caption",
+        "article_type": "original_research",
+        "requested_components": ["figure_and_caption"],
+        "explicit_exclusions": ["Results prose", "Methods subsection", "QC certificate"],
+        "journal_profile": None,
+        "no_unrequested_components": True,
+        "no_internal_production_or_audit_material": True,
+    }
+    request = ProjectState(project).create_change_request(
+        user_request="Create Figure 4 and its caption in a new Word file only.",
+        task_type="update_figure_table",
+        scope={"figure_table_ids": ["Figure 4"]},
+        manuscript_output_contract=contract,
+    )
+    assert request["manuscript_output_contract"] == contract
+    jsonschema.validate(request, json.loads((ROOT / "schemas" / "change_request.schema.json").read_text()))
+
+
+def test_create_request_rejects_inconsistent_manuscript_output_contract(tmp_path: Path) -> None:
+    project = tmp_path / "paper"
+    project.mkdir()
+    with pytest.raises(ValueError, match="requires the figure_and_caption component"):
+        ProjectState(project).create_change_request(
+            user_request="Create Figure 4 only.",
+            task_type="update_figure_table",
+            manuscript_output_contract={
+                "document_class": "figure_and_caption",
+                "requested_components": ["results"],
+            },
+        )
