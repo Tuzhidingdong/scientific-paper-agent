@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/manuscript_output_contract.schema.json",
+  "title": "SMAF Manuscript Output Contract",
+  "type": "object",
+  "required": [
+    "document_class",
+    "requested_components",
+    "no_unrequested_components",
+    "no_internal_production_or_audit_material"
+  ],
+  "properties": {
+    "document_class": {
+      "enum": [
+        "full_manuscript",
+        "manuscript_fragment",
+        "academic_section",
+        "figure_and_caption",
+        "table_and_caption",
+        "supporting_information"
+      ]
+    },
+    "article_type": {
+      "enum": [
+        "original_research",
+        "review",
+        "systematic_review_meta_analysis",
+        "methods_protocol_resource",
+        "short_communication",
+        "perspective_commentary",
+        "case_report",
+        "other",
+        "unknown"
+      ],
+      "default": "unknown"
+    },
+    "requested_components": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "title",
+          "author_block",
+          "abstract",
+          "keywords",
+          "introduction",
+          "materials_and_methods",
+          "results",
+          "discussion",
+          "conclusions",
+          "references",
+          "figure_and_caption",
+          "table_and_caption",
+          "equations",
+          "declarations",
+          "supporting_information",
+          "appendix",
+          "other_academic_component"
+        ]
+      }
+    },
+    "explicit_exclusions": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+    "journal_profile": {
+      "type": ["string", "null"]
+    },
+    "no_unrequested_components": {"const": true},
+    "no_internal_production_or_audit_material": {"const": true}
+  },
+  "additionalProperties": false
+}
