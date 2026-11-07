@@ -43,6 +43,7 @@ The user's natural-language requests should be mapped to one or more of these mo
 | Mode | Typical task | Default scope |
 |---|---|---|
 | PROJECT_INITIALIZATION | Create the paper workspace and project records | Project setup only |
+| MANUSCRIPT_BLUEPRINT | Map supplied materials and propose the author-reviewable research story, outline and figure allocation | New manuscript or author-requested story/figure-plan change |
 | REGISTER_NEW_MATERIAL | Register newly supplied files | New files only |
 | DATA_TRIAGE | Inspect quality, duplicates, relevance and provenance | Selected artifacts or new arrivals |
 | DATA_ANALYSIS | Analyse one or more named datasets | Requested datasets and outputs |
