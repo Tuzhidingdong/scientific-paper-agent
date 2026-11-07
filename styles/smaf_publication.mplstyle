@@ -1,29 +1,24 @@
-# SMAF publication style v1.0
-# Apply with: plt.style.use("styles/smaf_publication.mplstyle")
-# Physical figure dimensions must be set explicitly by the figure specification.
-# This file controls appearance, not scientific content.
-
-font.family: sans-serif
-font.sans-serif: Arial, Helvetica, Liberation Sans, DejaVu Sans
+# SMAF publication style v1.1 — strict defaults
+# Width profiles: 58, 89 or 183 mm; maximum height 230 mm.
+# QC rejects missing Arial, non-black text, non-7 pt text and in-plot titles.
+font.family: Arial
+font.sans-serif: Arial
 font.size: 7
 text.color: black
 axes.labelcolor: black
 xtick.color: black
 ytick.color: black
-
 axes.labelsize: 7
 axes.titlesize: 7
-xtick.labelsize: 6
-ytick.labelsize: 6
-legend.fontsize: 6
+xtick.labelsize: 7
+ytick.labelsize: 7
+legend.fontsize: 7
 figure.titlesize: 7
-
 axes.linewidth: 0.7
 lines.linewidth: 1.0
 lines.markersize: 4
 patch.linewidth: 0.7
 grid.linewidth: 0.5
-
 xtick.major.width: 0.7
 ytick.major.width: 0.7
 xtick.minor.width: 0.6
@@ -32,7 +27,6 @@ xtick.major.size: 3
 ytick.major.size: 3
 xtick.minor.size: 1.5
 ytick.minor.size: 1.5
-
 axes.grid: False
 axes.axisbelow: True
 axes.spines.top: False
@@ -41,20 +35,14 @@ axes.facecolor: white
 figure.facecolor: white
 savefig.facecolor: white
 savefig.edgecolor: white
-savefig.bbox: tight
-savefig.pad_inches: 0.03
 savefig.dpi: 600
-
 legend.frameon: False
 legend.borderaxespad: 0.4
 legend.handlelength: 2.0
 legend.handletextpad: 0.5
 legend.labelspacing: 0.35
-
-# Wong palette encoded as RGB tuples because '#' begins a comment in mplstyle files.
-axes.prop_cycle: cycler('color', [(0.0, 0.447, 0.698), (0.835, 0.369, 0.0), (0.0, 0.620, 0.451), (0.8, 0.475, 0.655), (0.902, 0.624, 0.0), (0.337, 0.706, 0.914), (0.0, 0.0, 0.0)])
+axes.prop_cycle: cycler('color', [(0.0, 0.0, 0.0), (0.902, 0.624, 0.0), (0.337, 0.706, 0.914), (0.0, 0.620, 0.451), (0.941, 0.894, 0.259), (0.0, 0.447, 0.698), (0.835, 0.369, 0.0), (0.8, 0.475, 0.655)])
 image.cmap: viridis
-
 pdf.fonttype: 42
 ps.fonttype: 42
 svg.fonttype: none
