@@ -233,7 +233,7 @@ This working-draft typography is distinct from publication-ready figure artwork 
 
 Run `smaf-manuscript-qc` after each full-document generation or formatting revision. Any mechanical failure blocks a GENERAL_BASELINE formatting pass; visual inspection of pagination, wrapping, table splits and equation rendering remains mandatory.
 
-## 16. File and submission package defaults
+## 17. File and submission package defaults
 
 When no journal is specified, keep a clean, portable, editable working package:
 - Main manuscript: editable DOCX or LaTeX source (use the project's existing author workflow; avoid unnecessary conversion).
@@ -249,7 +249,7 @@ Use descriptive, stable working names such as Manuscript_MainText_v01.docx, Figu
 
 For a review-ready working manuscript, use a readable, editable layout with consistent heading styles, page numbers and line numbers where useful. Avoid imitating a publisher's final typeset layout before the journal is selected.
 
-## 17. Cross-document quality checks
+## 18. Cross-document quality checks
 
 Before a full draft is called internally complete, check:
 - Title and abstract match the final research question, methods and results.
@@ -268,7 +268,7 @@ Before a full draft is called internally complete, check:
 
 A baseline audit reports PASS, FAIL, NEEDS_AUTHOR_INPUT, NOT_APPLICABLE or NOT_CHECKED. NOT_CHECKED is never a pass.
 
-## 18. Official foundations and scope
+## 19. Official foundations and scope
 
 This baseline draws on cross-disciplinary principles rather than treating one publisher's house style as universal. Reference foundations include:
 - ICMJE Recommendations (updated January 2026; biomedical in scope but useful for general principles of IMRaD structure, methods, results, references, tables, figures, units and abbreviations): https://www.icmje.org/recommendations/
