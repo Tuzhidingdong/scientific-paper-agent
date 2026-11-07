@@ -567,6 +567,9 @@ def test_worker_handoff_exposes_mandatory_figure_quality_gate(tmp_path: Path) ->
     packet = bridge.inspect(receipt["handoff_id"])
     assert packet["quality_gates"]["figure_qc_report_required"] is True
     assert packet["quality_gates"]["no_direct_savefig_delivery"] is True
+    assert packet["quality_gates"]["shared_style"] == "styles/smaf_publication.mplstyle"
+    assert packet["quality_gates"]["shared_style_before_artists"] is True
+    assert packet["quality_gates"]["source_script_must_call_export_figure"] is True
 
 
 def test_figure_filename_is_detected_even_outside_figures_folder_and_labelled_other(tmp_path: Path) -> None:
