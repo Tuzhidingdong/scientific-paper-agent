@@ -1,0 +1,59 @@
+# SMAF publication style v1.0
+# Apply with: plt.style.use("styles/smaf_publication.mplstyle")
+# Physical figure dimensions must be set explicitly by the figure specification.
+# This file controls appearance, not scientific content.
+
+font.family: sans-serif
+font.sans-serif: Arial, Helvetica, Liberation Sans, DejaVu Sans
+font.size: 7
+text.color: #000000
+axes.labelcolor: #000000
+xtick.color: #000000
+ytick.color: #000000
+
+axes.labelsize: 7
+axes.titlesize: 7
+xtick.labelsize: 6
+ytick.labelsize: 6
+legend.fontsize: 6
+figure.titlesize: 7
+
+axes.linewidth: 0.7
+lines.linewidth: 1.0
+lines.markersize: 4
+patch.linewidth: 0.7
+grid.linewidth: 0.5
+
+xtick.major.width: 0.7
+ytick.major.width: 0.7
+xtick.minor.width: 0.6
+ytick.minor.width: 0.6
+xtick.major.size: 3
+ytick.major.size: 3
+xtick.minor.size: 1.5
+ytick.minor.size: 1.5
+
+axes.grid: False
+axes.axisbelow: True
+axes.spines.top: False
+axes.spines.right: False
+axes.facecolor: white
+figure.facecolor: white
+savefig.facecolor: white
+savefig.edgecolor: white
+savefig.bbox: tight
+savefig.pad_inches: 0.03
+savefig.dpi: 600
+
+legend.frameon: False
+legend.borderaxespad: 0.4
+legend.handlelength: 2.0
+legend.handletextpad: 0.5
+legend.labelspacing: 0.35
+
+axes.prop_cycle: cycler('color', ['#0072B2', '#D55E00', '#009E73', '#CC79A7', '#E69F00', '#56B4E9', '#000000'])
+image.cmap: viridis
+
+pdf.fonttype: 42
+ps.fonttype: 42
+svg.fonttype: none
