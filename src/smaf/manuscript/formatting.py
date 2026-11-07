@@ -68,15 +68,156 @@ def _set_font(style: Any, size: int, bold: bool, italic: bool) -> None:
         fonts.set(qn(f"w:{key}"), FONT)
 
 
-def _clear_theme_decoration(document: Any) -> None:
-    # Word's built-in Title/Intense Quote styles may carry theme-coloured borders.
+def _document_xml_roots(document: Any):
+    """Yield each XML part once, including hyperlink, header, footer and text-box stories."""
+    seen: set[int] = set()
+    for part in document.part.package.parts:
+        root = getattr(part, "_element", None)
+        if root is not None and id(root) not in seen:
+            seen.add(id(root))
+            yield root
+
+
+def _set_explicit_run_properties(r_pr: Any, size_pt: float | None = None) -> None:
+    """Remove theme-dependent typography and write explicit black/TNR properties."""
+    fonts = r_pr.find(qn("w:rFonts"))
+    if fonts is None:
+        fonts = OxmlElement("w:rFonts")
+        r_pr.insert(0, fonts)
+    for key in ("ascii", "hAnsi", "eastAsia", "cs"):
+        fonts.set(qn(f"w:{key}"), FONT)
+    for key in ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme"):
+        fonts.attrib.pop(qn(f"w:{key}"), None)
+
+    colour = r_pr.find(qn("w:color"))
+    if colour is None:
+        colour = OxmlElement("w:color")
+        r_pr.append(colour)
+    colour.attrib.clear()
+    colour.set(qn("w:val"), "000000")
+
+    for tag in ("w:highlight", "w:shd", "w:effect", "w:shadow"):
+        node = r_pr.find(qn(tag))
+        if node is not None:
+            r_pr.remove(node)
+
+    if size_pt is not None:
+        half_points = str(round(float(size_pt) * 2))
+        for tag in ("w:sz", "w:szCs"):
+            node = r_pr.find(qn(tag))
+            if node is None:
+                node = OxmlElement(tag)
+                r_pr.append(node)
+            node.set(qn("w:val"), half_points)
+
+
+def _style_name_by_id(document: Any) -> dict[str, str]:
+    return {style.style_id: style.name for style in document.styles}
+
+
+def _paragraph_style_name(paragraph_node: Any, style_names: dict[str, str]) -> str:
+    p_pr = paragraph_node.find(qn("w:pPr"))
+    p_style = p_pr.find(qn("w:pStyle")) if p_pr is not None else None
+    style_id = p_style.get(qn("w:val")) if p_style is not None else None
+    return style_names.get(style_id, "Normal")
+
+
+def _expected_size_for_style(style_name: str) -> int:
+    if style_name == "Title":
+        return 14
+    if style_name in {"Header", "Footer"}:
+        return 10
+    return 12
+
+
+def _normalise_document_xml(document: Any) -> None:
+    """Apply deterministic typography to every text run, including hyperlink runs.
+
+    python-docx's Paragraph.runs omits runs nested inside w:hyperlink. This XML-level
+    pass deliberately covers every WordprocessingML story part instead.
+    """
     for style in document.styles:
-        p_pr = style._element.pPr
-        if p_pr is not None:
+        r_pr = style._element.rPr
+        if r_pr is not None:
+            _set_explicit_run_properties(r_pr)
+
+    style_names = _style_name_by_id(document)
+    for root in _document_xml_roots(document):
+        for paragraph_node in root.iter(qn("w:p")):
+            p_pr = paragraph_node.find(qn("w:pPr"))
+            if p_pr is not None:
+                for tag in ("w:pBdr", "w:shd"):
+                    node = p_pr.find(qn(tag))
+                    if node is not None:
+                        p_pr.remove(node)
+            style_name = _paragraph_style_name(paragraph_node, style_names)
+            size = _expected_size_for_style(style_name)
+            for run_node in paragraph_node.iter(qn("w:r")):
+                r_pr = run_node.find(qn("w:rPr"))
+                if r_pr is None:
+                    r_pr = OxmlElement("w:rPr")
+                    run_node.insert(0, r_pr)
+                _set_explicit_run_properties(r_pr, size)
+
+
+def _xml_run_format_errors(document: Any) -> list[str]:
+    """Inspect actual XML runs, including hyperlinks that python-docx omits from .runs."""
+    errors: list[str] = []
+    style_names = _style_name_by_id(document)
+    for root in _document_xml_roots(document):
+        for paragraph_node in root.iter(qn("w:p")):
+            style_name = _paragraph_style_name(paragraph_node, style_names)
+            expected_size = _expected_size_for_style(style_name) * 2
+            for run_node in paragraph_node.iter(qn("w:r")):
+                r_pr = run_node.find(qn("w:rPr"))
+                text_value = "".join(node.text or "" for node in run_node.iter(qn("w:t")))
+                excerpt = text_value[:25] or "[field/non-text run]"
+                if r_pr is None:
+                    errors.append(f"run has no explicit rPr: {excerpt}")
+                    continue
+                fonts = r_pr.find(qn("w:rFonts"))
+                if fonts is None:
+                    errors.append(f"run has no explicit font family: {excerpt}")
+                else:
+                    for key in ("ascii", "hAnsi", "eastAsia", "cs"):
+                        if fonts.get(qn(f"w:{key}")) != FONT:
+                            errors.append(f"run {key} font is not {FONT}: {excerpt}")
+                    if any(fonts.get(qn(f"w:{key}")) for key in (
+                        "asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme"
+                    )):
+                        errors.append(f"run still uses a theme font: {excerpt}")
+                colour = r_pr.find(qn("w:color"))
+                if (
+                    colour is None
+                    or colour.get(qn("w:val"), "").upper() != "000000"
+                    or any(colour.get(qn(f"w:{key}")) for key in ("themeColor", "themeTint", "themeShade"))
+                ):
+                    errors.append(f"run is not explicitly pure black: {excerpt}")
+                size = r_pr.find(qn("w:sz"))
+                size_cs = r_pr.find(qn("w:szCs"))
+                if (
+                    size is None or size.get(qn("w:val")) != str(expected_size)
+                    or size_cs is None or size_cs.get(qn("w:val")) != str(expected_size)
+                ):
+                    errors.append(f"run size is not {expected_size / 2:g} pt: {excerpt}")
+                if any(r_pr.find(qn(tag)) is not None for tag in ("w:highlight", "w:shd")):
+                    errors.append(f"run has text highlight/shading: {excerpt}")
+    return errors
+
+
+def _clear_theme_decoration(document: Any) -> None:
+    # Theme decorations can live in styles, direct paragraph properties or story parts.
+    for root in _document_xml_roots(document):
+        for paragraph_properties in root.iter(qn("w:pPr")):
             for tag in ("w:pBdr", "w:shd", "w:contextualSpacing"):
-                element = p_pr.find(qn(tag))
+                element = paragraph_properties.find(qn(tag))
                 if element is not None:
-                    p_pr.remove(element)
+                    paragraph_properties.remove(element)
+        for run_properties in root.iter(qn("w:rPr")):
+            for tag in ("w:highlight", "w:shd", "w:effect", "w:shadow"):
+                element = run_properties.find(qn(tag))
+                if element is not None:
+                    run_properties.remove(element)
 
 
 def _configure_styles(document: Any) -> None:
@@ -223,7 +364,31 @@ def create_template(output: str | Path, force: bool = False) -> Path:
     doc.add_paragraph("[Insert verified references using stable citation records.]", style="SMAF References")
     # Figures and tables are inserted next to their first in-text citation,
     # never collected as a detached caption-only block at the document end.
+    _normalise_document_xml(doc)
     doc.save(target)
+    return target
+
+
+def normalise_document_file(source: str | Path, output: str | Path) -> Path:
+    """Create a new DOCX with deterministic GENERAL_BASELINE text typography."""
+    source_path = Path(source).expanduser().resolve()
+    target = Path(output).expanduser().resolve()
+    if not source_path.is_file():
+        raise FileNotFoundError(source_path)
+    if source_path == target:
+        raise ValueError("Normalisation must write a new DOCX; the source file is never overwritten.")
+    if target.exists():
+        raise FileExistsError(f"Refusing to overwrite {target}. Choose a new output path.")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    document = Document(source_path)
+    _configure_styles(document)
+    _normalise_document_xml(document)
+    document.save(target)
+    checked = Document(target)
+    errors = _xml_run_format_errors(checked)
+    if errors:
+        target.unlink(missing_ok=True)
+        raise ValueError("DOCX typography normalisation failed: " + "; ".join(errors[:10]))
     return target
 
 
@@ -362,6 +527,11 @@ def audit_document(path: str | Path) -> dict[str, Any]:
             hyperlink_errors.append(f"{name}: expected Times New Roman and black")
     add("Hyperlink styles are Times New Roman and black", not hyperlink_errors,
         "; ".join(hyperlink_errors) or "Hyperlink and followed-hyperlink styles are explicitly black.")
+
+    xml_run_errors = _xml_run_format_errors(doc)
+    add("All XML text runs, including hyperlinks, are explicitly Times New Roman, black and correctly sized",
+        not xml_run_errors,
+        "; ".join(xml_run_errors[:30]) or "Every text run in all Word story parts has explicit baseline typography.")
 
     decorations = []
     for style in doc.styles:
@@ -585,8 +755,24 @@ def insert_figure_after_first_citation(
     caption_para.add_run(caption.strip())
 
     target.parent.mkdir(parents=True, exist_ok=True)
+    _normalise_document_xml(doc)
     doc.save(target)
     return target
+
+
+def normalise_main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Apply deterministic GENERAL_BASELINE typography to a new DOCX copy."
+    )
+    parser.add_argument("document")
+    parser.add_argument("--output", required=True, help="New DOCX path; the source is never overwritten.")
+    args = parser.parse_args()
+    try:
+        print(f"Created: {normalise_document_file(args.document, args.output)}")
+        return 0
+    except (OSError, ValueError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
 
 
 def insert_figure_main() -> int:
