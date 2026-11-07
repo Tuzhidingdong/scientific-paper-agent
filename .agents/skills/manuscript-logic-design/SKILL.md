@@ -15,7 +15,7 @@ This Skill governs the most important author-facing stage of a new paper: decidi
 
 ## Default writing standard when no journal is specified
 
-If the author has not named a publisher or journal, use docs/cross_publisher_manuscript_baseline.md automatically in GENERAL_BASELINE mode. Do not block logic design or writing while waiting for a journal choice. For original research, propose an IMRaD-based structure by default, adapted to the actual study type; use the baseline rules for title, abstract, keywords, section logic, SI and file organisation. Keep citation rendering provisional and references stored with stable keys so a later journal style can be applied without rewriting scientific content. Never claim compliance with a named journal until its official instructions have been checked.
+If the author has not named a publisher or journal, use docs/cross_publisher_manuscript_baseline.md and docs/manuscript_formatting_standard.md automatically in GENERAL_BASELINE mode. Do not block logic design or writing while waiting for a journal choice. For original research, propose an IMRaD-based structure by default, adapted to the actual study type; use the baseline rules for title, abstract, keywords, section logic, SI and file organisation. Keep citation rendering provisional and references stored with stable keys so a later journal style can be applied without rewriting scientific content. Never claim compliance with a named journal until its official instructions have been checked.
 
 ## Non-negotiable sequence
 
@@ -79,6 +79,12 @@ When the author requests a change:
 5. Ask for approval only when presenting the revised proposal; never infer approval from silence or a request to make changes.
 
 If a requested substitution weakens the evidence, say so and propose alternatives. The author's choice controls inclusion, but the system must not falsely state that the new asset proves a claim it does not support.
+
+## Figure production and manuscript placement gates
+
+After the author approves the latest blueprint, every planned figure is produced only from its mapped source assets and saved plotting script. Before writing a plotting script, read `docs/scientific_figure_standard.md` and `docs/scientific_figure_qc.md`; load `styles/smaf_publication.mplstyle` before creating plot artists. Deliverable Matplotlib figures must use `smaf.figures.quality.export_figure`; raw `savefig` exports are prohibited. The runtime bridge blocks a Figure handoff unless the PDF, SVG, TIFF, PNG, QC report and source script are present and the report passes.
+
+When drafting the manuscript, insert each figure directly after the first paragraph that cites it by using `smaf-manuscript-insert-figure`. The picture paragraph must be kept with its caption and the caption kept together; do not place a detached list of captions or move every figure to the end. Run `smaf-manuscript-qc` and visually inspect the rendered pages after insertion.
 
 ## Approval and production boundary
 
