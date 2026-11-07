@@ -168,3 +168,33 @@ If the manuscript is generated or edited by an AI agent:
 4. fail the task when any baseline check fails; do not silently relax rules to make the file pass;
 5. preserve the prior manuscript version and record the changed file hash;
 6. state separately the machine QC result and the remaining visual-review items.
+
+## 6. Deterministic DOCX typography enforcement
+
+Typography is not an LLM preference. It is a fixed document-generation rule implemented in Python and WordprocessingML.
+
+The template generator and DOCX normaliser explicitly write:
+- Times New Roman into ascii, hAnsi, eastAsia and complex-script font slots;
+- pure black RGB (000000), with theme colour attributes removed;
+- the profile size into every text run (14 pt Title, 10 pt Header/Footer, 12 pt other manuscript text);
+- no theme font references, theme-colour references or text highlighting/shading;
+- no theme paragraph borders or paragraph shading.
+
+The XML-level pass covers all Word story parts and nested runs, including hyperlinks. This matters because python-docx Paragraph.runs does not expose all runs nested inside w:hyperlink elements. Setting the Hyperlink style alone is therefore not an adequate acceptance check.
+
+Commands:
+
+~~~powershell
+# Write a normalised copy; the source DOCX is never overwritten.
+smaf-manuscript-normalize Draft.docx --output Draft_Normalized.docx
+
+# Check the manuscript-content boundary and document class.
+smaf-manuscript-content-qc Draft_Normalized.docx --document-class manuscript_fragment
+
+# Check the GENERAL_BASELINE layout and typography.
+smaf-manuscript-qc Draft_Normalized.docx --json Draft_formatting_qc.json
+~~~
+
+The runtime bridge independently rejects Worker A DOCX manuscript outputs when any text run is not explicitly Times New Roman, pure black and correctly sized. It also rejects known internal QC/provenance/production text. Do not rely on a style name or a successful save operation as evidence that the final document is compliant.
+
+The content checker is deliberately conservative: it blocks known internal report material and can enforce the exact body shape of a figure_and_caption fragment. It cannot decide whether arbitrary prose is scientifically appropriate; article-type/scope checks and author review remain necessary.
