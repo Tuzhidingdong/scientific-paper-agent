@@ -63,6 +63,35 @@ Record an author decision only after the author has decided:
 
 The data registry and its decisions are append-only. Data registration does not automatically create dependency-graph nodes; connect only artifacts and outputs that genuinely depend on one another.
 
+### 3.1 Build and approve the manuscript blueprint before drafting
+
+For a new paper, run the deterministic inventory and supported extraction first. Then create a planning-only Change Request; Worker A must map materials and propose the paper structure without drafting manuscript paragraphs.
+
+```powershell
+smaf-inventory --root "E:\Research\Paper1" --output "E:\Research\Paper1\data\inventory\initial.jsonl"
+smaf-change create --project-root "E:\Research\Paper1" --request "Map all supplied materials and propose the manuscript blueprint only; do not draft prose." --task-type manuscript_blueprint --expect "A complete artifact map, methods map, paper outline and figure plan."
+```
+
+Worker A's proposal JSON should be saved inside the project, for example `plans/blueprints/proposals/proposal_v1.json`. Start from `templates/manuscript_blueprint.example.json`, then populate the exact registered artifact IDs. Every registered artifact must appear exactly once in `artifact_assignments`; use `proposed_role: unassigned` when its role is unclear. The proposal should map methods to their source documents/code/configuration/data, and each figure and panel to its actual source artifacts. Candidate novelty must be labelled as needing literature verification when that check has not been completed.
+
+Record and inspect the proposal:
+
+```powershell
+smaf-blueprint propose --project-root "E:\Research\Paper1" --file "plans\blueprints\proposals\proposal_v1.json"
+smaf-blueprint status --project-root "E:\Research\Paper1"
+smaf-blueprint show --project-root "E:\Research\Paper1" --blueprint-id MBP-...
+```
+
+After reviewing it, the author either approves it or requests changes:
+
+```powershell
+smaf-blueprint approve --project-root "E:\Research\Paper1" --blueprint-id MBP-... --decided-by author --author-approval --reason "I approve the research story and figure allocation."
+# Or:
+smaf-blueprint request-changes --project-root "E:\Research\Paper1" --blueprint-id MBP-... --decided-by author --author-approval --reason "Reorder the model comparison and external validation."
+```
+
+A revised blueprint is a new version. The newest version must be approved before Worker A writing tasks can be dispatched. The runtime bridge checks this at preparation and verifies that the same approved version is still current at collection. See docs/manuscript_blueprint.md. This guard applies to bridge-routed tasks; platform-specific host integration is still needed to guarantee that every local dispatch uses the bridge.
+
 ## 4. Maintain the dependency graph and propagate STALE
 
 Register nodes with stable IDs and semantic types:
