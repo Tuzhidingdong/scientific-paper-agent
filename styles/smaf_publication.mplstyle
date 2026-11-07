@@ -1,5 +1,5 @@
 # SMAF publication style v1.1 — strict defaults
-# Width profiles: 58, 89 or 183 mm; maximum height 230 mm.
+# Width profiles: 61, 89 or 183 mm; maximum height 230 mm.
 # QC rejects missing Arial, non-black text, non-7 pt text and in-plot titles.
 font.family: Arial
 font.sans-serif: Arial
