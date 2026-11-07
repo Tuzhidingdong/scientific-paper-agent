@@ -233,3 +233,102 @@ def test_qc_rejects_theme_blue_hyperlink_style(tmp_path: Path) -> None:
     report = audit_document(output)
     assert report["status"] == "FAIL"
     assert any("Hyperlink styles" in item["check"] for item in report["checks"])
+
+
+
+def test_xml_qc_sees_blue_hyperlink_run_and_normaliser_repairs_it(tmp_path: Path) -> None:
+    from docx.opc.constants import RELATIONSHIP_TYPE as RT
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from smaf.manuscript.formatting import normalise_document_file
+
+    source = create_template(tmp_path / "hyperlink_source.docx")
+    document = Document(source)
+    paragraph = next(p for p in document.paragraphs if p.text.startswith("[Write the abstract"))
+    relationship_id = document.part.relate_to(
+        "https://example.com", RT.HYPERLINK, is_external=True
+    )
+    hyperlink = OxmlElement("w:hyperlink")
+    hyperlink.set(qn("r:id"), relationship_id)
+    run = OxmlElement("w:r")
+    properties = OxmlElement("w:rPr")
+    fonts = OxmlElement("w:rFonts")
+    fonts.set(qn("w:ascii"), "Arial")
+    fonts.set(qn("w:hAnsi"), "Arial")
+    properties.append(fonts)
+    colour = OxmlElement("w:color")
+    colour.set(qn("w:val"), "0563C1")
+    colour.set(qn("w:themeColor"), "hyperlink")
+    properties.append(colour)
+    size = OxmlElement("w:sz")
+    size.set(qn("w:val"), "30")
+    properties.append(size)
+    run.append(properties)
+    text = OxmlElement("w:t")
+    text.text = "blue hyperlink"
+    run.append(text)
+    hyperlink.append(run)
+    paragraph._p.append(hyperlink)
+    document.save(source)
+
+    original_report = audit_document(source)
+    assert original_report["status"] == "FAIL"
+    assert any("XML text runs" in item["check"] for item in original_report["checks"])
+
+    normalised = normalise_document_file(source, tmp_path / "hyperlink_fixed.docx")
+    fixed_report = audit_document(normalised)
+    assert fixed_report["status"] == "PASS_WITH_VISUAL_REVIEW", fixed_report
+    assert "blue hyperlink" in "".join(
+        node.text or "" for part in Document(normalised).part.package.parts
+        if getattr(part, "_element", None) is not None
+        for node in part._element.iter(qn("w:t"))
+    )
+
+
+def test_manuscript_content_qc_rejects_internal_figure_certificate(tmp_path: Path) -> None:
+    from smaf.manuscript.formatting import audit_manuscript_content
+
+    output = tmp_path / "internal_report_in_manuscript.docx"
+    document = Document()
+    document.add_paragraph("SMAF Figure Quality Control & Provenance Certificate")
+    document.add_paragraph("QC Compliance Status PASS_WITH_VISUAL_REVIEW")
+    document.add_paragraph("Source Artifact IDs ART-9213b04efdf5bc87")
+    document.save(output)
+
+    report = audit_manuscript_content(output)
+    assert report["status"] == "FAIL"
+    assert len(report["errors"]) >= 3
+
+
+def test_figure_and_caption_document_class_rejects_unrequested_sections(tmp_path: Path) -> None:
+    from PIL import Image
+    from smaf.manuscript.formatting import audit_manuscript_content
+
+    output = tmp_path / "figure_with_extra_section.docx"
+    image_path = tmp_path / "figure.png"
+    Image.new("RGB", (80, 60), "white").save(image_path)
+    document = Document()
+    document.add_paragraph().add_run().add_picture(str(image_path))
+    document.add_paragraph("Figure 4. Machine-learning validation and metadynamics results.")
+    document.add_paragraph("2.4 Atomistic Insights into Phase Transition Dynamics")
+    document.save(output)
+
+    report = audit_manuscript_content(output, "figure_and_caption")
+    assert report["status"] == "FAIL"
+    assert any("non-caption body text" in item for item in report["errors"])
+
+
+def test_figure_and_caption_document_class_accepts_only_figure_and_caption(tmp_path: Path) -> None:
+    from PIL import Image
+    from smaf.manuscript.formatting import audit_manuscript_content
+
+    output = tmp_path / "figure_caption_only.docx"
+    image_path = tmp_path / "figure.png"
+    Image.new("RGB", (80, 60), "white").save(image_path)
+    document = Document()
+    document.add_paragraph().add_run().add_picture(str(image_path))
+    document.add_paragraph("Figure 4. Machine-learning validation and metadynamics results.")
+    document.save(output)
+
+    report = audit_manuscript_content(output, "figure_and_caption")
+    assert report["status"] == "PASS", report
