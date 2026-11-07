@@ -436,3 +436,127 @@ def test_blueprint_planning_handoff_cannot_return_manuscript_content(tmp_path: P
         output_files=[f"blueprint={proposal.name}"],
     )
     assert result["output_file_count"] == 1
+
+
+
+def _make_qc_passed_figure_outputs(root: Path) -> list[str]:
+    from PIL import Image
+
+    figure_dir = root / "figures"
+    figure_dir.mkdir(parents=True, exist_ok=True)
+    stem = figure_dir / "Figure_1"
+    width_mm, height_mm, dpi = 89.0, 30.0, 600
+    (stem.with_suffix(".pdf")).write_bytes(b"%PDF-1.4\n% placeholder for bridge gate test")
+    (stem.with_suffix(".svg")).write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>', encoding="utf-8"
+    )
+    expected_px = (round(width_mm / 25.4 * dpi), round(height_mm / 25.4 * dpi))
+    Image.new("RGB", expected_px, "white").save(stem.with_suffix(".tif"), dpi=(dpi, dpi))
+    Image.new("RGB", (120, 80), "white").save(stem.with_suffix(".png"))
+    script = figure_dir / "plot_1.py"
+    script.write_text("# deterministic test plotting script\n", encoding="utf-8")
+
+    report = {
+        "status": "PASS_WITH_VISUAL_REVIEW",
+        "profile": "single_column",
+        "width_mm": width_mm,
+        "height_mm": height_mm,
+        "font_family": "Arial",
+        "text_pt": 7.0,
+        "panel_label_pt": 8.0,
+        "text_colour": "#000000",
+        "raster_dpi": dpi,
+        "source_artifact_ids": ["ART-TEST-001"],
+        "source_hashes": ["a" * 64],
+        "figure_spec": {"figure_id": "Figure_1", "panels": ["a"]},
+        "source_script": "figures/plot_1.py",
+        "files": {
+            "pdf": "figures/Figure_1.pdf",
+            "svg": "figures/Figure_1.svg",
+            "tif": "figures/Figure_1.tif",
+            "png": "figures/Figure_1.png",
+        },
+        "visual_review": "NEEDS_VISUAL_REVIEW",
+    }
+    stem.with_suffix(".qc.json").write_text(json.dumps(report), encoding="utf-8")
+    return [
+        "figure=figures/Figure_1.pdf",
+        "figure=figures/Figure_1.svg",
+        "figure=figures/Figure_1.tif",
+        "figure=figures/Figure_1.png",
+        "other=figures/Figure_1.qc.json",
+        "script=figures/plot_1.py",
+    ]
+
+
+def test_figure_output_without_qc_report_is_blocked_even_when_labelled_other(tmp_path: Path) -> None:
+    root, request_id = _project(tmp_path)
+    bridge = SMAFBridge(root)
+    receipt = bridge.prepare(
+        request_id=request_id, target="opencode",
+        objective="Produce the requested Figure 4 for the paper.",
+    )
+    figure = root / "figures" / "Figure_4.png"
+    figure.parent.mkdir(parents=True)
+    figure.write_bytes(b"raw savefig result")
+    with pytest.raises(PermissionError, match="FIGURE_QC_GATE"):
+        bridge.complete(
+            handoff_id=receipt["handoff_id"],
+            status="completed",
+            summary="Created Figure 4.",
+            output_files=[f"other=figures/{figure.name}"],
+        )
+    result_path = root / "tasks" / "handoffs" / "results" / f"{receipt['handoff_id']}.json"
+    assert not result_path.exists()
+
+
+def test_figure_output_requires_complete_matching_qc_bundle(tmp_path: Path) -> None:
+    root, request_id = _project(tmp_path)
+    bridge = SMAFBridge(root)
+    receipt = bridge.prepare(
+        request_id=request_id, target="opencode",
+        objective="Produce one validated publication figure.",
+    )
+    outputs = _make_qc_passed_figure_outputs(root)
+    completed = bridge.complete(
+        handoff_id=receipt["handoff_id"],
+        status="completed",
+        summary="Created Figure 1 with a passing QC report.",
+        output_files=outputs,
+    )
+    collected = bridge.collect(receipt["handoff_id"])
+    assert completed["output_file_count"] == len(outputs)
+    assert collected["verification"]["figure_qc_reports_verified"] == ["figures/Figure_1.qc.json"]
+    assert collected["verification"]["ready_for_antigravity_integration"] is True
+
+
+def test_figure_qc_gate_rejects_a_failed_report(tmp_path: Path) -> None:
+    root, request_id = _project(tmp_path)
+    bridge = SMAFBridge(root)
+    receipt = bridge.prepare(
+        request_id=request_id, target="opencode",
+        objective="Produce one invalid figure for the gate regression test.",
+    )
+    outputs = _make_qc_passed_figure_outputs(root)
+    report_path = root / "figures" / "Figure_1.qc.json"
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    report["status"] = "FAIL"
+    report_path.write_text(json.dumps(report), encoding="utf-8")
+    with pytest.raises(PermissionError, match="status must be PASS_WITH_VISUAL_REVIEW"):
+        bridge.complete(
+            handoff_id=receipt["handoff_id"], status="completed",
+            summary="Attempted to return a failed figure.",
+            output_files=outputs,
+        )
+
+
+def test_worker_handoff_exposes_mandatory_figure_quality_gate(tmp_path: Path) -> None:
+    root, request_id = _project(tmp_path)
+    bridge = SMAFBridge(root)
+    receipt = bridge.prepare(
+        request_id=request_id, target="worker_a",
+        objective="Draft the requested Results update.",
+    )
+    packet = bridge.inspect(receipt["handoff_id"])
+    assert packet["quality_gates"]["figure_qc_report_required"] is True
+    assert packet["quality_gates"]["no_direct_savefig_delivery"] is True
