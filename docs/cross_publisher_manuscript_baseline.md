@@ -225,6 +225,14 @@ For environmental/materials/chemistry/engineering work, identify relevant field-
 
 Do not apply a checklist simply because a keyword appears; assess actual study design and applicability.
 
+## 16. Default manuscript document formatting
+
+When no target journal is specified, apply `docs/manuscript_formatting_standard.md` and generate the editable manuscript using the `smaf-manuscript-template` command. Its mandatory defaults are Times New Roman 12 pt black (14 pt bold title), A4 portrait, single column, 1-inch margins, double line spacing, defined paragraph before/after spacing and first-line/hanging indents, three semantic heading levels, continuous line numbering and automatic page numbering. Do not allow theme-blue headings or hyperlinks. Use named Word styles rather than ad-hoc direct formatting.
+
+This working-draft typography is distinct from publication-ready figure artwork (Arial 7 pt) and standalone publication tables (Arial 7 pt). Tables embedded in the double-spaced review manuscript use Times New Roman 12 pt so they remain consistent with the manuscript text. The exact journal's official Word/LaTeX template overrides these defaults when a journal is selected.
+
+Run `smaf-manuscript-qc` after each full-document generation or formatting revision. Any mechanical failure blocks a GENERAL_BASELINE formatting pass; visual inspection of pagination, wrapping, table splits and equation rendering remains mandatory.
+
 ## 16. File and submission package defaults
 
 When no journal is specified, keep a clean, portable, editable working package:
