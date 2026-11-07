@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 MM_PER_INCH = 25.4
-WIDTHS_MM = {"one_third": 58.0, "single_column": 89.0, "double_column": 183.0}
+WIDTHS_MM = {"one_third": 61.0, "single_column": 89.0, "double_column": 183.0}
 MAX_HEIGHT_MM = 230.0
 TEXT_PT = 7.0
 PANEL_PT = 8.0
