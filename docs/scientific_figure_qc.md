@@ -79,3 +79,35 @@ This verifies that the QC report and required output files exist and that TIFF D
 ## Important limitations
 
 The checker currently validates Matplotlib Figure objects. It does not automatically validate figures exported by Origin, Excel, Illustrator or arbitrary third-party software. Such figures must be imported into the project, checked against the written standard, and manually reviewed; they must not be reported as machine-QC-passed.
+
+
+## Mandatory execution gate (not a reminder)
+
+A figure is not a deliverable merely because a plotting script ran or an image file exists.
+
+1. Read `docs/scientific_figure_standard.md` and this guide before writing or changing plotting code.
+2. Load `styles/smaf_publication.mplstyle` before creating the first artist.
+3. Create the figure using its source data and FigureSpec. Do not use direct `fig.savefig()`, `plt.savefig()`, PIL export or another unvalidated path for any deliverable Matplotlib figure.
+4. Export only through `smaf.figures.quality.export_figure`. It validates the live Matplotlib Figure **before** writing PDF, SVG, TIFF and PNG outputs and creates the companion `.qc.json` report.
+5. Run `smaf-figure-qc --report figures/Figure_N.qc.json` and inspect the preview at the intended manuscript size. Machine PASS never replaces human visual review.
+6. Include all four exports, the matching `.qc.json` report and the source plotting script in the Worker A/OpenCode result packet. Use `figure=...` for the figure and normal output kinds for its companion files.
+7. Insert the QC-passed TIFF/PNG after the first in-text citation using `smaf-manuscript-insert-figure`; do not append all figures to the end of the manuscript.
+
+### Runtime enforcement
+
+The `smaf-bridge complete` and `smaf-bridge collect` operations inspect every figure-like output (including a figure file placed in a `figures/` folder or named `Figure_N`, even when incorrectly labelled `other`). They require:
+
+- sibling PDF, SVG, TIFF and PNG files;
+- a sibling `.qc.json` included in the same handoff, with status `PASS_WITH_VISUAL_REVIEW`;
+- valid profile/physical dimensions, maximum 230 mm height, Arial 7 pt/8 pt panel labels, black text declaration and at least 600 dpi;
+- TIFF readability, RGB/RGBA mode, DPI metadata and pixel dimensions;
+- non-empty FigureSpec, source artifact IDs and corresponding SHA-256 values;
+- the source plotting script included in the handoff.
+
+A missing, failing, mismatched or malformed report raises a hard error before the result record is written. Changing the output kind from `figure` to `other` does not bypass detection. Collection repeats the checks after verifying output hashes, so modifying a report or figure after completion also blocks integration.
+
+This gate enforces the Matplotlib deliverable route. External tools (Origin, Illustrator, Excel or third-party renderers) are not machine-certified by this validator; do not label them machine-QC-passed. They require a documented human/external-tool inspection route and must not be passed off as a Matplotlib QC result.
+
+### Root cause addressed
+
+Previously, the plotting rules lived in Skills and documentation, while `export_figure` and the `smaf-figure-qc` command were opt-in utilities. The bridge checked output existence and hashes but did not require a QC report. A worker could therefore bypass the approved exporter with raw `savefig` and still return the image successfully. The runtime gate above closes that gap at result completion and collection; the Skill instructions alone are not treated as enforcement.
