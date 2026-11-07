@@ -346,6 +346,25 @@ def test_model_token_usage_must_be_paired_nonnegative_and_not_fabricated_for_loc
         )
 
 
+def test_worker_a_writing_handoff_requires_manuscript_output_contract(tmp_path: Path) -> None:
+    root, _ = _project(tmp_path)
+    state = ProjectState(root)
+    request = state.create_change_request(
+        user_request="Draft the requested Results section.",
+        task_type="draft_section",
+        scope={"manuscript_locations": ["Results"]},
+    )
+    state.transition_change_request(
+        request["request_id"], new_status="in_progress", reason="Ready for scoped writing."
+    )
+    with pytest.raises(ValueError, match="declare manuscript_output_contract"):
+        SMAFBridge(root).prepare(
+            request_id=request["request_id"],
+            target="worker_a",
+            objective="Draft the Results section.",
+        )
+
+
 def test_worker_a_writing_handoff_requires_and_pins_current_approved_blueprint(tmp_path: Path) -> None:
     root, _ = _project(tmp_path)
     state = ProjectState(root)
@@ -354,6 +373,15 @@ def test_worker_a_writing_handoff_requires_and_pins_current_approved_blueprint(t
         task_type="draft_section",
         scope={"artifact_ids": [], "manuscript_locations": ["Results"]},
         expected_outputs=["manuscript patch"],
+        manuscript_output_contract={
+            "document_class": "academic_section",
+            "article_type": "original_research",
+            "requested_components": ["results"],
+            "explicit_exclusions": [],
+            "journal_profile": None,
+            "no_unrequested_components": True,
+            "no_internal_production_or_audit_material": True,
+        },
     )
     state.transition_change_request(
         request["request_id"], new_status="in_progress", reason="Ready for scoped drafting."
