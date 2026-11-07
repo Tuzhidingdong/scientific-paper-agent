@@ -71,7 +71,8 @@ Install with python -m pip install -e ".[dev,validation]":
 - smaf-dependency add-node|add-edge|remove-edge|mark-current|status — explicit dependency graph.
 - smaf-impact — deterministic STALE propagation to reachable downstream nodes.
 - smaf-register-data, smaf-data-status and smaf-data-decide — immutable data intake and decision history.
-- smaf-blueprint propose|show|list|status|approve|request-changes — source-linked paper outline, artifact/method/figure mapping and append-only author approval.\n- smaf-interpretation record|show|list|status — persist and reuse model-assisted image/document interpretations without repeating the model call.
+- smaf-blueprint propose|show|list|status|approve|request-changes — source-linked paper outline, artifact/method/figure mapping and append-only author approval.
+- smaf-interpretation record|show|list|status — persist and reuse model-assisted image/document interpretations without repeating the model call.
 - smaf-inventory — file inventory, SHA-256 and conservative format hints.
 - smaf-audit-submission — existing submission-package mechanical checks.
 - smaf-bridge prepare|inspect|complete|collect — low-overhead task/result protocol between Antigravity, OpenCode and Workers.
