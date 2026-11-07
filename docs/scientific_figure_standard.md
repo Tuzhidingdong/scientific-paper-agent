@@ -1,54 +1,42 @@
-# SMAF Scientific Figure Standard v1.0
+# SMAF Scientific Figure and Table Standard v1.1
 
-**Status:** Framework-wide default profile  
-**Primary reference:** Nature Portfolio figure guidance  
-**Compatibility intent:** Broadly compatible with common requirements from Nature Portfolio, Elsevier, ACS and Wiley. This is a conservative SMAF house standard, not a claim that every publisher mandates identical numerical values.
+**Mandatory SMAF house style.** Nature Portfolio guidance is the primary visual reference. This is a strict common default, not a claim that all publishers impose identical values. The exact target journal's current official rules override only the conflicting property, and every override must be recorded.
 
-## 1. Scope and precedence
+## 1. Hard defaults
 
-This standard governs the appearance and technical preparation of every figure generated for an SMAF manuscript: typography, colour, dimensions, line work, axes, panel layout, image resolution, export and source-file retention. It does not decide which scientific result belongs in a figure.
+- Typeface: **Arial only**. No silent font substitution. If Arial is unavailable, generation fails.
+- All text: **exactly 7 pt, pure black (#000000)**. This includes axes, ticks, legends, annotations, colour bars, scale-bar labels, table content and footnotes.
+- Sole exception: panel labels are **8 pt, bold, black Arial**.
+- White background. No gradients, shadows, decorative borders or coloured text.
+- No overall title inside the plotting area by default. Put the descriptive title and explanation in the manuscript caption.
+- Data series use the approved Wong palette. Text remains black regardless of data-series colours.
+- Compose at final physical dimensions. Do not shrink text to make an overcrowded figure fit.
 
-Apply rules in this order:
+## 2. Figure width and height
 
-1. Research integrity and image/data provenance requirements are non-negotiable.
-2. The selected journal's current official instructions override this profile only where they explicitly differ.
-3. Otherwise, this SMAF profile applies to every figure, every worker and every plotting script.
-4. A deviation requires a recorded reason in the figure specification; silent local style changes are prohibited.
-
-Publisher requirements vary by journal and article type. Nature's 89/183 mm widths and 5–7 pt lettering are used as the default because they are explicit, practical reference dimensions. Elsevier's common 90/190 mm widths are close. The target journal must still be checked before final submission.
-
-## 2. Canvas and physical dimensions
-
-| Profile | Width | Intended use |
+| Profile | Width | Use |
 |---|---:|---|
-| Single column | 89 mm | One-column figure |
-| Double column | 183 mm | Full-width figure |
-| Intermediate | 120–136 mm | Only when the target layout requires it |
+| one_third | **58 mm** | Narrow one-third-page/column-width figure |
+| single_column | **89 mm** | Standard single-column figure |
+| double_column | **183 mm** | Full-width, two-column figure |
 
-- Default maximum figure height: 170 mm, unless the target journal specifies otherwise.
-- Specify dimensions in millimetres or inches in the figure specification; do not rely on arbitrary pixel dimensions.
-- Compose the figure at its intended final publication size. Do not create oversized artwork and rely on later reduction.
-- Multi-panel figures must use a consistent panel grid, aligned axes where scientifically appropriate, consistent spacing and panel labels in reading order.
-- Remove unnecessary whitespace, but do not crop labels, uncertainty bars, scale bars or data.
+- SMAF default maximum height: **230 mm**. This is deliberately more generous than many journal page-area limits; a stricter target-journal limit takes precedence.
+- Select one of the three named width profiles. An intermediate width requires a recorded journal requirement or layout justification.
+- Record profile, width and height in the FigureSpec. Use physical units, not arbitrary pixel sizes.
+- Multi-panel figures use a consistent grid, aligned axes where appropriate, even spacing and reading order left-to-right, top-to-bottom.
+- Do not use tight bounding-box export to silently alter the specified physical dimensions. Control margins within the canvas.
 
-## 3. Typography
+## 3. Typography and panel labels
 
-- Primary typeface: Arial.
-- Permitted fallback when Arial is unavailable: Helvetica, Liberation Sans. Record the actual font used. Do not mix typefaces within a figure.
-- Use sans-serif type for all ordinary labels, ticks, legends and annotations.
-- Standard text size: 7 pt at final physical size.
-- Minimum text size: 5 pt. Anything smaller fails quality control.
-- Panel labels: lowercase bold a, b, c, etc., 8 pt, placed consistently.
-- Use proper mathematical typesetting for Greek letters, superscripts, subscripts and scientific notation. Do not approximate symbols with visually similar characters.
-- Use black or near-black text. Do not use colour as decoration for labels.
-- Keep text editable in vector outputs. Do not convert text to outlines or rasterize it unnecessarily.
-- Embed TrueType fonts in PDF output (Matplotlib PDF font type 42). Keep SVG text as text where possible.
+- Arial only. If the font cannot be located, fail with FONT_NOT_AVAILABLE. Do not silently fall back to Helvetica, Liberation Sans or DejaVu Sans.
+- All visible text objects are 7 pt black, including axis labels, tick labels, legends, annotations, colour-bar labels and scale-bar text.
+- Panel labels are lowercase a, b, c ...; Arial 8 pt bold black; placed consistently at the upper-left of each panel without obscuring data.
+- Mathematical notation must use correct Greek letters, superscripts, subscripts and scientific notation while preserving the required rendered size.
+- PDF must embed TrueType fonts (Matplotlib PDF/PS font type 42); SVG text should remain editable text.
 
 ## 4. Colour
 
-### 4.1 Default categorical palette
-
-Use the Wong colour-blind-friendly palette as the default categorical palette:
+Default categorical palette (Wong colour-blind-friendly palette):
 
 | Name | Hex |
 |---|---|
@@ -61,121 +49,117 @@ Use the Wong colour-blind-friendly palette as the default categorical palette:
 | Vermilion | #D55E00 |
 | Reddish purple | #CC79A7 |
 
-Use only as many colours as needed. Do not use the palette as a requirement to make every figure colourful.
-
-### 4.2 Colour assignment rules
-
-- The same sample, material, treatment, simulation condition or model must retain the same colour throughout a manuscript.
-- Maintain a project-level colour mapping for recurring entities; do not reassign colours independently in each figure.
-- Do not rely on hue alone: combine colour with marker shape, line style, fill or position where series must remain distinguishable.
-- Check contrast against a white background and simulate common colour-vision deficiencies where practical.
+- Use only as many colours as needed. Assign colours by sample/material/condition identity, not by incidental plotting order.
+- Keep the same entity colour across every figure in a manuscript; maintain a project-level colour mapping.
+- Combine colour with marker shape or line style where needed. Do not rely on hue alone.
 - Avoid red/green-only contrasts and rainbow/jet maps.
-- For continuous data, use a perceptually ordered, colour-vision-aware sequential or diverging map appropriate to the data. State the scale meaning and units.
-- Do not use coloured text, gradients, shadows or decorative colour effects by default.
-- RGB is the default working/export colour space. Convert only when the target journal or production workflow explicitly requires another colour space.
+- Continuous data use perceptually ordered sequential/diverging maps appropriate to the variable (default sequential: viridis). Colour bars identify quantity and unit.
+- Text is never coloured. White background is mandatory.
 
-## 5. Lines, markers and axes
+## 5. Lines, axes, legends and statistics
 
 | Element | Default |
 |---|---:|
 | Data lines | 1.0 pt |
-| Axis and tick lines | 0.7 pt |
-| Minimum line width | 0.25 pt |
-| Marker size | 4 pt |
-| Error-bar cap size | 2.5 pt |
+| Axis spines | 0.7 pt |
+| Major/minor ticks | 0.7 / 0.6 pt |
+| Minimum meaningful line | 0.25 pt |
+| Markers | 4 pt |
+| Error-bar caps | 2.5 pt |
 
-- Use solid lines by default; use dashed/dotted styles only to distinguish series or encode a meaningful category.
-- Axis lines and tick marks must be visible.
-- Label every quantitative axis with the measured quantity and unit, e.g. Current density (mA cm−2). Use accepted SI or field-standard notation consistently.
-- Do not omit units, use ambiguous abbreviations, or place units only in the legend when they belong on the axis.
-- Tick labels must be legible and use sensible significant figures. Avoid excessive tick density and unnecessary decimal places.
-- Do not truncate axes or manipulate axis limits to exaggerate effects. Any non-zero baseline, broken axis, log scale or other non-obvious transformation must be scientifically justified and clearly indicated.
-- Background gridlines are off by default. Add subtle gridlines only when they materially improve quantitative reading.
-- Do not add chart titles inside the plotting area by default; use the manuscript caption unless a title is necessary to interpret a standalone graphic.
-- Legends must not cover data. Remove redundant legend entries and unnecessary frames.
+- Solid lines by default; dashed/dotted lines only encode meaningful distinctions.
+- Every quantitative axis identifies quantity and unit, e.g. Current density (mA cm⁻²). No unexplained abbreviations or missing units.
+- Tick values use sensible significant figures; avoid unnecessary decimals and overcrowding.
+- No misleading truncation, broken axes or arbitrary limits. Log scales and non-zero baselines require scientific justification and clear indication.
+- Gridlines off by default. Add only sparse, subtle gridlines when they improve quantitative reading.
+- No in-plot title by default. Use the manuscript caption.
+- Legends must not obscure data; remove redundant entries and frames.
+- Error bars must represent actual SD, SEM, confidence intervals or another defined statistic. State the definition and sample size n in the caption. Distinguish independent from technical replicates.
+- Do not add unsupported smoothing, fits, uncertainty bands, significance markers or interpolated data.
 
-## 6. Statistical and uncertainty presentation
+## 6. Raster images and microscopy
 
-- Error bars must correspond to the actual reported statistic (SD, SEM, confidence interval or other interval); define them in the caption.
-- State exact sample size n and distinguish independent replicates from technical repeats where relevant.
-- Do not add error bars, smoothing, fitted curves, significance markers or confidence bands unless supported by the source data and analysis record.
-- Statistical annotations must identify the comparison and use a consistent notation; exact values should be reported where required by the journal or appropriate to the analysis.
-- Plot individual observations where useful and avoid bar charts that conceal distributions when a more informative representation is suitable.
+- Photographic/microscopy raster components: minimum 300 dpi at final placed size.
+- Mixed raster/vector compositions: minimum 500 dpi for raster components if flattened; prefer vector PDF/SVG with original high-resolution raster embedded.
+- Pure line-art raster fallback: minimum 1000 dpi; vector is preferred.
+- Default TIFF export: 600 dpi, RGB. A stricter journal-specific resolution/colour mode overrides this.
+- Never claim resolution has improved by upscaling. Preserve original image data and record all processing.
+- Brightness/contrast adjustments must be uniform and recorded. Never add, remove, move, conceal or selectively enhance scientific features.
+- Use calibrated scale bars rather than magnification labels. Never infer calibration visually.
+- Identify joins, crops and composite regions. Do not make separate fields/exposures appear continuous.
 
-## 7. Raster images, microscopy and composite figures
+## 7. Required figure deliverables
 
-- Photographic and microscopy content: at least 300 dpi at final physical size.
-- Mixed raster/vector artwork: at least 500 dpi for raster components when exported as a raster composite; prefer vector PDF/SVG with original high-resolution raster images embedded.
-- Pure line art raster fallback: at least 1000 dpi. Vector is preferred for plots, text and diagrams.
-- Do not artificially upscale a low-resolution image and claim that its effective resolution has improved.
-- Preserve original image data. Brightness, contrast or colour adjustments must be applied transparently and must not obscure, remove, move, add or selectively enhance scientific features.
-- Use scale bars rather than magnification labels. Keep scale bars and labels editable/separate from the original image where feasible.
-- Identify joins, crops or composite regions clearly; do not make unrelated fields/exposures appear to be one continuous image.
-- Do not remove background features or selectively process regions to make a result appear stronger.
+Every figure must retain:
+1. Editable plotting source.
+2. Source artifact IDs, file hashes, selected columns/ranges and transformation parameters.
+3. FigureSpec and approved deviations.
+4. PDF vector master for plots/diagrams, with embedded TrueType fonts.
+5. SVG editable vector/text output where applicable.
+6. **TIFF raster deliverable, default 600 dpi RGB.**
+7. PNG preview (not the publication master).
+8. Generation record: software versions, actual font, dimensions, DPI, source hashes and warnings.
+9. QC report with PASS/FAIL/NEEDS_VISUAL_REVIEW states.
 
-## 8. Export and deliverables
+For image-only figures, PDF/SVG may embed raster content, but TIFF is still mandatory. Never use screenshots as master figures. Do not flatten vector elements unless required by the target journal.
 
-Every generated figure must retain:
-1. Editable plotting source (Python script/notebook or native source where appropriate).
-2. The source data/artifact IDs and hashes used to generate it.
-3. The figure specification and any non-default style overrides.
-4. A vector publication output: PDF and/or SVG for plots, diagrams and text.
-5. A high-resolution raster output when required: TIFF or PNG, with resolution appropriate to the content and target journal.
-6. A short generation record including software versions and any warnings.
+## 8. Figure titles and captions
 
-Default export settings:
-- PDF: embed TrueType fonts; use vector paths/text for vector elements.
-- SVG: preserve editable text where possible.
-- Raster: RGB, tightly cropped, 300 dpi minimum for photographs; use 500 dpi for mixed composites and 1000 dpi for pure line-art raster fallback.
-- Never use a screenshot as the master publication figure.
-- Do not flatten vector elements into a bitmap unless required by the target journal.
+- Do not put an overall title inside the figure by default.
+- The manuscript caption contains the figure number, concise descriptive lead sentence, panel-by-panel explanation, sample/condition definitions, abbreviations, units, statistical methods, n, error-bar meaning and relevant processing.
+- Artwork panel labels and caption panel references must match exactly.
+- In-plot text is limited to axes, legends, panel labels, scale bars and concise annotations needed to interpret data.
+- A title exception requires a documented reason in FigureSpec and journal review.
 
-## 9. Required quality-control checklist
+## 9. Table standard
 
-A figure is not publication-ready until all applicable checks pass:
+Tables are editable, structured manuscript objects, never screenshots of spreadsheets.
 
-- [ ] Correct final physical width and height.
-- [ ] One consistent approved typeface; text is 5–7 pt except panel labels at 8 pt.
-- [ ] Axis labels contain correct quantities and units.
-- [ ] Axis/tick marks and data lines remain visible at final size; no line is below 0.25 pt.
-- [ ] Colour choices are distinguishable and not dependent on red/green contrast alone.
-- [ ] Entity-to-colour mapping is consistent with other figures in the manuscript.
-- [ ] No rainbow/jet map or decorative effects.
-- [ ] Legends, labels, panel letters, scale bars and error bars are legible and do not obscure data.
-- [ ] Error bars/statistics and n are defined and traceable to the analysis.
-- [ ] No unexplained axis truncation, transformation, omitted data or image manipulation.
-- [ ] Raster components meet effective resolution at final size.
-- [ ] Vector output is editable and fonts are embedded.
-- [ ] Source script, data lineage, specification and generation record are retained.
+### Typography and layout
+- Arial only; every table text element and footnote is exactly 7 pt, pure black.
+- Caption/title sits above the table in the manuscript, not as a table row. Footnotes sit below.
+- Fit to manuscript text width. Do not shrink text to fit a wide table; use landscape orientation, split logically, or move extended data to supplementary files.
+- Maintain readable row height and cell padding.
 
-Checks that cannot be verified mechanically must be marked NEEDS_VISUAL_REVIEW, not silently treated as PASS.
+### Rules and shading
+- Default three-rule layout: top rule, rule below header, bottom rule.
+- No vertical gridlines by default.
+- No full-cell grid boxes, coloured fills, gradients, decorative borders or alternating coloured rows.
+- Header is bold (still 7 pt, black); additional horizontal rules only separate meaningful groups.
 
-## 10. Journal-specific override record
+### Content
+- Column headings identify variable and unit, e.g. Capacity (mAh g⁻¹); do not repeat units in every cell.
+- Left-align text; align numerical values by decimal place where practical.
+- Comparable columns use consistent significant figures/decimal places reflecting measurement uncertainty.
+- State n, uncertainty/statistical definition and test details in caption/footnote where relevant.
+- Define abbreviations and missing-value symbols (e.g. em dash); never leave ambiguous blank cells.
+- Avoid merged cells unless needed for hierarchical headers.
+- Do not round, omit or selectively hide inconvenient results.
+- Keep tables editable in DOCX/LaTeX/HTML. Never rasterize.
+- Preserve CSV/XLSX source, source artifact IDs, transformation script, units, rounding rules and missing-value conventions for data-heavy tables.
 
-Before final submission, Worker C must inspect the current official instructions for the exact journal and article type. Record:
-- journal and article type;
-- official guideline URL and date checked;
-- required column width/maximum height;
-- font family and size;
-- line-width constraints;
-- resolution by artwork type;
-- accepted file formats and colour space;
-- any special rules for microscopy, chemical structures, graphical abstracts or supplementary figures;
-- each deviation from this SMAF profile and its reason.
+## 10. Deterministic QC
 
-Do not invent a publisher rule from a general convention. If the journal's instruction is unclear or unavailable, mark it NEEDS_AUTHOR_CONFIRMATION.
+A successful script run is not a QC pass. The QC workflow must inspect the live Matplotlib Figure before export and inspect output files afterwards.
 
-## 11. Reference basis
+Machine checks include: approved width profile; height limit; Arial availability and family on all text objects; exact 7 pt text/8 pt bold panel labels; pure-black text; no unapproved in-plot title; white background; line-width floor; PDF/SVG/TIFF/PNG existence; TIFF DPI and colour mode; dimensions; source script, FigureSpec, source IDs/hashes and generation metadata.
 
-This profile is informed by the following official or publisher-hosted guidance:
+Visual balance, overlap, cropped labels, legend/data obstruction, image integrity and scientific appropriateness require human review. Mark these NEEDS_VISUAL_REVIEW, never PASS by assumption.
 
-- Nature Research Figure Guide — specifications, text, colour, resolution and scale bars: https://research-figure-guide.nature.com/figures/preparing-figures-our-specifications/
-- Nature Research Figure Guide — panel construction, figure dimensions and fonts: https://research-figure-guide.nature.com/figures/building-and-exporting-figure-panels/
-- Nature final submission guidance: https://www.nature.com/nature/for-authors/final-submission
+Table QC must inspect structured source/document representation where supported: Arial, 7 pt black, caption placement, units in headers, three-rule layout, no vertical rules/fills, numeric consistency and provenance. A raster table screenshot fails.
+
+## 11. Journal overrides
+
+Before submission, Worker C checks the current official instructions for the exact journal and article type. Record official URL/date, dimensions, font/size, line constraints, resolution by artwork type, file formats, colour mode, table requirements and every deviation. Override only the conflicting property, not the entire style. If the official rule is unclear or unavailable, mark NEEDS_AUTHOR_CONFIRMATION.
+
+## 12. Official reference basis
+
+- Nature Research Figure Guide: https://research-figure-guide.nature.com/figures/preparing-figures-our-specifications/
+- Nature Research Figure Guide, panel construction/export: https://research-figure-guide.nature.com/figures/building-and-exporting-figure-panels/
+- Nature final submission: https://www.nature.com/nature/for-authors/final-submission
 - Elsevier artwork sizing: https://www.elsevier.com/about/policies-and-standards/author/artwork-and-media-instructions/artwork-sizing
 - Elsevier artwork types: https://www.elsevier.com/about/policies-and-standards/author/artwork-and-media-instructions/artwork-types
-- Elsevier colour accessibility and image integrity: https://www.elsevier.com/about/policies-and-standards/author/artwork-and-media-instructions
-- ACS manuscript submission and graphics guidance: https://pubs.acs.org/page/4authors/submission_guide
-- Wiley electronic artwork guidelines: https://authorservices.wiley.com/asset/photos/electronic_artwork_guidelines.pdf
+- ACS submission and graphics: https://pubs.acs.org/page/4authors/submission_guide
+- Wiley electronic artwork: https://authorservices.wiley.com/asset/photos/electronic_artwork_guidelines.pdf
 
-Publisher instructions change. Re-check the official target-journal page before final submission.
+Publisher guidance changes. Re-check the exact target journal before submission.
