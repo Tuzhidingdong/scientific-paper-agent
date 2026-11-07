@@ -96,3 +96,5 @@ For every Worker A DOCX output, use the deterministic path:
 6. Return only the requested manuscript DOCX as manuscript_content; keep QC/provenance records as separate audit outputs.
 
 The runtime bridge repeats two DOCX checks on completed Worker A deliverables: known internal production/audit text is rejected, and all text runs across Word story parts must have explicit Times New Roman, black RGB and the expected 12/14/10 pt size. A style-level declaration alone is insufficient.
+
+When creating a Change Request for a bounded DOCX output, persist the document class and components directly in the Change Request. Example: `smaf-change create ... --document-class figure_and_caption --article-type original_research --manuscript-component figure_and_caption`. Do not dispatch a manuscript DOCX output without a declared component scope; the bridge enforces the selected document class and typography.
