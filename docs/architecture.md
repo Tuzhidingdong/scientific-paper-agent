@@ -1,4 +1,4 @@
-# SMAF v0.5 architecture
+# SMAF v0.6 architecture
 
 ## 1. Project-first, request-scoped design
 
@@ -60,13 +60,23 @@ Quality, analysis eligibility and manuscript use are separate. The agent can rep
 
 Every SMAF-derived artifact records parent IDs, method, parameters, tool/software version, timestamp and content hash.
 
-## 7. Academic baseline and journal-specific rules
+## 7. Manuscript blueprint and writing gate
+
+A new manuscript follows an explicit planning stage between intake and prose drafting. OpenCode first performs deterministic inventory, hashing and supported content extraction. Worker A then maps every registered artifact to a proposed role (or explicitly `unassigned`), links methods to source descriptions/code/configurations/data, and proposes the research story, candidate contributions, section outline and figure/table plan. The proposal must mark uncertainty and literature checks; it is not manuscript text and does not approve data exclusions.
+
+`smaf-blueprint` stores each proposal as an immutable version and records author approval or requested changes in append-only events. Only an explicit author decision can approve. A newer pending proposal suspends the older approval.
+
+The runtime bridge rejects Worker A writing-task dispatch unless the newest blueprint is approved. It pins the approved blueprint ID/version in the handoff and checks that the same plan remains current when collecting the result. This guard applies to bridge-routed tasks; platform-specific host integration is still required to ensure all local writing dispatches use the bridge.
+
+See docs/manuscript_blueprint.md for required mappings, machine-learning-specific checks and CLI examples.
+
+## 8. Academic baseline and journal-specific rules
 
 SMAF has a framework-wide core academic baseline in docs/academic_baseline.md. It covers research integrity, authentic and complete references, citation/bibliography correspondence, truthful and reproducible Methods, data provenance, statistical reporting where applicable, transparent data exclusions, traceable figures/tables, consistent units and evidence-proportionate conclusions.
 
 Conditional rules apply only when the study design triggers them. Worker C separately applies journal-dependent presentation and submission requirements. Journal style cannot waive the core academic baseline.
 
-## 8. File ownership and execution path
+## 9. File ownership and execution path
 
 - Researcher: source files and author decisions.
 - Antigravity: Change Request, snapshot, scope, graph semantics, task integration and approval gates.
@@ -77,14 +87,14 @@ Conditional rules apply only when the study design triggers them. Worker C separ
 
 No two workers modify the same artifact concurrently. The existing Worker Manager is the only job/session backend; SMAF does not create another worker scheduler or job database.
 
-## 9. Current implementation boundaries
+## 10. Current implementation boundaries
 
-Implemented locally: append-only source-data registry; Change Request/snapshot manager; dependency nodes, edges, cycle prevention, edge retirement and STALE/CURRENT event history; existing schemas, Skills and CI tests.
+Implemented locally: append-only source-data registry; Change Request/snapshot manager; dependency nodes, edges, cycle prevention, edge retirement and STALE/CURRENT event history; manuscript blueprint proposal/version/approval manager; fail-closed blueprint checks for Worker A writing handoffs; existing schemas, Skills and CI tests.
 
 Still not automated: scientific inference of dependency edges; automatic node creation from data registration; manuscript snapshot copying/rollback; automatic recomputation or text/figure reconciliation; platform-specific process invocation and host-agent configuration; comprehensive DOI/reference-resolution audit. The filesystem handoff protocol exists, but it does not launch processes or configure private runtime hooks.
 
 
-## 10. Runtime bridge and communication-cost policy
+## 11. Runtime bridge and communication-cost policy
 
 The runtime bridge in smaf.runtime.bridge implements immutable task and result packets under tasks/handoffs/. It is a transport contract, not a scheduler or process launcher.
 
