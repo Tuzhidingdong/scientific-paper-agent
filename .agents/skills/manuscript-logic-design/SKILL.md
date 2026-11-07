@@ -7,7 +7,7 @@ description: Turn author-selected research assets into an evidence-linked, edita
 
 This Skill governs the most important author-facing stage of a new paper: deciding what the supplied evidence can support and how to arrange it into a coherent scientific argument. It is an interactive design process, not an automatic paper generator.
 
-## Non-negotiable sequence
+## Author and front-matter intake\n\n- At project setup, create or update `metadata/manuscript_metadata.yaml` from the template and schema in the framework. Collect the author-approved title, exact author order and publishing names, affiliation mappings, corresponding-author/equal-contribution roles, ORCID and required contact details. Keep unknowns null/pending; ask rather than infer.\n- Record the target publisher, exact journal, article type and peer-review model when known. Do not delay evidence mapping solely because submission metadata is incomplete, but mark the front matter provisional until confirmed.\n- Never infer author order, corresponding-author status, equal contribution, affiliation-at-work, present address or authorship consent from the data or author seniority.\n\n## Non-negotiable sequence
 
 1. Resume the project and read its manifest, artifact registry, saved interpretations, current blueprint and author decisions.
 2. Ask the author to identify the intended paper and the assets to consider. Accept artifact IDs, paths, folders, datasets, named samples/experiments, or an explicit "all registered assets" instruction.
