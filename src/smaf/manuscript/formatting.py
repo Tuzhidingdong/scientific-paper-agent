@@ -526,7 +526,7 @@ SECTION_COMPONENT_ALIASES = (
     ("abstract", re.compile(r"^abstract$", re.IGNORECASE)),
     ("keywords", re.compile(r"^keywords?$", re.IGNORECASE)),
     ("references", re.compile(r"^(?:references|bibliography)$", re.IGNORECASE)),
-    ("declarations", re.compile(r"^(?:declarations?|competing\s+interests?|conflict\s+of\s+interest|funding|author\s+contributions?|data\s+availability)$", re.IGNORECASE)),
+    ("declarations", re.compile(r"^(?:declarations?|competing\s+interests?|conflict\s+of\s+interest|funding|author\s+contributions?|data\s+availability|code\s+availability|data\s+and\s+code\s+availability|ethics\s+statement|acknowledgements?|acknowledgments?|author\s+contribution\s+statement)$", re.IGNORECASE)),
     ("supporting_information", re.compile(r"^(?:supporting\s+information|supplementary\s+information|supplementary\s+materials?)$", re.IGNORECASE)),
     ("appendix", re.compile(r"^(?:appendix|appendices)$", re.IGNORECASE)),
 )
@@ -585,10 +585,13 @@ def audit_manuscript_content(
             if level == "Heading 1":
                 current_component = component
                 if component is None:
-                    errors.append(
-                        "Unclassified top-level manuscript heading; verify it belongs to a requested "
-                        f"academic component: {paragraph.text[:80]}"
-                    )
+                    if "other_academic_component" in requested_set:
+                        current_component = "other_academic_component"
+                    else:
+                        errors.append(
+                            "Unclassified top-level manuscript heading; verify it belongs to a requested "
+                            f"academic component: {paragraph.text[:80]}"
+                        )
                 elif component == "results_and_discussion":
                     if not {"results", "discussion"}.issubset(requested_set):
                         errors.append(
