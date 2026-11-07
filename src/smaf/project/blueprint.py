@@ -343,6 +343,16 @@ class BlueprintManager:
                 "manuscript writing is blocked: the newest blueprint is "
                 f"{latest['current_approval_status']}; obtain author approval first"
             )
+
+        current_artifact_ids = self._registered_artifact_ids()
+        planned_artifact_ids = set(latest["proposal"].get("registered_artifact_ids", []))
+        if current_artifact_ids != planned_artifact_ids:
+            raise ValueError(
+                "manuscript writing is blocked: the registered artifact set has changed since "
+                "the newest blueprint was proposed; create and approve a refreshed blueprint "
+                f"(new artifacts={sorted(current_artifact_ids - planned_artifact_ids)}, "
+                f"no longer registered={sorted(planned_artifact_ids - current_artifact_ids)})"
+            )
         return latest
 
 
@@ -394,7 +404,13 @@ def main() -> int:
         latest = manager.latest()
         result = latest or {"current_approval_status": "not_created", "writing_allowed": False}
         if latest:
-            result["writing_allowed"] = latest["current_approval_status"] == "approved"
+            try:
+                self.require_approved()
+                result["writing_allowed"] = True
+                result["writing_gate_reason"] = "latest blueprint is approved and covers the current artifact registry"
+            except ValueError as exc:
+                result["writing_allowed"] = False
+                result["writing_gate_reason"] = str(exc)
     elif args.command == "approve":
         result = manager.approve(
             args.blueprint_id,
