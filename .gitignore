@@ -33,7 +33,3 @@ publisher_guides/**/cache/
 runs/
 outputs/
 submission_package/
-
-# Local submission profile: author/reviewer personal data
-submission_profile.local.json
-submission_profile.local.*.json
