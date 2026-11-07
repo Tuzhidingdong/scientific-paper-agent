@@ -59,11 +59,9 @@ def test_prepare_opencode_handoff_is_reference_only_and_does_not_require_model(t
 
 
 def test_worker_a_handoff_preserves_explicit_figure_caption_contract(tmp_path: Path) -> None:
-    root, request_id = _project(tmp_path)
-    state = ProjectState(root)
-    request = state.get_change_request(request_id)
-    request_path = state.requests_root / f"{request_id}.json"
-    request["manuscript_output_contract"] = {
+    root = tmp_path / "paper"
+    root.mkdir()
+    contract = {
         "document_class": "figure_and_caption",
         "article_type": "original_research",
         "requested_components": ["figure_and_caption"],
@@ -72,10 +70,20 @@ def test_worker_a_handoff_preserves_explicit_figure_caption_contract(tmp_path: P
         "no_unrequested_components": True,
         "no_internal_production_or_audit_material": True,
     }
-    request_path.write_text(json.dumps(request, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    state = ProjectState(root)
+    request = state.create_change_request(
+        user_request="Create Figure 4 and its caption in a new Word file only.",
+        task_type="update_figure_table",
+        scope={"figure_table_ids": ["Figure 4"]},
+        manuscript_output_contract=contract,
+    )
+    state.transition_change_request(
+        request["request_id"], new_status="in_progress", reason="Dispatching the scoped figure task."
+    )
     bridge = SMAFBridge(root)
     receipt = bridge.prepare(
-        request_id=request_id, target="worker_a", objective="Prepare Figure 4 and caption only."
+        request_id=request["request_id"], target="worker_a",
+        objective="Prepare Figure 4 and caption only.",
     )
     packet = bridge.inspect(receipt["handoff_id"])
     assert packet["manuscript_content_contract"]["document_class"] == "figure_and_caption"
@@ -85,6 +93,7 @@ def test_worker_a_handoff_preserves_explicit_figure_caption_contract(tmp_path: P
         packet,
         json.loads((ROOT / "schemas" / "handoff_request.schema.json").read_text()),
     )
+
 
 
 def test_prepare_worker_a_handoff_uses_model_lane_but_only_short_brief(tmp_path: Path) -> None:
