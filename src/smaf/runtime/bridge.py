@@ -295,7 +295,9 @@ def _validate_manuscript_content_outputs(
     if not candidates:
         return []
     try:
-        from smaf.manuscript.formatting import audit_docx_typography, audit_manuscript_content
+        from smaf.manuscript.formatting import (
+            audit_docx_typography, audit_document, audit_manuscript_content
+        )
     except ImportError as exc:
         raise RuntimeError(
             'MANUSCRIPT_CONTENT_GATE: install SMAF with the "manuscript" extra to validate DOCX outputs.'
@@ -329,6 +331,21 @@ def _validate_manuscript_content_outputs(
                 f"DOCX_TYPOGRAPHY_GATE: {item['relative_path']} is not deterministically "
                 f"normalised to Times New Roman/black: {details}"
             )
+        journal_profile = contract.get("journal_profile")
+        if journal_profile in (None, "", "GENERAL_BASELINE"):
+            formatting_report = audit_document(
+                path, document_class, requested_components
+            )
+            if formatting_report.get("status") == "FAIL":
+                details = "; ".join(
+                    f"{check['check']}: {check['detail']}"
+                    for check in formatting_report.get("checks", [])
+                    if check.get("status") == "FAIL"
+                )
+                raise PermissionError(
+                    f"DOCX_FORMAT_GATE: {item['relative_path']} failed GENERAL_BASELINE "
+                    f"formatting QC: {details}"
+                )
         verified.append(item["relative_path"])
     return verified
 
