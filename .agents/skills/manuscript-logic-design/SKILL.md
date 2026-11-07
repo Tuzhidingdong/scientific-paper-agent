@@ -7,7 +7,13 @@ description: Turn author-selected research assets into an evidence-linked, edita
 
 This Skill governs the most important author-facing stage of a new paper: deciding what the supplied evidence can support and how to arrange it into a coherent scientific argument. It is an interactive design process, not an automatic paper generator.
 
-## Author and front-matter intake\n\n- At project setup, create or update `metadata/manuscript_metadata.yaml` from the template and schema in the framework. Collect the author-approved title, exact author order and publishing names, affiliation mappings, corresponding-author/equal-contribution roles, ORCID and required contact details. Keep unknowns null/pending; ask rather than infer.\n- Record the target publisher, exact journal, article type and peer-review model when known. Do not delay evidence mapping solely because submission metadata is incomplete, but mark the front matter provisional until confirmed.\n- Never infer author order, corresponding-author status, equal contribution, affiliation-at-work, present address or authorship consent from the data or author seniority.\n\n## Default writing standard when no journal is specified
+## Author and front-matter intake
+
+- At project setup, create or update `metadata/manuscript_metadata.yaml` from the template and schema in the framework. Collect the author-approved title, exact author order and publishing names, affiliation mappings, corresponding-author/equal-contribution roles, ORCID and required contact details. Keep unknowns null/pending; ask rather than infer.
+- Record the target publisher, exact journal, article type and peer-review model when known. Do not delay evidence mapping solely because submission metadata is incomplete, but mark the front matter provisional until confirmed.
+- Never infer author order, corresponding-author status, equal contribution, affiliation-at-work, present address or authorship consent from the data or author seniority.
+
+## Default writing standard when no journal is specified
 
 If the author has not named a publisher or journal, use docs/cross_publisher_manuscript_baseline.md automatically in GENERAL_BASELINE mode. Do not block logic design or writing while waiting for a journal choice. For original research, propose an IMRaD-based structure by default, adapted to the actual study type; use the baseline rules for title, abstract, keywords, section logic, SI and file organisation. Keep citation rendering provisional and references stored with stable keys so a later journal style can be applied without rewriting scientific content. Never claim compliance with a named journal until its official instructions have been checked.
 
