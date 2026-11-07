@@ -1,4 +1,4 @@
-# SMAF Manuscript Formatting Standard v1.0
+# SMAF Manuscript Formatting Standard v1.1
 
 **Operational Word manuscript format when no exact journal template has been selected (\`GENERAL_BASELINE\`).**
 
