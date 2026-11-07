@@ -503,6 +503,13 @@ class SMAFBridge:
                     "policy": "requested_academic_paper_components_only",
                     "no_unrequested_components": True,
                     "no_internal_production_or_audit_material": True,
+                    "task_type": request["task_type"],
+                    "requested_manuscript_locations": list(
+                        request["scope"].get("manuscript_locations", [])
+                    ),
+                    "requested_figure_table_ids": list(
+                        request["scope"].get("figure_table_ids", [])
+                    ),
                 }
                 if target == "worker_a" else None
             ),
