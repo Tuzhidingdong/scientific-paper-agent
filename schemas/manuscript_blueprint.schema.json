@@ -11,6 +11,7 @@
     "proposed_thesis",
     "narrative_arc",
     "registered_artifact_ids",
+    "author_selected_artifact_ids",
     "potential_contributions",
     "artifact_assignments",
     "methods_map",
@@ -41,6 +42,12 @@
         },
         "additionalProperties": false
       }
+    },
+    "author_selected_artifact_ids": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^ART-[A-Za-z0-9._-]+$"}
     },
     "registered_artifact_ids": {
       "type": "array",
