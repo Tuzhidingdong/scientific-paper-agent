@@ -714,9 +714,17 @@ def manuscript_content_qc_main() -> int:
         "--document-class", choices=sorted(MANUSCRIPT_DOCUMENT_CLASSES),
         default="manuscript_fragment",
     )
+    parser.add_argument("--component", action="append", default=[])
+    parser.add_argument("--article-type", choices=sorted({
+        "original_research", "review", "systematic_review_meta_analysis",
+        "methods_protocol_resource", "short_communication", "perspective_commentary",
+        "case_report", "other", "unknown",
+    }), default="unknown")
     parser.add_argument("--json", dest="json_path")
     args = parser.parse_args()
-    report = audit_manuscript_content(args.document, args.document_class)
+    report = audit_manuscript_content(
+        args.document, args.document_class, args.component, args.article_type
+    )
     rendered = json.dumps(report, ensure_ascii=False, indent=2)
     print(rendered)
     if args.json_path:
@@ -1109,9 +1117,16 @@ def template_main() -> int:
 def qc_main() -> int:
     parser = argparse.ArgumentParser(description="Audit a DOCX against the SMAF formatting baseline.")
     parser.add_argument("document")
+    parser.add_argument(
+        "--document-class", choices=sorted(MANUSCRIPT_DOCUMENT_CLASSES),
+        default="manuscript_fragment",
+    )
+    parser.add_argument("--component", action="append", default=[])
     parser.add_argument("--json", dest="json_path")
     args = parser.parse_args()
-    report = audit_document(args.document)
+    report = audit_document(
+        args.document, args.document_class, args.component
+    )
     rendered = json.dumps(report, ensure_ascii=False, indent=2)
     print(rendered)
     if args.json_path:
