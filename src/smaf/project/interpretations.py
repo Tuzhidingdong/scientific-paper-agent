@@ -91,6 +91,13 @@ class InterpretationRegistry:
             raise ValueError("confidence must be high, medium, low or unknown")
         if not isinstance(payload["limitations"], list):
             raise ValueError("limitations must be an array")
+        artifact_path = self.project_root / "data" / "registry" / "artifacts" / f"{payload['source_artifact_id']}.json"
+        if not artifact_path.is_file():
+            raise FileNotFoundError(f"source artifact is not registered: {payload['source_artifact_id']}")
+        artifact = _read_json(artifact_path)
+        if artifact.get("sha256", "").lower() != payload["source_sha256"].lower():
+            raise ValueError("source_sha256 does not match the registered source artifact")
+
         key = interpretation_key(
             source_sha256=payload["source_sha256"],
             interpretation_type=payload["interpretation_type"],
