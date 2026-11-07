@@ -214,6 +214,7 @@ def test_non_selected_registered_artifacts_remain_unassigned(tmp_path: Path) -> 
     assert proposed["proposal"]["author_selected_artifact_ids"] == [selected_id]
 
     payload["artifact_assignments"][-1]["proposed_role"] = "figure_candidate"
+    payload["unassigned_artifact_ids"].remove(other_id)
     proposal_path.write_text(json.dumps(payload), encoding="utf-8")
     with pytest.raises(ValueError, match="outside author_selected_artifact_ids"):
         manager.propose(proposal_path)
