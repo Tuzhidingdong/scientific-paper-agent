@@ -76,7 +76,7 @@ Install with python -m pip install -e ".[dev,validation]":
 - smaf-audit-submission — existing submission-package mechanical checks.
 - smaf-bridge prepare|inspect|complete|collect — low-overhead task/result protocol between Antigravity, OpenCode and Workers.
 
-See docs/project_state_and_dependencies.md for state/dependency operations and docs/runtime_bridge.md for the runtime communication policy.
+See docs/interactive_manuscript_logic_workflow.md for the author-facing workflow, docs/project_state_and_dependencies.md for state/dependency operations and docs/runtime_bridge.md for runtime communication.
 
 ## Scientific data ingestion
 
@@ -91,7 +91,7 @@ External readers remain optional and are not installed automatically. The existe
 
 ## Repository layout
 
--  .agents/skills/ — project management, manuscript logic design, scientific data ingestion, analysis/writing and review skills.
+- .agents/skills/ — project management, manuscript logic design, scientific data ingestion, analysis/writing and review skills.
 - agents/ — role definitions.
 - workflows/ — request-scoped manuscript project workflow.
 - schemas/ — contracts for project, data, change requests, handoffs, evidence, claims, review, compliance and tool/format registries.
