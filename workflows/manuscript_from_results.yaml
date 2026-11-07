@@ -1,6 +1,6 @@
 workflow_id: manuscript_project
 name: Iterative Manuscript Project Workflow
-version: 0.5.0
+version: 0.6.0
 purpose: >-
   Maintain a long-lived, evidence-grounded manuscript project that supports
   incremental data intake, partial analysis, partial drafting, repeated revision,
@@ -54,6 +54,8 @@ execution_policy:
   auto_invoke_worker_b: false
   auto_invoke_worker_c: false
   auto_prepare_submission: false
+  require_author_approved_blueprint_for_writing: true
+  blueprint_decisions_are_author_only: true
 change_request_types:
   - project_initialization
   - register_new_material
@@ -66,6 +68,7 @@ change_request_types:
   - update_figure_table
   - update_claims
   - integrate_changes
+  - manuscript_blueprint
   - scientific_review
   - journal_compliance
   - submission_preparation
@@ -94,6 +97,32 @@ entry:
     inputs: [incoming_material, docs/data_governance.md, schemas/data_artifact.schema.json]
     outputs: [data/original_received/, data/registry/artifacts/, data/registry/events/]
     gate: source_hashes_and_originals_preserved
+  - id: deterministic_inventory_and_content_extraction
+    role: opencode
+    action: inventory_formats_and_extract_supported_content_without_modifying_originals
+    command: smaf-inventory
+    inputs: [data/original_received/, integrations/tool_registry.json, integrations/format_registry.json]
+    outputs: [data/inventory/, data/derived/extractions/, data/derived/previews/]
+    gate: every_received_file_is_inventoried_and_unsupported_or_ambiguous_items_are_listed
+  - id: propose_manuscript_blueprint
+    role: worker_a_and_antigravity
+    action: map_assets_methods_evidence_claims_and_propose_story_outline_and_figure_allocation
+    condition: new_manuscript_or_no_current_approved_blueprint_or_author_requests_story_change
+    task_type: manuscript_blueprint
+    inputs: [data/registry/, data/inventory/, data/derived/extractions/, data/derived/previews/, existing_analysis/, existing_manuscript/]
+    outputs: [plans/blueprints/proposals/, plans/blueprints/records/]
+    gate: all_registered_artifacts_assigned_or_explicitly_unassigned_and_unknowns_are_visible
+    constraints:
+      - do_not_write_manuscript_prose
+      - do_not_claim_novelty_without_literature_verification
+      - do_not_infer_unrecorded_methods_or_dataset_splits
+      - link_each_figure_plan_to_source_artifacts_or_mark_it_unresolved
+  - id: author_blueprint_decision
+    role: author
+    action: approve_or_request_changes_to_the_latest_blueprint
+    commands: [smaf-blueprint_approve, smaf-blueprint_request-changes]
+    condition: latest_blueprint_status_is_pending_author_approval
+    gate: writing_allowed_only_after_explicit_author_approval
   - id: map_or_update_dependencies
     role: antigravity_and_worker_a
     action: register_scientifically_valid_dependency_nodes_and_edges
@@ -123,7 +152,7 @@ entry:
     input_contract: tasks/handoffs/requests/
     inputs: [current_registered_artifacts, current_analysis, evidence/, manuscript/, relevant_dependency_subgraph]
     outputs: [analysis/, results/, evidence/, figures/, tables/, manuscript/]
-    gate: outputs_trace_to_current_inputs_and_request
+    gate: outputs_trace_to_current_inputs_and_request_and_latest_blueprint_is_approved_for_writing_tasks
   - id: refresh_dependency_status
     role: antigravity_and_opencode
     action: mark_recomputed_outputs_current_and_record_reason
@@ -181,6 +210,9 @@ invariants:
   stale_dependants_are_never_silently_presented_as_current: true
   graph_cycle_is_rejected: true
   dependency_edges_are_explicit_not_inferred_from_filenames: true
+  every_registered_artifact_is_accounted_for_in_the_blueprint: true
+  manuscript_writing_requires_latest_author_approved_blueprint: true
+  blueprint_proposals_and_author_decisions_are_append_only: true
   academic_baseline_is_journal_independent: true
   worker_c_does_not_assess_ai_use_or_disclosure: true
   no_external_submission_without_explicit_human_approval: true
@@ -194,3 +226,4 @@ stop_conditions:
   - unresolved_universal_academic_baseline_failure
   - unverified_or_conflicting_official_journal_rules
   - missing_dependency_relationship_for_impact_assessment
+  - missing_or_unapproved_manuscript_blueprint
