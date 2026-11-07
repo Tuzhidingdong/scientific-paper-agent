@@ -455,11 +455,11 @@ def _make_qc_passed_figure_outputs(root: Path) -> list[str]:
     Image.new("RGB", (120, 80), "white").save(stem.with_suffix(".png"))
     script = figure_dir / "plot_1.py"
     script.write_text(
-        "import matplotlib.pyplot as plt\\n"
-        "from smaf.figures.quality import export_figure\\n"
-        "plt.style.use('styles/smaf_publication.mplstyle')\\n"
-        "fig, ax = plt.subplots()\\n"
-        "export_figure(fig, 'figures/Figure_1')\\n",
+        "import matplotlib.pyplot as plt\n"
+        "from smaf.figures.quality import export_figure\n"
+        "plt.style.use('styles/smaf_publication.mplstyle')\n"
+        "fig, ax = plt.subplots()\n"
+        "export_figure(fig, 'figures/Figure_1')\n",
         encoding="utf-8",
     )
 
@@ -618,12 +618,12 @@ def test_figure_qc_gate_rejects_a_plot_script_that_calls_raw_savefig(tmp_path: P
     outputs = _make_qc_passed_figure_outputs(root)
     script_path = root / "figures" / "plot_1.py"
     script_path.write_text(
-        "import matplotlib.pyplot as plt\\n"
-        "from smaf.figures.quality import export_figure\\n"
-        "plt.style.use('styles/smaf_publication.mplstyle')\\n"
-        "fig, ax = plt.subplots()\\n"
-        "export_figure(fig, 'figures/Figure_1')\\n"
-        "fig.savefig('figures/Figure_1.png')\\n",
+        "import matplotlib.pyplot as plt\n"
+        "from smaf.figures.quality import export_figure\n"
+        "plt.style.use('styles/smaf_publication.mplstyle')\n"
+        "fig, ax = plt.subplots()\n"
+        "export_figure(fig, 'figures/Figure_1')\n"
+        "fig.savefig('figures/Figure_1.png')\n",
         encoding="utf-8",
     )
     with pytest.raises(PermissionError, match="raw Matplotlib savefig"):
