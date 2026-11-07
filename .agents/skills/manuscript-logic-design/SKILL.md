@@ -11,7 +11,7 @@ This Skill governs the most important author-facing stage of a new paper: decidi
 
 1. Resume the project and read its manifest, artifact registry, saved interpretations, current blueprint and author decisions.
 2. Ask the author to identify the intended paper and the assets to consider. Accept artifact IDs, paths, folders, datasets, named samples/experiments, or an explicit "all registered assets" instruction.
-3. Resolve the selection to registered artifact IDs. Show the resolved selection and flag ambiguous matches. Do not silently expand the author's selected scope.
+3. Resolve the selection to registered artifact IDs and store it in author_selected_artifact_ids. Show the resolved selection and flag ambiguous matches. Do not silently expand the author's selected scope. The blueprint still accounts for every registered artifact, but assets outside this explicit selection remain unassigned for this manuscript and must not be sent for semantic interpretation.
 4. Reuse valid saved interpretations and deterministic extraction outputs. Interpret only selected assets that have no valid reusable record.
 5. Build a compact evidence map: what each asset contains, source/raw/processed relationships, relevant methods and conditions, candidate claims, uncertainty and provenance.
 6. Propose a manuscript logic blueprint. Do not create publication figures or draft manuscript prose yet.
