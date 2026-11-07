@@ -220,9 +220,16 @@ def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]
             raise PermissionError(
                 "FIGURE_QC_GATE: the shared publication style must be loaded before creating plot artists."
             )
-        if not any(called_name(node) == "export_figure" for node in calls):
+        exporter_imported = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "smaf.figures.quality"
+            and any(alias.name == "export_figure" for alias in node.names)
+            for node in ast.walk(plotting_tree)
+        )
+        if not exporter_imported or not any(called_name(node) == "export_figure" for node in calls):
             raise PermissionError(
-                f"FIGURE_QC_GATE: plotting script {source_script_relative} does not call export_figure(...)."
+                f"FIGURE_QC_GATE: plotting script {source_script_relative} must import "
+                "export_figure from smaf.figures.quality and call it."
             )
         if any(called_name(node) == "savefig" for node in calls):
             raise PermissionError(
