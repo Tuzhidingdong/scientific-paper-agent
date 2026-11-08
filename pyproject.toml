@@ -37,6 +37,7 @@ smaf-impact = "smaf.project.dependencies:impact_main"
 smaf-bridge = "smaf.runtime.bridge:main"
 smaf-workflow = "smaf.runtime.workflow:main"
 smaf-figure-qc = "smaf.figures.quality:main"
+smaf-figure-policy = "smaf.figures.policy:main"
 smaf-manuscript-template = "smaf.manuscript.formatting:template_main"
 smaf-manuscript-structured-template = "smaf.manuscript.composer:template_main"
 smaf-manuscript-compose = "smaf.manuscript.composer:compose_main"
@@ -50,6 +51,7 @@ smaf-manuscript-insert-figure = "smaf.manuscript.formatting:insert_figure_main"
 
 [tool.setuptools.data-files]
 "share/smaf/architecture" = ["architecture/task_workflow_registry.yaml", "architecture/gate_evaluator_registry.yaml"]
+"share/smaf/policies" = ["policies/figure_visual_baseline.yaml"]
 "share/smaf/schemas" = ["schemas/*.json"]
 
 [tool.setuptools.packages.find]
