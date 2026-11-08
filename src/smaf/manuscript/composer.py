@@ -134,8 +134,8 @@ def _insert_component(document: Any, component: dict[str, Any]) -> None:
 
 
 def _validate_package(package: dict[str, Any]) -> None:
-    if package.get("schema_version") != "1.0":
-        raise ValueError("Unsupported content package schema_version; expected 1.0.")
+    if not isinstance(package, dict) or package.get("schema_version") != "1.0":
+        raise ValueError("Unsupported content package; expected schema_version 1.0.")
     document = package.get("document")
     if not isinstance(document, dict):
         raise ValueError("Content package must contain a document object.")
@@ -143,33 +143,43 @@ def _validate_package(package: dict[str, Any]) -> None:
         raise ValueError(f"Unsupported template_id: {document.get('template_id')!r}")
     if document.get("document_class") not in {"full_manuscript", "manuscript_fragment", "academic_section"}:
         raise ValueError("Structured Composer v1 supports full_manuscript, manuscript_fragment and academic_section.")
+    article_types = {
+        "original_research", "review", "systematic_review_meta_analysis",
+        "methods_protocol_resource", "short_communication", "perspective_commentary",
+        "case_report", "other", "unknown",
+    }
+    if document.get("article_type") not in article_types:
+        raise ValueError("Content package must declare a supported article_type.")
     components = document.get("components")
     if not isinstance(components, list) or not components:
         raise ValueError("document.components must be a non-empty array.")
+    if any(not isinstance(item, dict) for item in components):
+        raise ValueError("Every document component must be an object.")
     slots = [item.get("slot") for item in components]
+    if any(not isinstance(slot, str) for slot in slots):
+        raise ValueError("Every document component must declare a string slot.")
     if len(slots) != len(set(slots)):
         raise ValueError("Each manuscript slot may occur only once in Composer v1.")
     unknown = set(slots) - set(SLOT_STYLES)
     if unknown:
         raise ValueError(f"Unknown manuscript slots: {sorted(unknown)}")
-    order = [SLOT_ORDER.index(slot) for slot in slots]
-    if order != sorted(order):
-        raise ValueError("Components must follow the template's canonical slot order.")
     for item in components:
-        slot = item.get("slot")
-        if slot == "title" and not isinstance(item.get("text"), str):
-            raise ValueError("title component requires text.")
-        if slot == "author_block":
+        slot = item["slot"]
+        if slot == "title":
+            if not isinstance(item.get("text"), str) or not item["text"].strip():
+                raise ValueError("title component requires non-empty text.")
+        elif slot == "author_block":
             if not isinstance(item.get("authors", []), list) or not isinstance(item.get("affiliations", []), list):
                 raise ValueError("author_block authors and affiliations must be arrays.")
+            if any(not isinstance(value, str) for value in item.get("authors", []) + item.get("affiliations", [])):
+                raise ValueError("author_block values must be strings.")
         elif slot == "keywords":
-            if not isinstance(item.get("items"), list):
-                raise ValueError("keywords component requires an items array.")
-        elif slot != "title" and slot != "author_block":
+            if not isinstance(item.get("items"), list) or any(not isinstance(value, str) for value in item["items"]):
+                raise ValueError("keywords component requires a string items array.")
+        else:
             if not isinstance(item.get("paragraphs"), list):
                 raise ValueError(f"{slot} component requires a paragraphs array.")
-        for value in item.get("paragraphs", []):
-            if not isinstance(value, str):
+            if any(not isinstance(value, str) for value in item["paragraphs"]):
                 raise ValueError(f"{slot} paragraphs must contain strings.")
 
 
@@ -191,7 +201,7 @@ def compose_manuscript(
     package = json.loads(source.read_text(encoding="utf-8"))
     _validate_package(package)
     doc = Document(template)
-    for component in package["document"]["components"]:
+    for component in sorted(package["document"]["components"], key=lambda item: SLOT_ORDER.index(item["slot"])):
         _insert_component(doc, component)
     # Remove unused anchors: absent components are genuinely absent, not empty headings.
     for slot in SLOT_ORDER:
