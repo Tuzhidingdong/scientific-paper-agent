@@ -2,6 +2,7 @@ import matplotlib.pyplot as plt
 import pytest
 from matplotlib import font_manager
 
+from smaf.figures import quality
 from smaf.figures.quality import WIDTHS_MM, _is_panel_label, validate_figure
 
 
@@ -87,3 +88,145 @@ def test_shared_mplstyle_loads_and_enforces_fixed_typography():
     assert params["legend.fontsize"] == 7
     assert params["text.color"] == "black"
     assert len(params["axes.prop_cycle"]) == 8
+
+
+
+def test_scatter_collection_rejects_unapproved_series_colour(arial_lookup):
+    with plt.rc_context({"font.family": "Arial", "font.size": 7}):
+        fig, ax = plt.subplots(figsize=(89 / 25.4, 60 / 25.4), facecolor="white")
+        ax.set_facecolor("white")
+        ax.scatter([0, 1], [0, 1], color="red")
+        errors = validate_figure(fig, "single_column")
+        plt.close(fig)
+
+    assert any(error["code"] == "COLLECTION_COLOUR" for error in errors)
+
+
+def test_bar_patch_rejects_unapproved_fill_colour(arial_lookup):
+    with plt.rc_context({"font.family": "Arial", "font.size": 7}):
+        fig, ax = plt.subplots(figsize=(89 / 25.4, 60 / 25.4), facecolor="white")
+        ax.set_facecolor("white")
+        ax.bar([0, 1], [1, 2], color="red")
+        errors = validate_figure(fig, "single_column")
+        plt.close(fig)
+
+    assert any(error["code"] == "PATCH_COLOUR" for error in errors)
+
+
+def test_heatmap_rejects_rainbow_colormap(arial_lookup):
+    with plt.rc_context({"font.family": "Arial", "font.size": 7}):
+        fig, ax = plt.subplots(figsize=(89 / 25.4, 60 / 25.4), facecolor="white")
+        ax.set_facecolor("white")
+        ax.imshow([[1, 2], [3, 4]], cmap="jet")
+        errors = validate_figure(fig, "single_column")
+        plt.close(fig)
+
+    assert any(error["code"] == "UNAPPROVED_COLORMAP" for error in errors)
+
+
+def test_heatmap_accepts_approved_viridis_colormap(arial_lookup):
+    with plt.rc_context({"font.family": "Arial", "font.size": 7}):
+        fig, ax = plt.subplots(figsize=(89 / 25.4, 60 / 25.4), facecolor="white")
+        ax.set_facecolor("white")
+        ax.imshow([[1, 2], [3, 4]], cmap="viridis")
+        errors = validate_figure(fig, "single_column")
+        plt.close(fig)
+
+    assert not any(error["code"] == "UNAPPROVED_COLORMAP" for error in errors)
+
+
+def test_pdf_font_audit_requires_embedded_arial_truetype(monkeypatch, tmp_path: Path):
+    from types import SimpleNamespace
+
+    pdf_path = tmp_path / "figure.pdf"
+    pdf_path.write_bytes(b"%PDF-test")
+    monkeypatch.setattr(quality.shutil, "which", lambda _: "/usr/bin/pdffonts")
+    monkeypatch.setattr(
+        quality.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(
+            returncode=0,
+            stderr="",
+            stdout=(
+                "name                                 type              encoding         emb sub uni object ID\n"
+                "------------------------------------ ----------------- ---------------- --- --- --- ---------\n"
+                "ABCDEF+Arial                        TrueType          WinAnsi          yes yes yes      7  0\n"
+            ),
+        ),
+    )
+
+    result = quality.audit_pdf_fonts(pdf_path)
+
+    assert result["status"] == "PASS"
+    assert result["fonts"][0]["embedded"] is True
+    assert result["fonts"][0]["is_truetype"] is True
+
+
+def test_pdf_font_audit_rejects_unembedded_or_substituted_font(monkeypatch, tmp_path: Path):
+    from types import SimpleNamespace
+
+    pdf_path = tmp_path / "figure.pdf"
+    pdf_path.write_bytes(b"%PDF-test")
+    monkeypatch.setattr(quality.shutil, "which", lambda _: "/usr/bin/pdffonts")
+    monkeypatch.setattr(
+        quality.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(
+            returncode=0,
+            stderr="",
+            stdout=(
+                "name type encoding emb sub uni object ID\n"
+                "---- ---- -------- --- --- --- ---------\n"
+                "DejaVuSans TrueType WinAnsi no yes yes 7 0\n"
+            ),
+        ),
+    )
+
+    result = quality.audit_pdf_fonts(pdf_path)
+
+    assert result["status"] == "FAIL"
+
+
+def test_pdf_font_audit_is_incomplete_when_pdffonts_is_unavailable(monkeypatch, tmp_path: Path):
+    pdf_path = tmp_path / "figure.pdf"
+    pdf_path.write_bytes(b"%PDF-test")
+    monkeypatch.setattr(quality.shutil, "which", lambda _: None)
+
+    result = quality.audit_pdf_fonts(pdf_path)
+
+    assert result["status"] == "NEEDS_EXTERNAL_CHECK"
+
+
+def test_export_report_binds_all_four_output_files_to_hashes(monkeypatch, tmp_path: Path):
+    script = tmp_path / "plot.py"
+    script.write_text("# test plotting source\n", encoding="utf-8")
+    monkeypatch.setattr(quality, "validate_figure", lambda *args, **kwargs: [])
+    monkeypatch.setattr(
+        quality,
+        "audit_pdf_fonts",
+        lambda _: {"status": "PASS", "tool": "pdffonts", "reason": "fixture", "fonts": []},
+    )
+    fig, _ = plt.subplots(figsize=(89 / 25.4, 45 / 25.4), facecolor="white")
+    stem = tmp_path / "Figure_1"
+
+    try:
+        report = quality.export_figure(
+            fig,
+            stem,
+            "single_column",
+            metadata={
+                "source_artifact_ids": ["ART-test-001"],
+                "source_hashes": ["a" * 64],
+                "figure_spec": {"figure_id": "FIG-test-001"},
+                "source_script": str(script),
+            },
+        )
+    finally:
+        plt.close(fig)
+
+    assert report["status"] == "PASS_WITH_VISUAL_REVIEW"
+    assert set(report["output_hashes"]) == {"pdf", "svg", "tif", "png"}
+    for extension, item in report["output_hashes"].items():
+        path = stem.with_suffix(f".{extension}")
+        assert item["size_bytes"] == path.stat().st_size
+        assert item["sha256"] == quality._sha256_file(path)
