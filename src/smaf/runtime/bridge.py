@@ -307,11 +307,9 @@ def _compose_structured_manuscript_outputs(
     from smaf.manuscript.composer import (
         TEMPLATE_ID, compose_manuscript, create_structured_template,
     )
-    template = _safe_file(
-        project_root,
-        "templates/manuscript_templates/general_original_research_v1.docx",
-    )
-    if not template.exists():
+    template = (project_root / "templates/manuscript_templates/general_original_research_v1.docx").resolve()
+    template.relative_to(project_root.resolve())
+    if not template.is_file():
         template.parent.mkdir(parents=True, exist_ok=True)
         create_structured_template(template)
     result = list(outputs)
@@ -335,7 +333,10 @@ def _compose_structured_manuscript_outputs(
         relative_output = str(Path(item["relative_path"]).with_suffix(".docx")).replace("\\", "/")
         if relative_output in known:
             raise FileExistsError(f"MANUSCRIPT_COMPOSER_GATE: output already exists in handoff: {relative_output}")
-        output_path = _safe_file(project_root, relative_output)
+        output_path = (project_root / relative_output).resolve()
+        output_path.relative_to(project_root.resolve())
+        if output_path.exists():
+            raise FileExistsError(f"MANUSCRIPT_COMPOSER_GATE: refusing to overwrite {relative_output}")
         compose_manuscript(package_path, template, output_path)
         result.append({
             "kind": "manuscript_content",
