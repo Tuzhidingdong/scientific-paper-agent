@@ -122,3 +122,18 @@ def test_structured_template_writes_a_paired_machine_readable_registry(tmp_path:
     assert registry["template_id"] == TEMPLATE_ID
     assert registry["slot_registry"]["introduction"]["body_style"] == "Normal"
     assert registry["slot_registry"]["introduction"]["heading_bookmark"] == "smaf_slot_introduction_heading"
+
+
+
+def test_component_order_comes_from_template_registry_not_worker_array_order(tmp_path: Path):
+    package = tmp_path / "unordered.manuscript.json"
+    _package(package, [
+        {"slot": "results", "paragraphs": ["Result paragraph."]},
+        {"slot": "introduction", "paragraphs": ["Introduction paragraph."]},
+        {"slot": "title", "text": "Ordered title"},
+    ])
+    template = create_structured_template(tmp_path / "template.docx")
+    output = compose_manuscript(package, template, tmp_path / "ordered.docx")
+    paragraphs = [p.text for p in Document(output).paragraphs if p.text]
+    assert paragraphs.index("Ordered title") < paragraphs.index("Introduction")
+    assert paragraphs.index("Introduction") < paragraphs.index("Results")
