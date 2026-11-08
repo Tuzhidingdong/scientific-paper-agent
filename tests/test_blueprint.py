@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import jsonschema
 import pytest
 
-from smaf.project.blueprint import BlueprintManager
+from smaf.project.blueprint import BlueprintManager, main as blueprint_main
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -218,3 +219,97 @@ def test_non_selected_registered_artifacts_remain_unassigned(tmp_path: Path) -> 
     proposal_path.write_text(json.dumps(payload), encoding="utf-8")
     with pytest.raises(ValueError, match="outside author_selected_artifact_ids"):
         manager.propose(proposal_path)
+
+
+
+def _blueprint_status_cli(root: Path, monkeypatch, capsys) -> dict:
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["smaf-blueprint", "status", "--project-root", str(root)],
+    )
+    assert blueprint_main() == 0
+    return json.loads(capsys.readouterr().out)
+
+
+def test_blueprint_status_cli_without_blueprint(tmp_path: Path, monkeypatch, capsys) -> None:
+    root, _, _ = _project(tmp_path)
+
+    result = _blueprint_status_cli(root, monkeypatch, capsys)
+
+    assert result["current_approval_status"] == "not_created"
+    assert result["writing_allowed"] is False
+
+
+def test_blueprint_status_cli_reports_pending_approval(tmp_path: Path, monkeypatch, capsys) -> None:
+    root, proposal_path, _ = _project(tmp_path)
+    proposed = BlueprintManager(root).propose(proposal_path)
+
+    result = _blueprint_status_cli(root, monkeypatch, capsys)
+
+    assert result["blueprint_id"] == proposed["blueprint_id"]
+    assert result["current_approval_status"] == "pending_author_approval"
+    assert result["writing_allowed"] is False
+    assert "pending_author_approval" in result["writing_gate_reason"]
+
+
+def test_blueprint_status_cli_reports_approved_blueprint(tmp_path: Path, monkeypatch, capsys) -> None:
+    root, proposal_path, _ = _project(tmp_path)
+    manager = BlueprintManager(root)
+    proposed = manager.propose(proposal_path)
+    manager.approve(
+        proposed["blueprint_id"],
+        decided_by="author",
+        author_approval=True,
+        reason="The author approves this blueprint.",
+    )
+
+    result = _blueprint_status_cli(root, monkeypatch, capsys)
+
+    assert result["current_approval_status"] == "approved"
+    assert result["writing_allowed"] is True
+
+
+def test_blueprint_status_cli_blocks_changed_artifact_registry(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    root, proposal_path, _ = _project(tmp_path)
+    manager = BlueprintManager(root)
+    proposed = manager.propose(proposal_path)
+    manager.approve(
+        proposed["blueprint_id"],
+        decided_by="author",
+        author_approval=True,
+        reason="Approved before the next intake batch.",
+    )
+    artifact_dir = root / "data" / "registry" / "artifacts"
+    (artifact_dir / "ART-EXAMPLE-002.json").write_text(
+        json.dumps({"artifact_id": "ART-EXAMPLE-002"}),
+        encoding="utf-8",
+    )
+
+    result = _blueprint_status_cli(root, monkeypatch, capsys)
+
+    assert result["current_approval_status"] == "approved"
+    assert result["writing_allowed"] is False
+    assert "registered artifact set has changed" in result["writing_gate_reason"]
+
+
+def test_blueprint_status_cli_reports_changes_requested(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    root, proposal_path, _ = _project(tmp_path)
+    manager = BlueprintManager(root)
+    proposed = manager.propose(proposal_path)
+    manager.request_changes(
+        proposed["blueprint_id"],
+        decided_by="author",
+        author_approval=True,
+        reason="Revise the narrative sequence.",
+    )
+
+    result = _blueprint_status_cli(root, monkeypatch, capsys)
+
+    assert result["current_approval_status"] == "changes_requested"
+    assert result["writing_allowed"] is False
+    assert "changes_requested" in result["writing_gate_reason"]
