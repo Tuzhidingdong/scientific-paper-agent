@@ -254,6 +254,15 @@ components:
     decision_authority: deterministic_code
     owns: [template_based_docx_composition, template_conformance_checks]
     must_not: [rewrite_scientific_content, invent_missing_components, own_template_style_definitions]
+  - id: bibliographic_reference_verification
+    layer: deterministic_execution
+    type: deterministic_registry_and_external_metadata_checker
+    sources: [src/smaf/project/records.py, src/smaf/project/references.py, src/smaf/project/reference_verification.py, schemas/reference_record.schema.json, schemas/reference_verification_report.schema.json]
+    status: active
+    owner: python
+    decision_authority: deterministic_code
+    owns: [immutable_reference_records, structured_citation_link_validation, cached_crossref_doi_metadata_comparison, field_level_reference_audit_reports]
+    must_not: [overwrite_immutable_reference_records, claim_that_crossref_metadata_proves_source_support, equate_crossref_lookup_miss_with_invalid_doi]
   - id: legacy_figure_export_qc
     layer: deterministic_execution
     type: deterministic_renderer_and_validator

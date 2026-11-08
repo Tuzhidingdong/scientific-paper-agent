@@ -95,6 +95,7 @@ def _author_families(author: Any) -> set[str]:
         candidates = [author.split(",", 1)[0]]
     else:
         tokens = re.findall(r"[^\W\d_]+", author, flags=re.UNICODE)
+        tokens = [token for token in tokens if token.casefold() not in {"et", "al", "and"}]
         candidates = [tokens[0], tokens[-1]] if tokens else []
     return {_normalise(value) for value in candidates if len(_normalise(value)) > 1}
 
@@ -181,11 +182,17 @@ class CrossrefMetadataVerifier:
         digest = hashlib.sha256(_doi_key(doi).encode("utf-8")).hexdigest()
         return self.cache_dir / f"{digest}.json"
 
+    def _assert_cache_path_safe(self) -> None:
+        for directory in (self.root / "data", self.root / "data" / "cache", self.cache_dir):
+            if directory.is_symlink():
+                raise ManuscriptRecordError(
+                    f"Crossref cache path component must not be a symlink: {directory}"
+                )
+
     def _read_cache(self, doi: str) -> tuple[int, dict[str, Any], str] | None:
         if self.refresh:
             return None
-        if self.cache_dir.is_symlink():
-            raise ManuscriptRecordError("Crossref cache directory must not be a symlink")
+        self._assert_cache_path_safe()
         path = self._cache_file(doi)
         if path.is_symlink():
             raise ManuscriptRecordError(f"Crossref cache file must not be a symlink: {path.name}")
@@ -202,8 +209,7 @@ class CrossrefMetadataVerifier:
         return None
 
     def _write_cache(self, doi: str, status: int, payload: dict[str, Any]) -> str:
-        if self.cache_dir.is_symlink():
-            raise ManuscriptRecordError("Crossref cache directory must not be a symlink")
+        self._assert_cache_path_safe()
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         path = self._cache_file(doi)
         temporary = path.with_suffix(".tmp")

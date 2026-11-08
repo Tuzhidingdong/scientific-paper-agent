@@ -108,6 +108,7 @@ Install with python -m pip install -e ".[dev,validation,manuscript]":
 - smaf-manuscript-content-qc — check the declared academic document class and reject known internal production/audit material; Figure-and-caption and Table-and-caption classes enforce narrow document structure.
 - smaf-manuscript-qc — mechanically audit DOCX fonts, colour, spacing, margins, line/page numbering, heading hierarchy and figure/caption placement.
 - smaf-manuscript-insert-figure — insert a QC-passed figure after its first in-text citation and keep it with its caption.
+- smaf-reference-verify — compare registered DOI metadata with Crossref using a 30-day local cache; writes an audit report and never edits Reference records.
 
 The author and front-matter standard covers title, author order/names, affiliations, author markers and notes, corresponding authors, ORCID and author declarations. The canonical metadata record is separate from journal-specific display rules; Worker C must check the exact journal and article type against current official instructions. The template contains placeholders only and must never be treated as real author information.\n\nThe manuscript formatter generates editable DOCX drafts and mechanically audits formatting; it does not replace visual review or the exact journal template. The figure style is a reusable Matplotlib profile; it does not yet constitute a standalone plotting engine or an automatic visual-layout validator. See docs/scientific_figure_standard.md for the required workflow and quality-control checklist.
 
@@ -164,8 +165,8 @@ The Manuscript Formatting Standard v1.1 adds a strict Times New Roman 12 pt blac
 
 No license has been selected. Until a license is added, default copyright rules apply; do not assume the contents may be reused or redistributed.
 
-### Persistent manuscript claim/evidence records
-See [Append-only manuscript claim and evidence records](docs/manuscript_claim_evidence_registry.md) for Schema-validated immutable CLM/EVD records and final-gate verification.
+### Persistent manuscript claim/evidence and citation records
+See [Append-only manuscript claim and evidence records](docs/manuscript_claim_evidence_registry.md) for Schema-validated immutable CLM/EVD/FIG/TXT/REF records and final-gate verification. See [Reference metadata verification](docs/reference_verification.md) for the optional Crossref DOI audit and its trust boundaries.
 
 ### Structured manuscript evidence integration
 See [the evidence integration contract](docs/structured_manuscript_evidence_integration.md) for the companion provenance sidecar and automatic Bridge registration.
