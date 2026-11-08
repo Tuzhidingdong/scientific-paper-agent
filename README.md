@@ -13,7 +13,7 @@ For GENERAL_BASELINE writing, Worker A returns a structured content package rath
 - Content schema: `schemas/manuscript_content_package.schema.json`
 - Template slot registry: `templates/manuscript_templates/general_original_research_v1.json`
 - Design and usage: `docs/structured_manuscript_generation.md`
-- Generate the Word template: `smaf-manuscript-template templates/manuscript_templates/general_original_research_v1.docx`
+- Generate the Word template: `smaf-manuscript-structured-template templates/manuscript_templates/general_original_research_v1.docx`
 - Compose manually: `smaf-manuscript-compose draft.manuscript.json --template templates/manuscript_templates/general_original_research_v1.docx --output manuscript.docx`
 
 When Worker A returns a `manuscript_content` output named `*.manuscript.json`, the runtime Bridge checks it against the Change Request, generates the DOCX from the project template and applies the existing content/format QC. Figure and table objects, equations and exact-journal templates remain future typed Composer extensions; this increment does not change the figure drawing or collage standards.
