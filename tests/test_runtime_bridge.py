@@ -156,12 +156,20 @@ def _advance_to_handoff_stage(
                 execution_lane="deterministic_local",
                 objective=f"Complete fixture prerequisite stage {stage['id']}.",
             )
-            evidence = root / "analysis" / f"workflow_fixture_{stage['id']}.json"
-            evidence.parent.mkdir(parents=True, exist_ok=True)
-            evidence.write_text(
-                json.dumps({"stage_id": stage["id"], "fixture": True}) + "\\n",
-                encoding="utf-8",
-            )
+            if stage["gate"] == "every_supplied_file_has_inventory_status_and_unsupported_items_are_reported":
+                from smaf.ingestion.inventory import inventory_directory, write_jsonl
+
+                evidence = root / "analysis" / f"workflow_fixture_{stage['id']}.jsonl"
+                evidence.parent.mkdir(parents=True, exist_ok=True)
+                records = inventory_directory(root, exclude_paths=[evidence])
+                write_jsonl(records, evidence)
+            else:
+                evidence = root / "analysis" / f"workflow_fixture_{stage['id']}.json"
+                evidence.parent.mkdir(parents=True, exist_ok=True)
+                evidence.write_text(
+                    json.dumps({"stage_id": stage["id"], "fixture": True}) + "\\n",
+                    encoding="utf-8",
+                )
             bridge.complete(
                 handoff_id=receipt["handoff_id"],
                 status="completed",
