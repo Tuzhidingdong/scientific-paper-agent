@@ -190,7 +190,7 @@ def _complete_opencode_stage(
                     }],
                 },
                 "passage_bindings": [{
-                    "passage_id": "TXT-dependency-fixture",
+                    "passage_id": "TXT-dependency_fixture",
                     "slot": "results",
                     "paragraph_index": 0,
                     "claim_ids": ["CLM-dependency-fixture"],
@@ -584,7 +584,7 @@ def test_dependency_reconciliation_updates_change_request_only_after_graph_match
     provenance = completed["gate_evaluation"]["machine_checks"]["claim_evidence_figure_provenance"]
     assert provenance["claim_ids_verified"] == ["CLM-dependency-fixture"]
     assert provenance["figure_table_ids_verified"] == ["FIG-dependency-fixture"]
-    assert provenance["manuscript_passage_ids_verified"] == ["TXT-dependency-fixture"]
+    assert provenance["manuscript_passage_ids_verified"] == ["TXT-dependency_fixture"]
     assert provenance["evidence_ids_verified"] == ["EVD-dependency-fixture"]
     assert provenance["persistent_record_checks"]["claim_record_ids_verified"] == ["CLM-dependency-fixture"]
     assert provenance["persistent_record_checks"]["evidence_record_ids_verified"] == ["EVD-dependency-fixture"]
@@ -602,12 +602,12 @@ def test_dependency_reconciliation_updates_change_request_only_after_graph_match
     ])
     assert request["stale_node_ids"] == [
         "CLM-dependency-fixture", "EVD-dependency-fixture",
-        "FIG-dependency-fixture", "TXT-dependency-fixture",
+        "FIG-dependency-fixture", "TXT-dependency_fixture",
     ]
     assert request["stale_artifact_ids"] == []
     assert request["dependency_impact"] == [
         "CLM-dependency-fixture", "EVD-dependency-fixture",
-        "FIG-dependency-fixture", "TXT-dependency-fixture",
+        "FIG-dependency-fixture", "TXT-dependency_fixture",
     ]
 
 
@@ -642,10 +642,10 @@ def test_dependency_reconciliation_accepts_node_recomputed_after_initial_stale_p
         "EVD-dependency-fixture",
         "CLM-dependency-fixture",
     ])
-    assert request["stale_node_ids"] == ["FIG-dependency-fixture", "TXT-dependency-fixture"]
+    assert request["stale_node_ids"] == ["FIG-dependency-fixture", "TXT-dependency_fixture"]
     assert request["dependency_impact"] == [
         "CLM-dependency-fixture", "EVD-dependency-fixture",
-        "FIG-dependency-fixture", "TXT-dependency-fixture",
+        "FIG-dependency-fixture", "TXT-dependency_fixture",
     ]
 
 
