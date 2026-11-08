@@ -1,56 +1,46 @@
-"""Structured manuscript composition from a versioned DOCX template.
+"""Template-driven DOCX composition from structured scholarly content.
 
-The model supplies scholarly content as JSON. This module owns Word structure,
-style inheritance and final DOCX generation; it does not assess scientific validity.
+Worker A supplies semantic content. The DOCX template and its slot registry own
+Word formatting; this module inserts content without re-defining typography.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import sys
+from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
 try:
     from docx import Document
-    from docx.oxml import OxmlElement
-    from docx.oxml.ns import qn
 except ImportError as exc:  # pragma: no cover
     raise ImportError('Install manuscript tools with: pip install -e ".[manuscript]"') from exc
 
-from smaf.manuscript.formatting import (
-    _normalise_document_xml, audit_document, audit_docx_typography, audit_manuscript_content, create_template,
-)
-
 TEMPLATE_ID = "general_original_research_v1"
 TEMPLATE_VERSION = "1.0.0"
-SLOT_STYLES = {
-    "title": ("Title", None),
-    "author_block": ("SMAF Author", "SMAF Affiliation"),
-    "abstract": ("Heading 1", "SMAF Abstract"),
-    "keywords": (None, "SMAF Keywords"),
-    "introduction": ("Heading 1", "Normal"),
-    "materials_and_methods": ("Heading 1", "Normal"),
-    "results": ("Heading 1", "Normal"),
-    "discussion": ("Heading 1", "Normal"),
-    "conclusions": ("Heading 1", "Normal"),
-    "appendix": ("Heading 1", "Normal"),
-    "supporting_information": ("Heading 1", "Normal"),
-    "other_academic_component": ("Heading 1", "Normal"),
-    "declarations": ("Heading 1", "SMAF Declarations"),
-    "references": ("Heading 1", "SMAF References"),
-}
-SLOT_TITLES = {
-    "abstract": "Abstract", "introduction": "Introduction",
-    "materials_and_methods": "Materials and Methods", "results": "Results",
-    "discussion": "Discussion", "conclusions": "Conclusions",
-    "appendix": "Appendix", "supporting_information": "Supporting Information",
-    "declarations": "Declarations", "references": "References",
-}
-SLOT_ORDER = list(SLOT_STYLES)
+REGISTRY_RESOURCE = "templates/general_original_research_v1.json"
+
+
+def _read_registry(template_path: Path) -> dict[str, Any]:
+    """Read the registry paired with a DOCX, falling back to the packaged registry."""
+    candidates = [
+        template_path.with_suffix(".json"),
+        Path(str(files("smaf.manuscript").joinpath(REGISTRY_RESOURCE))),
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            registry = json.loads(candidate.read_text(encoding="utf-8"))
+            if registry.get("template_id") != TEMPLATE_ID:
+                raise ValueError(f"Unsupported template registry: {candidate}")
+            return registry
+    raise FileNotFoundError("No machine-readable registry found beside or bundled with the DOCX template.")
 
 
 def _bookmark(paragraph: Any, name: str, bookmark_id: int) -> None:
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+
     start = OxmlElement("w:bookmarkStart")
     start.set(qn("w:id"), str(bookmark_id))
     start.set(qn("w:name"), name)
@@ -61,33 +51,50 @@ def _bookmark(paragraph: Any, name: str, bookmark_id: int) -> None:
 
 
 def create_structured_template(output: str | Path, *, force: bool = False) -> Path:
-    """Build a DOCX template containing stable machine-readable slot bookmarks."""
+    """Create a structured template from the bundled style seed and slot registry."""
+    from smaf.manuscript.formatting import create_template
+
     target = Path(output).expanduser().resolve()
     if target.exists() and not force:
         raise FileExistsError(f"Refusing to overwrite {target}; use --force.")
     target.parent.mkdir(parents=True, exist_ok=True)
-    # Reuse the existing, tested GENERAL_BASELINE style and section definitions.
+    registry_path = Path(str(files("smaf.manuscript").joinpath(REGISTRY_RESOURCE)))
+    registry = json.loads(registry_path.read_text(encoding="utf-8"))
     seed = target.with_name(target.stem + ".seed.docx")
     create_template(seed, force=True)
     doc = Document(seed)
     seed.unlink(missing_ok=True)
     body = doc._element.body
+    from docx.oxml.ns import qn
     for child in list(body):
         if child.tag != qn("w:sectPr"):
             body.remove(child)
-    for index, slot in enumerate(SLOT_ORDER, start=1):
-        paragraph = doc.add_paragraph()
-        paragraph.style = SLOT_STYLES[slot][0] or "Normal"
-        _bookmark(paragraph, f"smaf_slot_{slot}", index)
-    doc.core_properties.title = "SMAF Structured Manuscript Template"
-    doc.core_properties.subject = f"{TEMPLATE_ID} / {TEMPLATE_VERSION}"
-    _normalise_document_xml(doc)
+
+    bookmark_id = 1
+    for slot, definition in registry["slot_registry"].items():
+        heading_style = definition.get("heading_style")
+        body_style = definition.get("body_style")
+        if heading_style:
+            heading = doc.add_paragraph(style=heading_style)
+            _bookmark(heading, definition["heading_bookmark"], bookmark_id)
+            bookmark_id += 1
+        if body_style:
+            body_anchor = doc.add_paragraph(style=body_style)
+            _bookmark(body_anchor, definition["bookmark"], bookmark_id)
+            bookmark_id += 1
+    doc.core_properties.title = f"SMAF {TEMPLATE_ID} Word Template"
+    doc.core_properties.subject = f"{TEMPLATE_ID} / {registry['version']}"
     doc.save(target)
+    # Keep the registry adjacent to the generated template so it can be customised/versioned with it.
+    paired_registry = target.with_suffix(".json")
+    if not paired_registry.exists():
+        paired_registry.write_text(json.dumps(registry, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return target
 
 
-def _slot_paragraph(document: Any, slot: str):
-    bookmark_name = f"smaf_slot_{slot}"
+def _find_anchor(document: Any, bookmark_name: str):
+    from docx.oxml.ns import qn
+
     for paragraph in document.paragraphs:
         names = [node.get(qn("w:name")) for node in paragraph._p.iter(qn("w:bookmarkStart"))]
         if bookmark_name in names:
@@ -95,117 +102,76 @@ def _slot_paragraph(document: Any, slot: str):
     raise ValueError(f"Template is missing required slot bookmark: {bookmark_name}")
 
 
-def _insert_paragraph_before(anchor: Any, text: str, style: str):
+def _insert_from_anchor(anchor: Any, text: str):
+    """Insert a paragraph using the actual style attached to the template prototype."""
     paragraph = anchor.insert_paragraph_before()
-    paragraph.style = style
+    paragraph.style = anchor.style
     if text:
         paragraph.add_run(text)
     return paragraph
 
 
-def _insert_component(document: Any, component: dict[str, Any]) -> None:
-    slot = component["slot"]
-    if slot not in SLOT_STYLES:
-        raise ValueError(f"Unsupported manuscript slot: {slot}")
-    anchor = _slot_paragraph(document, slot)
-    heading_style, body_style = SLOT_STYLES[slot]
-    heading = component.get("heading", SLOT_TITLES.get(slot))
-    if heading_style and heading:
-        _insert_paragraph_before(anchor, heading, heading_style)
-
-    if slot == "title":
-        _insert_paragraph_before(anchor, component["text"], "Title")
-    elif slot == "author_block":
-        for author in component.get("authors", []):
-            _insert_paragraph_before(anchor, author, "SMAF Author")
-        for affiliation in component.get("affiliations", []):
-            _insert_paragraph_before(anchor, affiliation, "SMAF Affiliation")
-    elif slot == "keywords":
-        paragraph = _insert_paragraph_before(anchor, "", "SMAF Keywords")
-        label = component.get("label", "Keywords: ")
-        paragraph.add_run(label).bold = True
-        paragraph.add_run("; ".join(component["items"]))
-    else:
-        paragraphs = component.get("paragraphs", [])
-        if slot == "references":
-            for item in paragraphs:
-                _insert_paragraph_before(anchor, item, "SMAF References")
-        else:
-            for item in paragraphs:
-                _insert_paragraph_before(anchor, item, body_style or "Normal")
-
-    anchor._element.getparent().remove(anchor._element)
-
-
-def _validate_package(package: dict[str, Any]) -> None:
+def _validate_package(package: dict[str, Any], registry: dict[str, Any]) -> None:
     if not isinstance(package, dict) or set(package) != {"schema_version", "document"} or package.get("schema_version") != "1.0":
-        raise ValueError("Unsupported content package; expected only schema_version and document (schema 1.0).")
+        raise ValueError("Expected schema_version 1.0 and one document object.")
     document = package.get("document")
-    if not isinstance(document, dict) or set(document) != {"document_class", "article_type", "template_id", "components"}:
-        raise ValueError("Content package document must contain only document_class, article_type, template_id and components.")
-    if document.get("template_id") != TEMPLATE_ID:
-        raise ValueError(f"Unsupported template_id: {document.get('template_id')!r}")
-    if document.get("document_class") not in {"full_manuscript", "manuscript_fragment", "academic_section"}:
-        raise ValueError("Structured Composer v1 supports full_manuscript, manuscript_fragment and academic_section.")
-    article_types = {
-        "original_research", "review", "systematic_review_meta_analysis",
-        "methods_protocol_resource", "short_communication", "perspective_commentary",
-        "case_report", "other", "unknown",
-    }
-    if document.get("article_type") != "original_research":
-        raise ValueError("Template general_original_research_v1 currently supports original_research only.")
-    components = document.get("components")
+    required = {"document_class", "article_type", "template_id", "components"}
+    if not isinstance(document, dict) or set(document) != required:
+        raise ValueError("document must contain only document_class, article_type, template_id and components.")
+    if document["template_id"] != registry["template_id"]:
+        raise ValueError(f"Content package template_id {document['template_id']!r} does not match the DOCX template.")
+    if document["article_type"] not in registry.get("supported_article_types", []):
+        raise ValueError(f"Article type {document['article_type']!r} is not supported by this template.")
+    if document["document_class"] not in {"full_manuscript", "manuscript_fragment", "academic_section"}:
+        raise ValueError("This Composer supports full_manuscript, manuscript_fragment and academic_section.")
+    components = document["components"]
     if not isinstance(components, list) or not components:
         raise ValueError("document.components must be a non-empty array.")
-    if any(not isinstance(item, dict) for item in components):
-        raise ValueError("Every document component must be an object.")
-    slots = [item.get("slot") for item in components]
+    slots = [item.get("slot") if isinstance(item, dict) else None for item in components]
     if any(not isinstance(slot, str) for slot in slots):
-        raise ValueError("Every document component must declare a string slot.")
+        raise ValueError("Every component must be an object with a string slot.")
     if len(slots) != len(set(slots)):
-        raise ValueError("Each manuscript slot may occur only once in Composer v1.")
-    unknown = set(slots) - set(SLOT_STYLES)
+        raise ValueError("Each slot may occur only once in this Composer version.")
+    unknown = set(slots) - set(registry["slot_registry"])
     if unknown:
-        raise ValueError(f"Unknown manuscript slots: {sorted(unknown)}")
+        raise ValueError(f"Unknown template slots: {sorted(unknown)}")
+
     for item in components:
         slot = item["slot"]
-        allowed = ({"slot", "text"} if slot == "title" else
-                   {"slot", "authors", "affiliations"} if slot == "author_block" else
-                   {"slot", "label", "items"} if slot == "keywords" else
-                   {"slot", "heading", "paragraphs"} if slot == "other_academic_component" else
-                   {"slot", "heading", "paragraphs"})
+        definition = registry["slot_registry"][slot]
+        content_type = definition["content_type"]
+        allowed = {
+            "text": {"slot", "text"},
+            "author_metadata": {"slot", "authors", "affiliations"},
+            "string_array": {"slot", "label", "items"},
+            "paragraphs": {"slot", "heading", "paragraphs"},
+            "reference_strings": {"slot", "heading", "paragraphs"},
+            "heading_and_paragraphs": {"slot", "heading", "paragraphs"},
+        }[content_type]
         if set(item) - allowed:
-            raise ValueError(f"{slot} component has unsupported fields: {sorted(set(item) - allowed)}")
-        if slot == "title":
+            raise ValueError(f"{slot} contains fields not allowed by registry type {content_type}.")
+        if content_type == "text":
             if not isinstance(item.get("text"), str) or not item["text"].strip():
-                raise ValueError("title component requires non-empty text.")
-        elif slot == "author_block":
-            if not isinstance(item.get("authors", []), list) or not isinstance(item.get("affiliations", []), list):
-                raise ValueError("author_block authors and affiliations must be arrays.")
-            if any(not isinstance(value, str) for value in item.get("authors", []) + item.get("affiliations", [])):
-                raise ValueError("author_block values must be strings.")
-        elif slot == "keywords":
+                raise ValueError(f"{slot} requires non-empty text.")
+        elif content_type == "author_metadata":
+            for key in ("authors", "affiliations"):
+                values = item.get(key, [])
+                if not isinstance(values, list) or any(not isinstance(value, str) for value in values):
+                    raise ValueError(f"{slot}.{key} must be an array of strings.")
+        elif content_type == "string_array":
             if not isinstance(item.get("items"), list) or any(not isinstance(value, str) for value in item["items"]):
-                raise ValueError("keywords component requires a string items array.")
-            if "label" in item and not isinstance(item["label"], str):
-                raise ValueError("keywords label must be a string.")
+                raise ValueError(f"{slot}.items must be an array of strings.")
         else:
-            if slot == "other_academic_component" and (not isinstance(item.get("heading"), str) or not item["heading"].strip()):
-                raise ValueError("other_academic_component requires an explicit non-empty heading.")
+            if content_type == "heading_and_paragraphs" and not isinstance(item.get("heading"), str):
+                raise ValueError(f"{slot} requires an explicit heading.")
             if "heading" in item and not isinstance(item["heading"], str):
-                raise ValueError(f"{slot} heading must be a string.")
-            if not isinstance(item.get("paragraphs"), list):
-                raise ValueError(f"{slot} component requires a paragraphs array.")
-            if any(not isinstance(value, str) for value in item["paragraphs"]):
-                raise ValueError(f"{slot} paragraphs must contain strings.")
+                raise ValueError(f"{slot}.heading must be a string.")
+            if not isinstance(item.get("paragraphs"), list) or any(not isinstance(value, str) for value in item["paragraphs"]):
+                raise ValueError(f"{slot}.paragraphs must be an array of strings.")
 
 
-def compose_manuscript(
-    package_path: str | Path,
-    template_path: str | Path,
-    output_path: str | Path,
-) -> Path:
-    """Compose a DOCX by filling semantic slots in a template; never overwrite inputs."""
+def compose_manuscript(package_path: str | Path, template_path: str | Path, output_path: str | Path) -> Path:
+    """Fill semantic slots using template paragraph prototypes; never overwrite inputs."""
     source = Path(package_path).expanduser().resolve()
     template = Path(template_path).expanduser().resolve()
     target = Path(output_path).expanduser().resolve()
@@ -216,29 +182,66 @@ def compose_manuscript(
     if target.exists():
         raise FileExistsError(f"Refusing to overwrite {target}.")
     package = json.loads(source.read_text(encoding="utf-8"))
-    _validate_package(package)
+    registry = _read_registry(template)
+    _validate_package(package, registry)
     doc = Document(template)
-    for component in sorted(package["document"]["components"], key=lambda item: SLOT_ORDER.index(item["slot"])):
-        _insert_component(doc, component)
-    # Remove unused anchors: absent components are genuinely absent, not empty headings.
-    for slot in SLOT_ORDER:
-        try:
-            anchor = _slot_paragraph(doc, slot)
-        except ValueError:
-            continue
-        anchor._element.getparent().remove(anchor._element)
-    _normalise_document_xml(doc)
+
+    # Verify every declared anchor before changing the document.
+    anchors: dict[str, dict[str, Any]] = {}
+    for slot, definition in registry["slot_registry"].items():
+        anchors[slot] = {
+            "body": _find_anchor(doc, definition["bookmark"]) if definition.get("bookmark") else None,
+            "heading": _find_anchor(doc, definition["heading_bookmark"]) if definition.get("heading_bookmark") else None,
+        }
+
+    for component in package["document"]["components"]:
+        slot = component["slot"]
+        definition = registry["slot_registry"][slot]
+        anchor = anchors[slot]
+        heading_anchor = anchor["heading"]
+        body_anchor = anchor["body"]
+        heading = component.get("heading", definition.get("default_heading"))
+        if heading_anchor is not None and heading:
+            _insert_from_anchor(heading_anchor, heading)
+        content_type = definition["content_type"]
+        if content_type == "text":
+            _insert_from_anchor(body_anchor, component["text"])
+        elif content_type == "author_metadata":
+            for value in component.get("authors", []):
+                _insert_from_anchor(body_anchor, value)
+            for value in component.get("affiliations", []):
+                _insert_from_anchor(body_anchor, value)
+        elif content_type == "string_array":
+            label = component.get("label", definition.get("default_label", ""))
+            _insert_from_anchor(body_anchor, label + "; ".join(component["items"]))
+        else:
+            for value in component["paragraphs"]:
+                _insert_from_anchor(body_anchor, value)
+
+    # Remove every prototype paragraph, including slots omitted from this document.
+    for slot_anchors in anchors.values():
+        for anchor in (slot_anchors["heading"], slot_anchors["body"]):
+            if anchor is not None and anchor._element.getparent() is not None:
+                anchor._element.getparent().remove(anchor._element)
+
     target.parent.mkdir(parents=True, exist_ok=True)
     doc.save(target)
-    # Re-open to catch malformed output before it is accepted.
+    # Verify no unresolved slot bookmarks remain; no global style normalisation is applied here.
     checked = Document(target)
-    if any(f"smaf_slot_{slot}" in str(checked._element.xml) for slot in SLOT_ORDER):
+    from docx.oxml.ns import qn
+    remaining = [
+        node.get(qn("w:name")) for node in checked._element.iter(qn("w:bookmarkStart"))
+        if (node.get(qn("w:name")) or "").startswith("smaf_slot_")
+    ]
+    if remaining:
         target.unlink(missing_ok=True)
-        raise ValueError("Composer left unresolved template slot bookmarks.")
+        raise ValueError(f"Composer left unresolved template anchors: {remaining}")
     return target
 
 
 def compose_main() -> int:
+    from smaf.manuscript.formatting import audit_manuscript_content
+
     parser = argparse.ArgumentParser(description="Compose a Word manuscript from structured scholarly content.")
     parser.add_argument("content_package")
     parser.add_argument("--template", required=True)
@@ -248,12 +251,8 @@ def compose_main() -> int:
     try:
         output = compose_manuscript(args.content_package, args.template, args.output)
         package = json.loads(Path(args.content_package).read_text(encoding="utf-8"))
-        doc_meta = package["document"]
-        report = audit_manuscript_content(
-            output, doc_meta["document_class"],
-            [item["slot"] for item in doc_meta["components"]],
-            doc_meta.get("article_type", "unknown"),
-        )
+        meta = package["document"]
+        report = audit_manuscript_content(output, meta["document_class"], [x["slot"] for x in meta["components"]], meta["article_type"])
         if report["status"] != "PASS":
             Path(output).unlink(missing_ok=True)
             raise ValueError("Composed manuscript failed content QC: " + "; ".join(report["errors"]))
