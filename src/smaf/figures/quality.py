@@ -182,7 +182,11 @@ def validate_figure(fig: Any, profile: str, *, allow_title: bool = False) -> lis
 
         for line_index, line in enumerate(ax.lines):
             label = f"{ax_label}.lines[{line_index}]"
-            if not _allowed_data_colour(line.get_color()):
+            line_colour = _normalised_colour(line.get_color())
+            approved_series_colours = {
+                tuple(round(value, 3) for value in colour) for colour in PALETTE
+            }
+            if line_colour not in approved_series_colours:
                 errors.append({"code": "DATA_COLOUR", "detail": f"{label}: line colour is outside the approved Wong palette"})
             if line.get_linewidth() < 0.25:
                 errors.append({"code": "LINE_TOO_THIN", "detail": f"{label}: line width {line.get_linewidth():g} pt"})
