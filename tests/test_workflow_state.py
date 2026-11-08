@@ -137,7 +137,7 @@ def test_mandatory_stage_cannot_be_skipped_and_optional_stage_requires_false_con
         }, indent=2),
         encoding="utf-8",
     )
-    with pytest.raises(WorkflowError, match="cannot read structured condition evidence"):
+    with pytest.raises(WorkflowError, match="cannot verify structured condition evidence"):
         manager.skip_optional_stage(
             request_id,
             stage_id="scientific_interpretation",
