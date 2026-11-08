@@ -338,21 +338,14 @@ def _compose_structured_manuscript_outputs(
             f"JOURNAL_DOCX_PROFILE_GATE: structured Composer v1 only supports "
             f"GENERAL_BASELINE; received {journal_profile!r}."
         )
-    from smaf.manuscript.composer import (
-        TEMPLATE_ID, compose_manuscript, create_structured_template,
-    )
+    from smaf.manuscript.composer import TEMPLATE_ID, compose_manuscript, create_structured_template
     template = (project_root / "templates/manuscript_templates/general_original_research_v1.docx").resolve()
     template.relative_to(project_root.resolve())
     if not template.is_file():
         template.parent.mkdir(parents=True, exist_ok=True)
-        bundled = package_files("smaf.manuscript").joinpath(
-            "templates/general_original_research_v1.docx"
-        )
-        if bundled.is_file():
-            with bundled.open("rb") as source, template.open("wb") as destination:
-                shutil.copyfileobj(source, destination)
-        else:
-            create_structured_template(template)
+        # Generate the project-local editable template and its paired registry together.
+        # A user-edited existing template is never overwritten.
+        create_structured_template(template)
     result = list(outputs)
     known = {item["relative_path"] for item in result}
     for item in packages:
