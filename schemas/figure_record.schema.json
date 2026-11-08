@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/figure_record.schema.json",
+  "title": "SMAF Scientific Figure or Table Record",
+  "type": "object",
+  "required": [
+    "figure_id",
+    "figure_kind",
+    "version",
+    "caption",
+    "figure_spec",
+    "source_artifact_ids",
+    "claim_ids",
+    "source_script",
+    "outputs",
+    "created_at"
+  ],
+  "properties": {
+    "figure_id": {
+      "type": "string",
+      "pattern": "^FIG-[A-Za-z0-9._-]+$"
+    },
+    "figure_kind": {
+      "enum": [
+        "figure",
+        "table"
+      ]
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "caption": {
+      "type": "string",
+      "minLength": 1
+    },
+    "figure_spec": {
+      "type": "object",
+      "minProperties": 1
+    },
+    "source_artifact_ids": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^ART-[A-Za-z0-9._-]+$"
+      }
+    },
+    "claim_ids": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^CLM-[A-Za-z0-9._-]+$"
+      }
+    },
+    "source_script": {
+      "$ref": "#/$defs/file"
+    },
+    "outputs": {
+      "type": "object",
+      "required": [
+        "pdf",
+        "svg",
+        "tif",
+        "png",
+        "qc_json"
+      ],
+      "properties": {
+        "pdf": {
+          "$ref": "#/$defs/file"
+        },
+        "svg": {
+          "$ref": "#/$defs/file"
+        },
+        "tif": {
+          "$ref": "#/$defs/file"
+        },
+        "png": {
+          "$ref": "#/$defs/file"
+        },
+        "qc_json": {
+          "$ref": "#/$defs/file"
+        }
+      },
+      "additionalProperties": false
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "$defs": {
+    "file": {
+      "type": "object",
+      "required": [
+        "relative_path",
+        "sha256",
+        "size_bytes"
+      ],
+      "properties": {
+        "relative_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

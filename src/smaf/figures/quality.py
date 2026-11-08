@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import hashlib
 import sys
 import shutil
 import subprocess
@@ -169,6 +170,7 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
         "source_hashes": metadata["source_hashes"],
         "figure_spec": metadata["figure_spec"],
         "source_script": str(metadata["source_script"]),
+        "source_script_sha256": hashlib.sha256(Path(metadata["source_script"]).read_bytes()).hexdigest(),
         "files": {key: str(path) for key, path in paths.items()},
         "visual_review": "NEEDS_VISUAL_REVIEW",
         "pdf_font_audit": font_audit,

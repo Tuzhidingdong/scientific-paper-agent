@@ -224,3 +224,116 @@ def test_evidence_source_exact_relative_path_is_accepted_and_hash_checked(tmp_pa
         project, node_records=nodes, relevant_node_ids={"EVD-test-001"}
     )
     assert result["evidence_source_artifact_ids_verified"] == [artifact["artifact_id"]]
+
+
+
+def _figure_record_fixture(tmp_path: Path):
+    import hashlib
+    from smaf.project.state import ProjectState
+
+    project = tmp_path / "figure-project"
+    project.mkdir()
+    request_id = ProjectState(project).create_change_request(
+        user_request="Register a publication figure with immutable source and export provenance.",
+        task_type="other",
+    )["request_id"]
+    source = project / "input.csv"
+    source.write_text("x,y\\n1,2\\n", encoding="utf-8")
+    artifact = DataRegistry(project).register([source], source_class="instrument_export")[0]
+    graph = DependencyGraph(project)
+    graph.register_node(artifact["artifact_id"], "source_artifact")
+    graph.register_node("CLM-figure-001", "claim", change_request_id=request_id)
+
+    files_root = project / "figures"
+    files_root.mkdir()
+    def add_file(name: str, content: str):
+        path = files_root / name
+        path.write_text(content, encoding="utf-8")
+        data = path.read_bytes()
+        return {
+            "relative_path": path.relative_to(project).as_posix(),
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "size_bytes": len(data),
+        }
+
+    script = add_file("plot.py", "import matplotlib.pyplot as plt\\n")
+    outputs = {
+        "pdf": add_file("figure.pdf", "%PDF-placeholder"),
+        "svg": add_file("figure.svg", "<svg/>"),
+        "tif": add_file("figure.tif", "TIFF-placeholder"),
+        "png": add_file("figure.png", "PNG-placeholder"),
+    }
+    qc_content = {
+        "status": "PASS_WITH_VISUAL_REVIEW",
+        "source_artifact_ids": [artifact["artifact_id"]],
+        "source_script": script["relative_path"],
+        "source_script_sha256": script["sha256"],
+        "source_hashes": [artifact["sha256"]],
+        "files": {key: str(project / value["relative_path"]) for key, value in outputs.items()},
+    }
+    qc_path = files_root / "figure.qc.json"
+    qc_path.write_text(json.dumps(qc_content), encoding="utf-8")
+    qc_data = qc_path.read_bytes()
+    outputs["qc_json"] = {
+        "relative_path": qc_path.relative_to(project).as_posix(),
+        "sha256": hashlib.sha256(qc_data).hexdigest(),
+        "size_bytes": len(qc_data),
+    }
+    record = {
+        "figure_id": "FIG-figure-001",
+        "figure_kind": "figure",
+        "version": "1",
+        "caption": "Figure 1. Example result.",
+        "figure_spec": {"profile": "single_column", "width_mm": 89},
+        "source_artifact_ids": [artifact["artifact_id"]],
+        "claim_ids": ["CLM-figure-001"],
+        "source_script": script,
+        "outputs": outputs,
+        "created_at": "2026-11-08T10:00:00Z",
+    }
+    registry = ManuscriptRecordRegistry(project)
+    registry.register_figure(record, change_request_id=request_id)
+    graph.add_edge(artifact["artifact_id"], "FIG-figure-001", edge_type="derived_from", change_request_id=request_id)
+    graph.add_edge("CLM-figure-001", "FIG-figure-001", edge_type="illustrates", change_request_id=request_id)
+    return project, graph, record, artifact
+
+
+def test_figure_record_binds_script_exports_qc_and_claims(tmp_path: Path):
+    project, graph, record, artifact = _figure_record_fixture(tmp_path)
+    nodes = {item["node_id"]: item for item in graph.list_nodes()}
+    result = verify_registered_manuscript_records(
+        project,
+        node_records=nodes,
+        relevant_node_ids={"FIG-figure-001"},
+        active_edges=graph.list_edges(),
+    )
+    assert result["figure_record_ids_verified"] == ["FIG-figure-001"]
+    assert result["evidence_source_artifact_ids_verified"] == [artifact["artifact_id"]]
+
+
+def test_figure_record_detects_export_tampering(tmp_path: Path):
+    project, graph, record, _ = _figure_record_fixture(tmp_path)
+    (project / record["outputs"]["png"]["relative_path"]).write_text("tampered", encoding="utf-8")
+    nodes = {item["node_id"]: item for item in graph.list_nodes()}
+    with pytest.raises(ManuscriptRecordError, match="bytes no longer match"):
+        verify_registered_manuscript_records(
+            project,
+            node_records=nodes,
+            relevant_node_ids={"FIG-figure-001"},
+            active_edges=graph.list_edges(),
+        )
+
+
+def test_figure_record_claim_ids_must_match_graph_illustrations(tmp_path: Path):
+    project, graph, record, _ = _figure_record_fixture(tmp_path)
+    altered = dict(record, claim_ids=["CLM-figure-002"])
+    path = project / "data/registry/manuscript_records/figures/FIG-figure-001.json"
+    path.write_text(json.dumps(altered), encoding="utf-8")
+    nodes = {item["node_id"]: item for item in graph.list_nodes()}
+    with pytest.raises(ManuscriptRecordError, match="violates figure_record.schema.json"):
+        verify_registered_manuscript_records(
+            project,
+            node_records=nodes,
+            relevant_node_ids={"FIG-figure-001"},
+            active_edges=graph.list_edges(),
+        )

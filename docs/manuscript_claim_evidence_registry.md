@@ -62,3 +62,15 @@ record in a new Claim, provided the new Evidence-to-Claim edge is registered
 under the new Claim's Change Request. The evidence's original source links
 remain bound to the Evidence record's own Change Request. This preserves
 cross-task reuse without silently reassigning ownership of older records.
+
+
+### Persistent Figure/Table records
+
+Every Figure/Table dependency node must have one immutable `FIG-...` record under `data/registry/manuscript_records/figures/`. Register it through `smaf-manuscript-record register-figure` after the figure export and QC report are complete. The record binds:
+
+- version, kind, caption and approved FigureSpec;
+- exact source ART IDs and Claim IDs;
+- plotting script path, SHA-256 and byte size;
+- PDF, SVG, TIFF, PNG and QC JSON paths, SHA-256 hashes and byte sizes.
+
+Final reconciliation re-hashes the script and every export, validates source ART bytes, checks that the QC report names the same source ART IDs, source hashes and script hash, and requires recorded Claim IDs to match active incoming `illustrates` edges. A correction creates a new Figure record ID/version; registered records are never overwritten. This structural binding does not assess visual quality or scientific correctness; the figure QC gate and author visual review remain separate requirements.

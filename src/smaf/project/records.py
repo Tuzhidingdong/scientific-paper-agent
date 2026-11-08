@@ -314,7 +314,7 @@ def verify_registered_manuscript_records(
                     )
                 events.append(item)
 
-    verified: dict[str, list[str]] = {"claim": [], "evidence": []}
+    verified: dict[str, list[str]] = {"claim": [], "evidence": [], "figure": []}
     verified_source_artifacts: set[str] = set()
     incoming_supports: dict[str, set[str]] = {}
     linked_evidence_ids: set[str] = set()
@@ -334,9 +334,9 @@ def verify_registered_manuscript_records(
     target_ids = set(relevant_node_ids) | linked_evidence_ids
     for node_id in sorted(target_ids):
         node = node_records.get(node_id)
-        if node is None or node.get("node_type") not in {"claim", "evidence"}:
+        if node is None or node.get("node_type") not in {"claim", "evidence", "figure_table"}:
             continue
-        record_type = node["node_type"]
+        record_type = "figure" if node["node_type"] == "figure_table" else node["node_type"]
         spec = RECORDS[record_type]
         record_path = registry_root / spec["directory"] / f"{node_id}.json"
         if any(
@@ -358,6 +358,86 @@ def verify_registered_manuscript_records(
             artifact_id = _verify_evidence_artifact_source(root, record)
             if artifact_id:
                 verified_source_artifacts.add(artifact_id)
+        if record_type == "figure":
+            _verify_project_file(root, record["source_script"], label=f"figure {node_id} source script")
+            for fmt, item in record["outputs"].items():
+                _verify_project_file(root, item, label=f"figure {node_id} {fmt}")
+            qc_path = root / record["outputs"]["qc_json"]["relative_path"]
+            try:
+                qc = json.loads(qc_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise ManuscriptRecordError(f"figure QC report is unreadable: {node_id}") from exc
+            if (
+                qc.get("status") != "PASS_WITH_VISUAL_REVIEW"
+                or qc.get("source_artifact_ids") != record["source_artifact_ids"]
+                or qc.get("source_script") != record["source_script"]["relative_path"]
+                or qc.get("source_script_sha256") != record["source_script"]["sha256"]
+            ):
+                raise ManuscriptRecordError(f"figure QC report does not bind the registered sources/script: {node_id}")
+            source_hashes = []
+            for artifact_id in record["source_artifact_ids"]:
+                artifact_path = root / "data" / "registry" / "artifacts" / f"{artifact_id}.json"
+                if artifact_path.is_symlink() or not artifact_path.is_file():
+                    raise ManuscriptRecordError(f"figure references an unregistered source ART: {artifact_id}")
+                artifact = json.loads(artifact_path.read_text(encoding="utf-8"))
+                if artifact.get("artifact_id") != artifact_id:
+                    raise ManuscriptRecordError(f"figure source ART identity mismatch: {artifact_id}")
+                _verify_project_file(root, {
+                    "relative_path": artifact.get("relative_path"),
+                    "sha256": artifact.get("sha256"),
+                    "size_bytes": artifact.get("size_bytes"),
+                }, label=f"figure source {artifact_id}")
+                verified_source_artifacts.add(artifact_id)
+                source_hashes.append(artifact.get("sha256"))
+            if qc.get("source_hashes") != source_hashes:
+                raise ManuscriptRecordError(f"figure QC report source hashes do not match ART records: {node_id}")
+            qc_files = qc.get("files", {})
+            for fmt in ("pdf", "svg", "tif", "png"):
+                recorded = (root / record["outputs"][fmt]["relative_path"]).resolve()
+                reported = Path(qc_files.get(fmt, "")).resolve()
+                if reported != recorded:
+                    raise ManuscriptRecordError(f"figure QC report output path mismatch ({fmt}): {node_id}")
+        if record_type == "figure" and active_edges is not None:
+            declared_claims = set(record["claim_ids"])
+            linked_claims = {
+                edge.get("upstream_id") for edge in active_edges
+                if edge.get("downstream_id") == node_id and edge.get("edge_type") == "illustrates"
+                and node_records.get(edge.get("upstream_id"), {}).get("node_type") == "claim"
+            }
+            if declared_claims != linked_claims:
+                raise ManuscriptRecordError(
+                    f"figure claim_ids must match every and only active incoming illustrates edges: {node_id}"
+                )
+            incoming_figure_sources = [
+                edge for edge in active_edges
+                if edge.get("downstream_id") == node_id and edge.get("edge_type") in {"derived_from", "depends_on"}
+            ]
+            graph_sources: set[str] = set()
+            pending = [edge.get("upstream_id") for edge in incoming_figure_sources]
+            visited_sources: set[str] = set()
+            while pending:
+                source_id = pending.pop()
+                if source_id in visited_sources:
+                    continue
+                visited_sources.add(source_id)
+                source_node = node_records.get(source_id, {})
+                source_type = source_node.get("node_type")
+                if source_type in {"source_artifact", "derived_artifact"}:
+                    graph_sources.add(source_id)
+                elif source_type == "analysis":
+                    pending.extend(
+                        edge.get("upstream_id") for edge in active_edges
+                        if edge.get("downstream_id") == source_id
+                        and edge.get("edge_type") in {"derived_from", "depends_on"}
+                    )
+                else:
+                    raise ManuscriptRecordError(
+                        f"figure source lineage contains an unsupported node: {node_id} -> {source_id}"
+                    )
+            if graph_sources != set(record["source_artifact_ids"]):
+                raise ManuscriptRecordError(
+                    f"figure source_artifact_ids must match the complete graph ART ancestry: {node_id}"
+                )
         if record_type == "claim" and active_edges is not None:
             declared = record.get("supporting_evidence_ids", [])
             if (
@@ -442,6 +522,7 @@ def verify_registered_manuscript_records(
     return {
         "claim_record_ids_verified": verified["claim"],
         "evidence_record_ids_verified": verified["evidence"],
+        "figure_record_ids_verified": verified["figure"],
         "record_schemas_verified": True,
         "registration_events_verified": True,
         "evidence_source_artifact_ids_verified": sorted(verified_source_artifacts),
