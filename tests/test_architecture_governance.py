@@ -51,7 +51,6 @@ def test_every_workflow_and_stage_actor_is_registered():
     component_ids = {item["id"] for item in components["components"]}
     workflow_map = {item["id"]: item for item in registry["workflows"]}
     layer_ids = {item["id"] for item in components["layers"]}
-    component_ids = {item["id"] for item in components["components"]}
 
     for component in components["components"]:
         assert component["layer"] in layer_ids

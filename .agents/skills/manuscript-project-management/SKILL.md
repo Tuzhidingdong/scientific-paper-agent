@@ -7,6 +7,17 @@ description: Maintain a long-lived scientific manuscript project and translate e
 
 Use this skill at the start of every interaction that belongs to an existing manuscript project, before invoking analysis, writing, review or journal-compliance work.
 
+## Fixed architecture and task routing
+
+Before classifying or routing a request, read `docs/architecture_governance.md` and the canonical `architecture/task_workflow_registry.yaml`. These registries are designed and versioned by human maintainers and are authoritative.
+
+- Select only an existing `task_type` and its registered `workflow_id`.
+- Do not invent a task type, create a custom sequence, reassign a Worker, or omit a mandatory stage.
+- Skip a conditional stage only when its registered condition is demonstrably false.
+- `other` is a classification hold, not permission to dispatch an arbitrary Worker. Map it to a supported task type or block for author input.
+- This Skill owns project state, Change Requests and dependency coordination. It does not own scientific logic design, journal policy authoring, deterministic execution or figure rendering.
+- If a requested capability is absent from the registered route or current implementation, stop with an explicit unsupported/author-decision item. Do not invent a workaround.
+
 ## 1. Resume the project from durable state
 
 Read the project manifest, latest metadata snapshot, current Change Request event history, data registry and relevant dependency status. Use local commands rather than assuming chat memory is authoritative:
