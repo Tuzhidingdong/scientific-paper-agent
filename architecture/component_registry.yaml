@@ -99,7 +99,7 @@ components:
     must_not: [claim_scientific_validity_from_worker_evidence, authenticate_author_identity, invent_runtime_gate_definitions]
   - id: computational_provenance_registry
     layer: deterministic_execution
-    type: append_only_data_registry
+    type: machine_registry
     sources: [src/smaf/project/computational_provenance.py, schemas/computational_run.schema.json, schemas/computational_run_manifest.schema.json, src/smaf/project/registry.py, src/smaf/project/dependencies.py, src/smaf/runtime/gates.py]
     status: active
     owner: opencode_and_python

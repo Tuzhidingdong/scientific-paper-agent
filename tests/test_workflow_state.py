@@ -26,17 +26,51 @@ def _request(tmp_path: Path, task_type: str = "data_analysis") -> tuple[Path, st
 
 
 def _complete_opencode_stage(root: Path, request_id: str) -> None:
+    import sys
+
+    from smaf.project.computational_provenance import ComputationalRunRegistry
+    from smaf.project.registry import DataRegistry
+
     bridge = SMAFBridge(root)
     receipt = bridge.prepare(
         request_id=request_id,
         target="opencode",
         objective="Complete the current deterministic workflow stage for this test.",
     )
-    output = root / "analysis" / f"{receipt['workflow']['stage_id']}.json"
+    stage_id = receipt["workflow"]["stage_id"]
+    stage_gate = receipt["workflow"]["stage_gate"]
+    output = root / "analysis" / f"{stage_id}.json"
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps({"fixture": True}), encoding="utf-8")
+
+    if stage_gate == "script_parameters_software_version_and_output_hashes_are_recorded":
+        registry = DataRegistry(root)
+        artifacts = registry.list_artifacts()
+        if not artifacts:
+            source = root / "test-fixtures" / "workflow_computation_input.csv"
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.write_text("x,y\\n1,2\\n", encoding="utf-8")
+            artifacts = registry.register([source], source_class="instrument_export")
+        script = root / "scripts" / "workflow_fixture_computation.py"
+        script.parent.mkdir(parents=True, exist_ok=True)
+        script.write_text("print('workflow computation fixture')\\n", encoding="utf-8")
+        source_output = root / "analysis" / "workflow_fixture_computation.csv"
+        source_output.write_text("x,y\\n1,2\\n", encoding="utf-8")
+        run = ComputationalRunRegistry(root).register({
+            "script_relative_path": "scripts/workflow_fixture_computation.py",
+            "command_argv": ["python", "scripts/workflow_fixture_computation.py"],
+            "input_artifact_ids": [artifacts[0]["artifact_id"]],
+            "parameters": {"fixture": True},
+            "software_versions": {"python": sys.version.split()[0]},
+            "output_paths": ["analysis/workflow_fixture_computation.csv"],
+        })
+        output = root / run["relative_path"]
+        output_kind = "other"
+    else:
+        output.write_text(json.dumps({"fixture": True}), encoding="utf-8")
+        output_kind = "analysis"
+
     evidence = {
-        "gate_id": receipt["workflow"]["stage_gate"],
+        "gate_id": stage_gate,
         "kind": "worker_evidence",
         "outcome": "EVIDENCE_RECORDED",
         "basis": "The deterministic fixture wrote the expected stage output.",
@@ -47,14 +81,14 @@ def _complete_opencode_stage(root: Path, request_id: str) -> None:
         "limitations": ["Fixture evidence does not establish scientific validity."],
         "author_questions": [],
     }
-    evidence_path = root / "decisions" / f"{receipt['workflow']['stage_id']}_gate.json"
+    evidence_path = root / "decisions" / f"{stage_id}_gate.json"
     evidence_path.parent.mkdir(parents=True, exist_ok=True)
     evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
     bridge.complete(
         handoff_id=receipt["handoff_id"],
         status="completed",
         summary="Deterministic stage completed.",
-        output_files=[f"analysis={output.relative_to(root).as_posix()}"],
+        output_files=[f"{output_kind}={output.relative_to(root).as_posix()}"],
         gate_evidence_file=evidence_path,
     )
     bridge.collect(receipt["handoff_id"])
