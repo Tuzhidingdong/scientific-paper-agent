@@ -52,6 +52,13 @@ RECORDS = {
         "node_type": "manuscript_passage",
         "id_field": "passage_id",
     },
+    "reference": {
+        "prefix": "REF",
+        "schema": "reference_record.schema.json",
+        "directory": "references",
+        "node_type": "bibliographic_reference",
+        "id_field": "reference_id",
+    },
 }
 
 
@@ -218,6 +225,9 @@ class ManuscriptRecordRegistry:
     def register_passage(self, record: dict[str, Any], *, change_request_id: str) -> dict[str, Any]:
         return self.register("passage", record, change_request_id=change_request_id)
 
+    def register_reference(self, record: dict[str, Any], *, change_request_id: str) -> dict[str, Any]:
+        return self.register("reference", record, change_request_id=change_request_id)
+
 
 
 def _verify_project_file(project_root: Path, item: dict[str, Any], *, label: str) -> None:
@@ -327,6 +337,57 @@ def _verify_passage_files_and_binding(project_root: Path, record: dict[str, Any]
         or docx_paragraphs[docx_index]["text"] != record["text"]
     ):
         raise ManuscriptRecordError(f"passage bookmark/text does not resolve uniquely in DOCX: {record['passage_id']}")
+
+
+
+
+def _reference_bookmark_name(reference_id: str) -> str:
+    return "smaf_reference_" + reference_id.removeprefix("REF-").replace("-", "_").replace(".", "_")
+
+
+def _verify_reference_files_and_binding(project_root: Path, record: dict[str, Any]) -> None:
+    _verify_project_file(project_root, record["content_package"], label=f"reference {record['reference_id']} content package")
+    _verify_project_file(project_root, record["docx_file"], label=f"reference {record['reference_id']} DOCX")
+    package_path = project_root / record["content_package"]["relative_path"]
+    try:
+        package = json.loads(package_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ManuscriptRecordError(f"reference content package is unreadable: {record['reference_id']}") from exc
+    items = package.get("references", []) if isinstance(package, dict) else []
+    matches = [item for item in items if isinstance(item, dict) and item.get("reference_id") == record["reference_id"]]
+    if len(matches) != 1:
+        raise ManuscriptRecordError(f"reference must have exactly one content-package binding: {record['reference_id']}")
+    item = matches[0]
+    for key in ("citation_key","in_text_forms","source_type","bibliography_text","bibliography_paragraph_index","verification_status",
+                "authors","year","title","container_title","volume","issue","pages","doi","url","verification_note"):
+        if item.get(key) != record.get(key):
+            raise ManuscriptRecordError(f"reference {key} differs from its content-package binding: {record['reference_id']}")
+    if hashlib.sha256(record["bibliography_text"].encode("utf-8")).hexdigest() != record["bibliography_sha256"]:
+        raise ManuscriptRecordError(f"reference bibliography SHA-256 mismatch: {record['reference_id']}")
+    components = package.get("document", {}).get("components", [])
+    comp = next((part for part in components if part.get("slot") == "references"), None)
+    paragraphs = comp.get("paragraphs", []) if comp else []
+    idx = record["bibliography_paragraph_index"]
+    if not isinstance(idx,int) or idx<0 or idx>=len(paragraphs) or paragraphs[idx]!=record["bibliography_text"]:
+        raise ManuscriptRecordError(f"reference text/index differs from bibliography component: {record['reference_id']}")
+    bindings = package.get("passage_bindings", [])
+    used = {r for b in bindings if isinstance(b,dict) for r in b.get("citation_ids",[])}
+    declared = {x.get("reference_id") for x in items if isinstance(x,dict)}
+    if used != declared:
+        raise ManuscriptRecordError("content package Reference records do not match passage citation_ids")
+    for binding in bindings:
+        if record["reference_id"] in binding.get("citation_ids",[]):
+            component = next((part for part in components if part.get("slot")==binding["slot"]), {})
+            paragraph = component.get("paragraphs",[])[binding["paragraph_index"]]
+            if not any(form in paragraph for form in record["in_text_forms"]):
+                raise ManuscriptRecordError(f"reference in-text form is absent from its bound passage: {record['reference_id']}")
+    docx = _docx_paragraph_records(project_root / record["docx_file"]["relative_path"])
+    docx_idx, bookmark = record["docx_paragraph_index"], record["bookmark"]
+    count = sum(bookmark in para["bookmarks"] for para in docx)
+    if (not isinstance(docx_idx,int) or docx_idx<0 or docx_idx>=len(docx) or count!=1
+        or bookmark!=_reference_bookmark_name(record["reference_id"])
+        or bookmark not in docx[docx_idx]["bookmarks"] or docx[docx_idx]["text"]!=record["bibliography_text"]):
+        raise ManuscriptRecordError(f"reference bookmark/text does not resolve uniquely in DOCX: {record['reference_id']}")
 
 
 def register_passages_from_manuscript(
@@ -534,7 +595,7 @@ def verify_registered_manuscript_records(
                     )
                 events.append(item)
 
-    verified: dict[str, list[str]] = {"claim": [], "evidence": [], "figure": [], "passage": []}
+    verified: dict[str, list[str]] = {"claim": [], "evidence": [], "figure": [], "passage": [], "reference": []}
     verified_source_artifacts: set[str] = set()
     incoming_supports: dict[str, set[str]] = {}
     linked_evidence_ids: set[str] = set()
@@ -555,16 +616,23 @@ def verify_registered_manuscript_records(
         edge.get("upstream_id") for edge in (active_edges or [])
         if edge.get("downstream_id") in set(relevant_node_ids)
         and node_records.get(edge.get("downstream_id"), {}).get("node_type") == "manuscript_passage"
-        and node_records.get(edge.get("upstream_id"), {}).get("node_type") in {"claim", "figure_table"}
+        and node_records.get(edge.get("upstream_id"), {}).get("node_type") in {"claim", "figure_table", "bibliographic_reference"}
     }
-    target_ids = set(relevant_node_ids) | linked_evidence_ids | linked_passage_parents
+    linked_reference_passages = {
+        edge.get("downstream_id") for edge in (active_edges or [])
+        if edge.get("upstream_id") in set(relevant_node_ids)
+        and node_records.get(edge.get("upstream_id"), {}).get("node_type") == "bibliographic_reference"
+        and node_records.get(edge.get("downstream_id"), {}).get("node_type") == "manuscript_passage"
+    }
+    target_ids = set(relevant_node_ids) | linked_evidence_ids | linked_passage_parents | linked_reference_passages
     for node_id in sorted(target_ids):
         node = node_records.get(node_id)
-        if node is None or node.get("node_type") not in {"claim", "evidence", "figure_table", "manuscript_passage"}:
+        if node is None or node.get("node_type") not in {"claim", "evidence", "figure_table", "manuscript_passage", "bibliographic_reference"}:
             continue
         record_type = (
             "figure" if node["node_type"] == "figure_table"
             else "passage" if node["node_type"] == "manuscript_passage"
+            else "reference" if node["node_type"] == "bibliographic_reference"
             else node["node_type"]
         )
         spec = RECORDS[record_type]
@@ -668,9 +736,18 @@ def verify_registered_manuscript_records(
                 raise ManuscriptRecordError(
                     f"figure source_artifact_ids must match the complete graph ART ancestry: {node_id}"
                 )
+        if record_type == "reference":
+            _verify_reference_files_and_binding(root, record)
         if record_type == "passage":
             _verify_passage_files_and_binding(root, record)
             if active_edges is not None:
+                linked_references = {
+                    edge.get("upstream_id") for edge in active_edges
+                    if edge.get("downstream_id") == node_id and edge.get("edge_type") == "cited_by"
+                    and node_records.get(edge.get("upstream_id"), {}).get("node_type") == "bibliographic_reference"
+                }
+                if linked_references != set(record.get("citation_ids", [])):
+                    raise ManuscriptRecordError(f"passage citation_ids must match every and only incoming Reference links: {node_id}")
                 linked_claims = {
                     edge.get("upstream_id") for edge in active_edges
                     if edge.get("downstream_id") == node_id
@@ -772,6 +849,7 @@ def verify_registered_manuscript_records(
         "evidence_record_ids_verified": verified["evidence"],
         "figure_record_ids_verified": verified["figure"],
         "passage_record_ids_verified": verified["passage"],
+        "reference_record_ids_verified": verified["reference"],
         "record_schemas_verified": True,
         "registration_events_verified": True,
         "evidence_source_artifact_ids_verified": sorted(verified_source_artifacts),

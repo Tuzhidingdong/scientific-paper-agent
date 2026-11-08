@@ -56,6 +56,14 @@ def _passage_bookmark_name(passage_id: str) -> str:
     return "smaf_passage_" + passage_id.removeprefix("TXT-").replace("-", "_").replace(".", "_")
 
 
+def _reference_bookmark_name(reference_id: str) -> str:
+    return "smaf_reference_" + reference_id.removeprefix("REF-").replace("-", "_").replace(".", "_")
+
+
+def _bookmark_reference(paragraph: Any, reference_id: str, bookmark_id: int) -> None:
+    _bookmark(paragraph, _reference_bookmark_name(reference_id), bookmark_id)
+
+
 def _bookmark_passage(paragraph: Any, passage_id: str, bookmark_id: int) -> None:
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
@@ -110,11 +118,11 @@ def _insert_from_anchor(anchor: Any, text: str):
 def _validate_package(package: dict[str, Any], registry: dict[str, Any]) -> None:
     if (
         not isinstance(package, dict)
-        or set(package) - {"schema_version", "document", "passage_bindings"}
+        or set(package) - {"schema_version", "document", "passage_bindings", "references"}
         or not {"schema_version", "document"}.issubset(package)
         or package.get("schema_version") != "1.0"
     ):
-        raise ValueError("Expected schema_version 1.0, one document object, and optional passage_bindings.")
+        raise ValueError("Expected schema_version 1.0, one document object, and optional passage_bindings/references.")
     document = package.get("document")
     required = {"document_class", "article_type", "template_id", "components"}
     if not isinstance(document, dict) or set(document) != required:
@@ -215,10 +223,53 @@ def _validate_package(package: dict[str, Any], registry: dict[str, Any]) -> None
         citations = binding.get("citation_ids", [])
         if (
             not isinstance(citations, list)
-            or any(not isinstance(value, str) or not value.strip() for value in citations)
+            or any(not isinstance(value, str) or not re.fullmatch(r"REF-[A-Za-z0-9_]{1,24}", value) for value in citations)
             or len(citations) != len(set(citations))
         ):
-            raise ValueError("citation_ids must be unique non-empty strings.")
+            raise ValueError("citation_ids must contain unique REF- reference identifiers.")
+
+    reference_items = package.get("references", [])
+    if not isinstance(reference_items, list):
+        raise ValueError("references must be an array.")
+    used_ids = {ref_id for binding in bindings for ref_id in binding.get("citation_ids", [])}
+    reference_ids: set[str] = set()
+    citation_keys: set[str] = set()
+    reference_indices: set[int] = set()
+    reference_component = component_by_slot.get("references")
+    reference_paragraphs = reference_component.get("paragraphs", []) if reference_component else []
+    for reference in reference_items:
+        required_fields = {"reference_id","citation_key","in_text_forms","source_type","bibliography_text","bibliography_paragraph_index","verification_status"}
+        optional_fields = {"authors","year","title","container_title","volume","issue","pages","doi","url","verification_note"}
+        if not isinstance(reference, dict) or not required_fields.issubset(reference) or set(reference) - (required_fields | optional_fields):
+            raise ValueError("Each reference must contain the canonical reference fields only.")
+        rid, key = reference["reference_id"], reference["citation_key"]
+        if not isinstance(rid,str) or not re.fullmatch(r"REF-[A-Za-z0-9_]{1,24}",rid) or rid in reference_ids:
+            raise ValueError(f"Invalid or duplicate reference_id: {rid}")
+        reference_ids.add(rid)
+        if not isinstance(key,str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,63}",key) or key.casefold() in citation_keys:
+            raise ValueError(f"Invalid or duplicate citation_key: {key}")
+        citation_keys.add(key.casefold())
+        forms=reference["in_text_forms"]
+        if not isinstance(forms,list) or not forms or any(not isinstance(x,str) or not x.strip() for x in forms) or len(forms)!=len(set(forms)):
+            raise ValueError(f"{rid}.in_text_forms must be unique non-empty strings.")
+        idx=reference["bibliography_paragraph_index"]
+        if not isinstance(idx,int) or isinstance(idx,bool) or idx<0 or idx>=len(reference_paragraphs):
+            raise ValueError(f"{rid} targets an unknown references paragraph.")
+        if idx in reference_indices or reference_paragraphs[idx]!=reference["bibliography_text"]:
+            raise ValueError(f"{rid} bibliography text/index does not match the references component.")
+        reference_indices.add(idx)
+        for binding in bindings:
+            if rid in binding.get("citation_ids",[]):
+                paragraph=component_by_slot[binding["slot"]]["paragraphs"][binding["paragraph_index"]]
+                if not any(form in paragraph for form in forms):
+                    raise ValueError(f"{rid} has no declared in-text citation form in {binding['slot']}[{binding['paragraph_index']}].")
+    if reference_ids!=used_ids:
+        raise ValueError("references must match every and only reference IDs used by passage_bindings; "
+                         f"missing={sorted(used_ids-reference_ids)}, unused={sorted(reference_ids-used_ids)}")
+    if reference_items and (not reference_component or reference_indices!=set(range(len(reference_paragraphs)))):
+        raise ValueError("Every references paragraph must have exactly one persistent Reference binding.")
+    if not reference_items and reference_component and reference_paragraphs:
+        raise ValueError("A populated references slot requires persistent references records.")
 
 
 
@@ -359,11 +410,16 @@ def compose_manuscript(package_path: str | Path, template_path: str | Path, outp
                 item["passage_id"]: 10000 + index
                 for index, item in enumerate(package.get("passage_bindings", []))
             }
+            reference_by_index = {item["bibliography_paragraph_index"]: item for item in package.get("references", [])} if slot == "references" else {}
+            reference_bookmark_ids = {item["reference_id"]: 20000 + index for index, item in enumerate(package.get("references", []))}
             for paragraph_index, value in enumerate(component["paragraphs"]):
                 paragraph = _insert_from_anchor(body_anchor, value)
                 binding = binding_by_index.get(paragraph_index)
                 if binding:
                     _bookmark_passage(paragraph, binding["passage_id"], bookmark_ids[binding["passage_id"]])
+                reference = reference_by_index.get(paragraph_index)
+                if reference:
+                    _bookmark_reference(paragraph, reference["reference_id"], reference_bookmark_ids[reference["reference_id"]])
 
     # Remove every prototype paragraph, including slots omitted from this document.
     for slot_anchors in anchors.values():

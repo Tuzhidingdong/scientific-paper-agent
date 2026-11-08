@@ -72,7 +72,8 @@
       "uniqueItems": true,
       "items": {
         "type": "string",
-        "minLength": 1
+        "minLength": 1,
+        "pattern": "^REF-[A-Za-z0-9_]{1,24}$"
       }
     },
     "content_package": {

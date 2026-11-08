@@ -13,11 +13,11 @@ from typing import Any
 
 NODE_TYPES = {
     "source_artifact", "derived_artifact", "analysis", "evidence",
-    "claim", "figure_table", "manuscript_passage", "review_report",
+    "claim", "figure_table", "manuscript_passage", "bibliographic_reference", "review_report",
     "compliance_report", "other",
 }
 EDGE_TYPES = {
-    "derived_from", "supports", "illustrates", "described_by",
+    "derived_from", "supports", "illustrates", "described_by", "cited_by",
     "reviewed_by", "checked_by", "depends_on", "other",
 }
 ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
