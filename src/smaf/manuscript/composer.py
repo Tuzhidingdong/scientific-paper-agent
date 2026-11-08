@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from importlib.resources import files
 from pathlib import Path
@@ -51,6 +52,22 @@ def _bookmark(paragraph: Any, name: str, bookmark_id: int) -> None:
     paragraph._p.append(start)
     paragraph._p.append(end)
 
+def _passage_bookmark_name(passage_id: str) -> str:
+    return "smaf_passage_" + passage_id.removeprefix("TXT-").replace("-", "_").replace(".", "_")
+
+
+def _bookmark_passage(paragraph: Any, passage_id: str, bookmark_id: int) -> None:
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+
+    start = OxmlElement("w:bookmarkStart")
+    start.set(qn("w:id"), str(bookmark_id))
+    start.set(qn("w:name"), _passage_bookmark_name(passage_id))
+    end = OxmlElement("w:bookmarkEnd")
+    end.set(qn("w:id"), str(bookmark_id))
+    paragraph._p.insert(1 if paragraph._p.pPr is not None else 0, start)
+    paragraph._p.append(end)
+
 
 def create_structured_template(output: str | Path, *, force: bool = False) -> Path:
     """Copy the checked-in DOCX template and its registry; never regenerate formatting in code."""
@@ -91,8 +108,13 @@ def _insert_from_anchor(anchor: Any, text: str):
 
 
 def _validate_package(package: dict[str, Any], registry: dict[str, Any]) -> None:
-    if not isinstance(package, dict) or set(package) != {"schema_version", "document"} or package.get("schema_version") != "1.0":
-        raise ValueError("Expected schema_version 1.0 and one document object.")
+    if (
+        not isinstance(package, dict)
+        or set(package) - {"schema_version", "document", "passage_bindings"}
+        or not {"schema_version", "document"}.issubset(package)
+        or package.get("schema_version") != "1.0"
+    ):
+        raise ValueError("Expected schema_version 1.0, one document object, and optional passage_bindings.")
     document = package.get("document")
     required = {"document_class", "article_type", "template_id", "components"}
     if not isinstance(document, dict) or set(document) != required:
@@ -147,6 +169,56 @@ def _validate_package(package: dict[str, Any], registry: dict[str, Any]) -> None
                 raise ValueError(f"{slot}.heading must be a string.")
             if not isinstance(item.get("paragraphs"), list) or any(not isinstance(value, str) for value in item["paragraphs"]):
                 raise ValueError(f"{slot}.paragraphs must be an array of strings.")
+
+    bindings = package.get("passage_bindings", [])
+    if not isinstance(bindings, list):
+        raise ValueError("passage_bindings must be an array.")
+    component_by_slot = {item["slot"]: item for item in components}
+    seen_ids: set[str] = set()
+    seen_locations: set[tuple[str, int]] = set()
+    for binding in bindings:
+        if not isinstance(binding, dict):
+            raise ValueError("Each passage binding must be an object.")
+        required_binding = {"passage_id", "slot", "paragraph_index", "claim_ids", "figure_ids"}
+        if not required_binding.issubset(binding) or set(binding) - (required_binding | {"citation_ids"}):
+            raise ValueError("Passage binding fields must be passage_id, slot, paragraph_index, claim_ids, figure_ids, and optional citation_ids.")
+        passage_id = binding["passage_id"]
+        if not isinstance(passage_id, str) or not re.fullmatch(r"TXT-[A-Za-z0-9_]{1,24}", passage_id):
+            raise ValueError("passage_id must match TXT- followed by 1-24 letters, digits or underscores.")
+        if passage_id in seen_ids:
+            raise ValueError(f"Duplicate passage_id: {passage_id}")
+        seen_ids.add(passage_id)
+        slot = binding["slot"]
+        component = component_by_slot.get(slot)
+        index = binding["paragraph_index"]
+        if (
+            component is None or "paragraphs" not in component
+            or not isinstance(index, int) or isinstance(index, bool)
+            or index < 0 or index >= len(component["paragraphs"])
+            or not component["paragraphs"][index].strip()
+        ):
+            raise ValueError(f"Passage binding points to an unknown slot/paragraph: {slot}[{index}]")
+        location = (slot, index)
+        if location in seen_locations:
+            raise ValueError(f"Multiple passage bindings target {slot}[{index}].")
+        seen_locations.add(location)
+        for key, prefix in (("claim_ids", "CLM-"), ("figure_ids", "FIG-")):
+            values = binding[key]
+            if (
+                not isinstance(values, list)
+                or any(not isinstance(value, str) or not re.fullmatch(rf"{prefix}[A-Za-z0-9._-]+", value) for value in values)
+                or len(values) != len(set(values))
+            ):
+                raise ValueError(f"{key} must contain unique {prefix} identifiers.")
+        if not binding["claim_ids"] and not binding["figure_ids"]:
+            raise ValueError(f"{passage_id} must link at least one Claim or Figure/Table.")
+        citations = binding.get("citation_ids", [])
+        if (
+            not isinstance(citations, list)
+            or any(not isinstance(value, str) or not value.strip() for value in citations)
+            or len(citations) != len(set(citations))
+        ):
+            raise ValueError("citation_ids must be unique non-empty strings.")
 
 
 
@@ -278,8 +350,20 @@ def compose_manuscript(package_path: str | Path, template_path: str | Path, outp
             paragraph.style = body_anchor.style
             paragraph.add_run(label + "; ".join(component["items"]))
         else:
-            for value in component["paragraphs"]:
-                _insert_from_anchor(body_anchor, value)
+            binding_by_index = {
+                item["paragraph_index"]: item
+                for item in package.get("passage_bindings", [])
+                if item["slot"] == slot
+            }
+            bookmark_ids = {
+                item["passage_id"]: 10000 + index
+                for index, item in enumerate(package.get("passage_bindings", []))
+            }
+            for paragraph_index, value in enumerate(component["paragraphs"]):
+                paragraph = _insert_from_anchor(body_anchor, value)
+                binding = binding_by_index.get(paragraph_index)
+                if binding:
+                    _bookmark_passage(paragraph, binding["passage_id"], bookmark_ids[binding["passage_id"]])
 
     # Remove every prototype paragraph, including slots omitted from this document.
     for slot_anchors in anchors.values():

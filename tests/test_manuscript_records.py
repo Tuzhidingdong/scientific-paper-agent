@@ -10,6 +10,7 @@ from smaf.project.registry import DataRegistry
 from smaf.project.records import (
     ManuscriptRecordError,
     ManuscriptRecordRegistry,
+    register_passages_from_manuscript,
     verify_registered_manuscript_records,
 )
 from smaf.project.state import ProjectState
@@ -335,5 +336,94 @@ def test_figure_record_claim_ids_must_match_graph_illustrations(tmp_path: Path):
             project,
             node_records=nodes,
             relevant_node_ids={"FIG-figure-001"},
+            active_edges=graph.list_edges(),
+        )
+
+
+def _register_passage_fixture(tmp_path: Path):
+    from smaf.manuscript.composer import TEMPLATE_ID, compose_manuscript, create_structured_template
+
+    project, request_id, registry, _, claim, _ = _records(tmp_path)
+    claim = dict(claim, supporting_evidence_ids=[])
+    registry.register_claim(claim, change_request_id=request_id)
+    package_path = project / "manuscript.content.json"
+    package = {
+        "schema_version": "1.0",
+        "document": {
+            "document_class": "manuscript_fragment",
+            "article_type": "original_research",
+            "template_id": TEMPLATE_ID,
+            "components": [{
+                "slot": "introduction",
+                "paragraphs": ["This paragraph states the registered finding."],
+            }],
+        },
+        "passage_bindings": [{
+            "passage_id": "TXT-intro_01",
+            "slot": "introduction",
+            "paragraph_index": 0,
+            "claim_ids": ["CLM-test-001"],
+            "figure_ids": [],
+            "citation_ids": ["REF-12"],
+        }],
+    }
+    package_path.write_text(json.dumps(package), encoding="utf-8")
+    template = create_structured_template(project / "template.docx")
+    docx_path = compose_manuscript(package_path, template, project / "manuscript.docx")
+    result = register_passages_from_manuscript(
+        project, package_path, docx_path, change_request_id=request_id
+    )
+    return project, request_id, result, package_path, docx_path
+
+
+def test_passage_registration_binds_content_docx_claim_and_graph(tmp_path: Path):
+    project, request_id, result, package_path, docx_path = _register_passage_fixture(tmp_path)
+    assert result["registered_passage_count"] == 1
+    assert result["passages"][0]["record"]["record_type"] == "passage"
+    graph = DependencyGraph(project)
+    edges = graph.list_edges()
+    assert any(
+        edge["upstream_id"] == "CLM-test-001"
+        and edge["downstream_id"] == "TXT-intro_01"
+        and edge["edge_type"] == "described_by"
+        and edge["change_request_id"] == request_id
+        for edge in edges
+    )
+    checks = verify_registered_manuscript_records(
+        project,
+        node_records={item["node_id"]: item for item in graph.list_nodes()},
+        relevant_node_ids={"TXT-intro_01"},
+        active_edges=edges,
+    )
+    assert checks["passage_record_ids_verified"] == ["TXT-intro_01"]
+    assert checks["claim_record_ids_verified"] == ["CLM-test-001"]
+
+
+def test_passage_docx_tampering_is_detected(tmp_path: Path):
+    project, _, _, _, docx_path = _register_passage_fixture(tmp_path)
+    docx_path.write_bytes(docx_path.read_bytes() + b"tampered")
+    graph = DependencyGraph(project)
+    with pytest.raises(ManuscriptRecordError, match="bytes no longer match"):
+        verify_registered_manuscript_records(
+            project,
+            node_records={item["node_id"]: item for item in graph.list_nodes()},
+            relevant_node_ids={"TXT-intro_01"},
+            active_edges=graph.list_edges(),
+        )
+
+
+def test_passage_claim_links_must_match_recorded_claim_ids(tmp_path: Path):
+    project, _, _, _, _ = _register_passage_fixture(tmp_path)
+    graph = DependencyGraph(project)
+    edge = next(
+        item for item in graph.list_edges()
+        if item["upstream_id"] == "CLM-test-001" and item["downstream_id"] == "TXT-intro_01"
+    )
+    graph.retire_edge(edge["edge_id"], reason="Regression test removes the Claim link.")
+    with pytest.raises(ManuscriptRecordError, match="passage claim_ids must match"):
+        verify_registered_manuscript_records(
+            project,
+            node_records={item["node_id"]: item for item in graph.list_nodes()},
+            relevant_node_ids={"TXT-intro_01"},
             active_edges=graph.list_edges(),
         )

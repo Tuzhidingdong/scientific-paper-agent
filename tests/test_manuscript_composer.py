@@ -172,3 +172,51 @@ def test_template_conformance_detects_a_changed_style_definition(tmp_path: Path)
     report = audit_docx_template_conformance(output, template)
     assert report["status"] == "FAIL"
     assert any("word/styles.xml" in error for error in report["errors"])
+
+
+
+def test_composer_adds_stable_bookmarks_for_bound_passages(tmp_path: Path):
+    package_path = tmp_path / "bound.manuscript.json"
+    package = _package(package_path, [
+        {"slot": "introduction", "paragraphs": ["A paragraph tied to a Claim and Figure."]}
+    ])
+    package["passage_bindings"] = [{
+        "passage_id": "TXT-intro_01",
+        "slot": "introduction",
+        "paragraph_index": 0,
+        "claim_ids": ["CLM-test-001"],
+        "figure_ids": ["FIG-test-001"],
+        "citation_ids": ["REF-12"],
+    }]
+    package_path.write_text(json.dumps(package), encoding="utf-8")
+    template = create_structured_template(tmp_path / "template.docx")
+    output = compose_manuscript(package_path, template, tmp_path / "bound.docx")
+    document = Document(output)
+    bookmark_name = "smaf_passage_intro_01"
+    matches = [
+        paragraph for paragraph in document.paragraphs
+        if any(
+            node.get("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}name") == bookmark_name
+            for node in paragraph._p.iter("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}bookmarkStart")
+        )
+    ]
+    assert len(matches) == 1
+    assert matches[0].text == "A paragraph tied to a Claim and Figure."
+
+
+def test_composer_rejects_passage_binding_outside_component_paragraphs(tmp_path: Path):
+    package_path = tmp_path / "bad-binding.manuscript.json"
+    package = _package(package_path, [
+        {"slot": "introduction", "paragraphs": ["Only paragraph."]}
+    ])
+    package["passage_bindings"] = [{
+        "passage_id": "TXT-invalid",
+        "slot": "introduction",
+        "paragraph_index": 3,
+        "claim_ids": ["CLM-test-001"],
+        "figure_ids": [],
+    }]
+    package_path.write_text(json.dumps(package), encoding="utf-8")
+    template = create_structured_template(tmp_path / "template.docx")
+    with pytest.raises(ValueError, match="unknown slot/paragraph"):
+        compose_manuscript(package_path, template, tmp_path / "bad-binding.docx")

@@ -120,9 +120,11 @@ profiles:
       Evaluator reconciles completed Bridge result declarations against Change Request-bound run
       records, registered artifact nodes, active graph edges and STALE propagation. For affected
       claim/figure/table/manuscript-passage nodes it verifies typed EVD-to-claim-to-figure/passage
-      paths, requires each figure/table to declare ART/analysis source ancestry, and rechecks the
-      size/SHA-256 of every registered ART file reached by evidence and figure-source chains.
-      It verifies explicit graph structure and file provenance, not evidence sufficiency, scientific
+      paths and immutable CLM/EVD/FIG/TXT records. It requires every Figure/Table to declare ART/analysis
+      source ancestry and every bound passage to resolve to one exact DOCX paragraph bookmark, text,
+      content-package hash, DOCX hash and exact incoming Claim/Figure links. It rechecks the size/SHA-256
+      of every registered ART file reached by evidence and figure-source chains. It verifies explicit
+      graph structure and file provenance, not evidence sufficiency, citation authenticity, scientific
       interpretation, completeness of unregistered relationships or scientific truth.
 gates:
   - gate_id: "project_identity_and_request_scope_are_recorded"

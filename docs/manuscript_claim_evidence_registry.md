@@ -74,3 +74,15 @@ Every Figure/Table dependency node must have one immutable `FIG-...` record unde
 - PDF, SVG, TIFF, PNG and QC JSON paths, SHA-256 hashes and byte sizes.
 
 Final reconciliation re-hashes the script and every export, validates source ART bytes, checks that the QC report names the same source ART IDs, source hashes and script hash, and requires recorded Claim IDs to match active incoming `illustrates` edges. A correction creates a new Figure record ID/version; registered records are never overwritten. This structural binding does not assess visual quality or scientific correctness; the figure QC gate and author visual review remain separate requirements.
+
+### Persistent Manuscript Passage records
+
+Argument-bearing manuscript paragraphs are represented by `TXT-...` records under `data/registry/manuscript_records/passages/`. The content package declares `passage_bindings` (slot, zero-based paragraph index, Claim IDs, Figure/Table IDs and optional citation keys). The Composer writes a deterministic bookmark into each bound paragraph. After the final DOCX has passed content and formatting QC, use:
+
+```powershell
+smaf-manuscript-record --project-root <project> --change-request-id <CR-ID> register-passages --content-package <package.json> --docx <final.docx>
+```
+
+The command creates the immutable passage records and `described_by` edges from each declared Claim/Figure to its passage. Each record stores the exact text and text hash, content-package and DOCX paths/hashes/sizes, bookmark, paragraph coordinates and declared links. Reconciliation re-hashes the package and DOCX, verifies the bookmark resolves to exactly one paragraph with the same text, and requires `claim_ids` and `figure_ids` to match every and only active incoming graph links. The passage's parent Claim/Figure records are also revalidated. A document edit requires a new DOCX/package version and new passage IDs; never overwrite registered records.
+
+`citation_ids` are preserved as author-supplied reference keys, not treated as verified DOI/reference records. This mechanism checks structural traceability and byte integrity, not citation authenticity, whether the citation supports the sentence, or scientific truth.

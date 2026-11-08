@@ -163,6 +163,74 @@
         }
       },
       "additionalProperties": false
+    },
+    "passage_bindings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "passage_id",
+          "slot",
+          "paragraph_index",
+          "claim_ids",
+          "figure_ids"
+        ],
+        "properties": {
+          "passage_id": {
+            "type": "string",
+            "pattern": "^TXT-[A-Za-z0-9_]{1,24}$"
+          },
+          "slot": {
+            "type": "string",
+            "minLength": 1
+          },
+          "paragraph_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "claim_ids": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^CLM-[A-Za-z0-9._-]+$"
+            }
+          },
+          "figure_ids": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^FIG-[A-Za-z0-9._-]+$"
+            }
+          },
+          "citation_ids": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "properties": {
+              "claim_ids": {
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "properties": {
+              "figure_ids": {
+                "minItems": 1
+              }
+            }
+          }
+        ]
+      }
     }
   },
   "additionalProperties": false

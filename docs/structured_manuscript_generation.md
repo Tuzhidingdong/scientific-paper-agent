@@ -52,3 +52,32 @@ smaf-manuscript-compose draft.manuscript.json --template templates/manuscript_te
 The Composer currently supports text components, author/affiliation strings, keywords and reference strings. Figure/table/equation insertion and exact-journal template profiles are not included here; they will be handled as typed content objects in the later figure/table workflow.
 
 The template and Composer control document structure and formatting. They do not establish scientific validity or whether a claim is adequately supported. Evidence and provenance remain in SMAF project records, outside academic prose.
+
+## Persistent paragraph provenance
+
+For every argument-bearing paragraph that must be auditable, add a `passage_bindings` entry to the content package. The binding maps a stable `TXT-...` ID to a component slot and zero-based paragraph index, and declares the supporting `claim_ids`, cited `figure_ids`, and optional author reference keys in `citation_ids`. A paragraph must link to at least one Claim or Figure/Table; neutral prose may remain unbound.
+
+Example:
+
+```json
+"passage_bindings": [
+  {
+    "passage_id": "TXT-results_01",
+    "slot": "results",
+    "paragraph_index": 0,
+    "claim_ids": ["CLM-result_01"],
+    "figure_ids": ["FIG-figure_02"],
+    "citation_ids": ["REF-12"]
+  }
+]
+```
+
+The Composer inserts a stable Word bookmark into each bound paragraph. After the final DOCX has passed formatting/content QC, register all bound paragraphs in one operation:
+
+```powershell
+smaf-manuscript-record --project-root <project> --change-request-id <CR-ID> register-passages --content-package <project-relative-package.json> --docx <project-relative-final.docx>
+```
+
+This command creates immutable `TXT-...` records and `described_by` graph edges from every declared Claim and Figure/Table to the passage. Each record binds the exact paragraph text and SHA-256, package file and SHA-256, final DOCX file and SHA-256, stable bookmark, slot and paragraph coordinates. The final reconciliation gate rechecks all three files/locations and requires the record IDs to match every and only incoming graph links. Any later package or DOCX edit invalidates the record; compose and QC the revised document, then register new passage IDs rather than overwriting old records.
+
+`citation_ids` preserve author-supplied reference keys as trace metadata. This structural layer does not resolve those keys against a publisher bibliography or judge whether a citation supports the sentence; reference authenticity and scientific adequacy remain separate checks.

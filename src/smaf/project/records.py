@@ -13,6 +13,8 @@ import os
 import re
 import sys
 import uuid
+import zipfile
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -42,6 +44,13 @@ RECORDS = {
         "directory": "figures",
         "node_type": "figure_table",
         "id_field": "figure_id",
+    },
+    "passage": {
+        "prefix": "TXT",
+        "schema": "passage_record.schema.json",
+        "directory": "passages",
+        "node_type": "manuscript_passage",
+        "id_field": "passage_id",
     },
 }
 
@@ -206,6 +215,9 @@ class ManuscriptRecordRegistry:
     def register_figure(self, record: dict[str, Any], *, change_request_id: str) -> dict[str, Any]:
         return self.register("figure", record, change_request_id=change_request_id)
 
+    def register_passage(self, record: dict[str, Any], *, change_request_id: str) -> dict[str, Any]:
+        return self.register("passage", record, change_request_id=change_request_id)
+
 
 
 def _verify_project_file(project_root: Path, item: dict[str, Any], *, label: str) -> None:
@@ -233,6 +245,176 @@ def _verify_project_file(project_root: Path, item: dict[str, Any], *, label: str
     if not resolved.is_file() or resolved.stat().st_size != expected_size or _sha256(resolved).lower() != expected_hash.lower():
         raise ManuscriptRecordError(f"{label} bytes no longer match their recorded size/SHA-256")
 
+
+def _passage_bookmark_name(passage_id: str) -> str:
+    return "smaf_passage_" + passage_id.removeprefix("TXT-").replace("-", "_").replace(".", "_")
+
+
+def _docx_paragraph_records(path: Path) -> list[dict[str, Any]]:
+    word_ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    try:
+        with zipfile.ZipFile(path) as archive:
+            document = ET.fromstring(archive.read("word/document.xml"))
+    except (OSError, KeyError, zipfile.BadZipFile, ET.ParseError) as exc:
+        raise ManuscriptRecordError(f"cannot read DOCX document.xml: {path}") from exc
+    body = document.find(f"{word_ns}body")
+    if body is None:
+        raise ManuscriptRecordError(f"DOCX has no document body: {path}")
+    paragraphs = []
+    for element in body.findall(f"{word_ns}p"):
+        text = "".join(node.text or "" for node in element.iter(f"{word_ns}t"))
+        bookmarks = [
+            node.get(f"{word_ns}name")
+            for node in element.iter(f"{word_ns}bookmarkStart")
+            if node.get(f"{word_ns}name")
+        ]
+        paragraphs.append({"text": text, "bookmarks": bookmarks})
+    return paragraphs
+
+
+def _file_metadata(project_root: Path, path: str | Path, *, label: str) -> dict[str, Any]:
+    candidate = Path(path).expanduser().resolve(strict=True)
+    try:
+        relative = candidate.relative_to(project_root).as_posix()
+    except ValueError as exc:
+        raise ManuscriptRecordError(f"{label} must be inside the manuscript project") from exc
+    if not candidate.is_file():
+        raise ManuscriptRecordError(f"{label} must be a regular file")
+    data = candidate.read_bytes()
+    return {"relative_path": relative, "sha256": hashlib.sha256(data).hexdigest(), "size_bytes": len(data)}
+
+
+def _verify_passage_files_and_binding(project_root: Path, record: dict[str, Any]) -> None:
+    _verify_project_file(project_root, record["content_package"], label=f"passage {record['passage_id']} content package")
+    _verify_project_file(project_root, record["docx_file"], label=f"passage {record['passage_id']} DOCX")
+    package_path = project_root / record["content_package"]["relative_path"]
+    try:
+        package = json.loads(package_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ManuscriptRecordError(f"passage content package is unreadable: {record['passage_id']}") from exc
+    if not isinstance(package, dict):
+        raise ManuscriptRecordError(f"passage content package must be an object: {record['passage_id']}")
+    bindings = package.get("passage_bindings", [])
+    if not isinstance(bindings, list):
+        raise ManuscriptRecordError(f"passage_bindings must be an array: {record['passage_id']}")
+    matches = [item for item in bindings if isinstance(item, dict) and item.get("passage_id") == record["passage_id"]]
+    if len(matches) != 1:
+        raise ManuscriptRecordError(f"passage must have exactly one content-package binding: {record['passage_id']}")
+    binding = matches[0]
+    for key in ("slot", "paragraph_index", "claim_ids", "figure_ids"):
+        if binding.get(key) != record.get(key):
+            raise ManuscriptRecordError(f"passage {key} differs from its content-package binding: {record['passage_id']}")
+    if binding.get("citation_ids", []) != record.get("citation_ids", []):
+        raise ManuscriptRecordError(f"passage citation_ids differ from its content-package binding: {record['passage_id']}")
+    document = package.get("document", {})
+    components_value = document.get("components", []) if isinstance(document, dict) else []
+    components = {item.get("slot"): item for item in components_value if isinstance(item, dict)}
+    component = components.get(record["slot"], {})
+    paragraphs = component.get("paragraphs", [])
+    index = record["paragraph_index"]
+    if not isinstance(index, int) or index < 0 or index >= len(paragraphs) or paragraphs[index] != record["text"]:
+        raise ManuscriptRecordError(f"passage text differs from its content-package paragraph: {record['passage_id']}")
+    if hashlib.sha256(record["text"].encode("utf-8")).hexdigest() != record["text_sha256"]:
+        raise ManuscriptRecordError(f"passage text SHA-256 mismatch: {record['passage_id']}")
+    docx_paragraphs = _docx_paragraph_records(project_root / record["docx_file"]["relative_path"])
+    docx_index = record["docx_paragraph_index"]
+    bookmark = record["bookmark"]
+    occurrences = sum(bookmark in item["bookmarks"] for item in docx_paragraphs)
+    if (
+        not isinstance(docx_index, int) or docx_index < 0 or docx_index >= len(docx_paragraphs)
+        or occurrences != 1 or bookmark != _passage_bookmark_name(record["passage_id"])
+        or bookmark not in docx_paragraphs[docx_index]["bookmarks"]
+        or docx_paragraphs[docx_index]["text"] != record["text"]
+    ):
+        raise ManuscriptRecordError(f"passage bookmark/text does not resolve uniquely in DOCX: {record['passage_id']}")
+
+
+def register_passages_from_manuscript(
+    project_root: str | Path, content_package_path: str | Path, docx_path: str | Path, *, change_request_id: str
+) -> dict[str, Any]:
+    """Create immutable passage records and Claim/Figure graph edges from a composed DOCX."""
+    root = Path(project_root).expanduser().resolve()
+    package_path = Path(content_package_path).expanduser().resolve(strict=True)
+    docx_file = Path(docx_path).expanduser().resolve(strict=True)
+    package_meta = _file_metadata(root, package_path, label="content package")
+    docx_meta = _file_metadata(root, docx_file, label="composed DOCX")
+    try:
+        package = json.loads(package_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ManuscriptRecordError("content package is not valid JSON") from exc
+    if not isinstance(package, dict) or not isinstance(package.get("document"), dict):
+        raise ManuscriptRecordError("content package must contain a document object")
+    bindings = package.get("passage_bindings", [])
+    if not isinstance(bindings, list) or not bindings:
+        raise ManuscriptRecordError("content package contains no passage_bindings")
+    components_value = package["document"].get("components", [])
+    if not isinstance(components_value, list):
+        raise ManuscriptRecordError("content package document.components must be an array")
+    components = {item.get("slot"): item for item in components_value if isinstance(item, dict)}
+    docx_paragraphs = _docx_paragraph_records(docx_file)
+    graph = DependencyGraph(root)
+    node_types = {item["node_id"]: item["node_type"] for item in graph.list_nodes()}
+    records: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for binding in bindings:
+        if not isinstance(binding, dict):
+            raise ManuscriptRecordError("passage binding must be an object")
+        passage_id = binding.get("passage_id")
+        if not isinstance(passage_id, str) or passage_id in seen:
+            raise ManuscriptRecordError("passage bindings contain an invalid or duplicate passage_id")
+        seen.add(passage_id)
+        component = components.get(binding.get("slot"), {})
+        paragraph_index = binding.get("paragraph_index")
+        paragraphs = component.get("paragraphs", [])
+        if not isinstance(paragraph_index, int) or isinstance(paragraph_index, bool) or paragraph_index < 0 or paragraph_index >= len(paragraphs):
+            raise ManuscriptRecordError(f"invalid passage paragraph location: {passage_id}")
+        text = paragraphs[paragraph_index]
+        bookmark = _passage_bookmark_name(passage_id)
+        matches = [(index, item) for index, item in enumerate(docx_paragraphs) if bookmark in item["bookmarks"]]
+        if len(matches) != 1 or matches[0][1]["text"] != text:
+            raise ManuscriptRecordError(f"composed DOCX does not contain the exact bound passage: {passage_id}")
+        claim_ids = binding.get("claim_ids", [])
+        figure_ids = binding.get("figure_ids", [])
+        for claim_id in claim_ids:
+            if node_types.get(claim_id) != "claim":
+                raise ManuscriptRecordError(f"passage references an unregistered Claim node: {claim_id}")
+        for figure_id in figure_ids:
+            if node_types.get(figure_id) != "figure_table":
+                raise ManuscriptRecordError(f"passage references an unregistered Figure/Table node: {figure_id}")
+        records.append({
+            "passage_id": passage_id, "version": "1", "slot": binding["slot"],
+            "paragraph_index": paragraph_index, "docx_paragraph_index": matches[0][0],
+            "bookmark": bookmark, "text": text,
+            "text_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+            "claim_ids": claim_ids, "figure_ids": figure_ids,
+            "citation_ids": binding.get("citation_ids", []),
+            "content_package": package_meta, "docx_file": docx_meta, "created_at": _now(),
+        })
+    registry = ManuscriptRecordRegistry(root)
+    from smaf.project.state import ProjectState
+    try:
+        ProjectState(root).get_change_request(change_request_id)
+    except (OSError, ValueError) as exc:
+        raise ManuscriptRecordError(f"change_request_id is not registered in this project: {change_request_id}") from exc
+    for record in records:
+        _validate_record("passage", record)
+        path = registry._record_path("passage", record["passage_id"])
+        if path.exists() or path.is_symlink() or record["passage_id"] in node_types:
+            raise ManuscriptRecordError(
+                f"passage record/node ID already exists; immutable records cannot be replaced: {record['passage_id']}"
+            )
+    results = []
+    for record in records:
+        registered = registry.register_passage(record, change_request_id=change_request_id)
+        edges = []
+        for claim_id in record["claim_ids"]:
+            edges.append(graph.add_edge(claim_id, record["passage_id"], edge_type="described_by",
+                reason="The registered manuscript paragraph describes this Claim.", change_request_id=change_request_id))
+        for figure_id in record["figure_ids"]:
+            edges.append(graph.add_edge(figure_id, record["passage_id"], edge_type="described_by",
+                reason="The registered manuscript paragraph cites this Figure/Table.", change_request_id=change_request_id))
+        results.append({"record": registered, "edge_ids": [edge["edge_id"] for edge in edges]})
+    return {"registered_passage_count": len(results), "passages": results}
 
 def _verify_evidence_artifact_source(
     project_root: Path, record: dict[str, Any]
@@ -350,7 +532,7 @@ def verify_registered_manuscript_records(
                     )
                 events.append(item)
 
-    verified: dict[str, list[str]] = {"claim": [], "evidence": [], "figure": []}
+    verified: dict[str, list[str]] = {"claim": [], "evidence": [], "figure": [], "passage": []}
     verified_source_artifacts: set[str] = set()
     incoming_supports: dict[str, set[str]] = {}
     linked_evidence_ids: set[str] = set()
@@ -367,12 +549,22 @@ def verify_registered_manuscript_records(
 
     # Validate upstream EVD records linked to touched claims, even though they
     # are not necessarily in the downstream dependency-impact set.
-    target_ids = set(relevant_node_ids) | linked_evidence_ids
+    linked_passage_parents = {
+        edge.get("upstream_id") for edge in (active_edges or [])
+        if edge.get("downstream_id") in set(relevant_node_ids)
+        and node_records.get(edge.get("downstream_id"), {}).get("node_type") == "manuscript_passage"
+        and node_records.get(edge.get("upstream_id"), {}).get("node_type") in {"claim", "figure_table"}
+    }
+    target_ids = set(relevant_node_ids) | linked_evidence_ids | linked_passage_parents
     for node_id in sorted(target_ids):
         node = node_records.get(node_id)
-        if node is None or node.get("node_type") not in {"claim", "evidence", "figure_table"}:
+        if node is None or node.get("node_type") not in {"claim", "evidence", "figure_table", "manuscript_passage"}:
             continue
-        record_type = "figure" if node["node_type"] == "figure_table" else node["node_type"]
+        record_type = (
+            "figure" if node["node_type"] == "figure_table"
+            else "passage" if node["node_type"] == "manuscript_passage"
+            else node["node_type"]
+        )
         spec = RECORDS[record_type]
         record_path = registry_root / spec["directory"] / f"{node_id}.json"
         if any(
@@ -474,6 +666,24 @@ def verify_registered_manuscript_records(
                 raise ManuscriptRecordError(
                     f"figure source_artifact_ids must match the complete graph ART ancestry: {node_id}"
                 )
+        if record_type == "passage":
+            _verify_passage_files_and_binding(root, record)
+            if active_edges is not None:
+                linked_claims = {
+                    edge.get("upstream_id") for edge in active_edges
+                    if edge.get("downstream_id") == node_id
+                    and edge.get("edge_type") in {"described_by", "supports"}
+                    and node_records.get(edge.get("upstream_id"), {}).get("node_type") == "claim"
+                }
+                linked_figures = {
+                    edge.get("upstream_id") for edge in active_edges
+                    if edge.get("downstream_id") == node_id and edge.get("edge_type") == "described_by"
+                    and node_records.get(edge.get("upstream_id"), {}).get("node_type") == "figure_table"
+                }
+                if linked_claims != set(record["claim_ids"]):
+                    raise ManuscriptRecordError(f"passage claim_ids must match every and only incoming Claim links: {node_id}")
+                if linked_figures != set(record["figure_ids"]):
+                    raise ManuscriptRecordError(f"passage figure_ids must match every and only incoming Figure/Table links: {node_id}")
         if record_type == "claim" and active_edges is not None:
             declared = record.get("supporting_evidence_ids", [])
             if (
@@ -559,6 +769,7 @@ def verify_registered_manuscript_records(
         "claim_record_ids_verified": verified["claim"],
         "evidence_record_ids_verified": verified["evidence"],
         "figure_record_ids_verified": verified["figure"],
+        "passage_record_ids_verified": verified["passage"],
         "record_schemas_verified": True,
         "registration_events_verified": True,
         "evidence_source_artifact_ids_verified": sorted(verified_source_artifacts),
@@ -574,15 +785,26 @@ def main() -> int:
     parser.add_argument("--change-request-id", required=True)
     sub = parser.add_subparsers(dest="record_type", required=True)
     for record_type in RECORDS:
+        if record_type == "passage":
+            continue
         command = sub.add_parser(f"register-{record_type}")
         command.add_argument("--record-json", required=True, type=Path)
+    passage_command = sub.add_parser("register-passages")
+    passage_command.add_argument("--content-package", required=True, type=Path)
+    passage_command.add_argument("--docx", required=True, type=Path)
     args = parser.parse_args()
     try:
-        payload = json.loads(args.record_json.read_text(encoding="utf-8"))
-        result = ManuscriptRecordRegistry(args.project_root).register(
-            args.record_type.removeprefix("register-"), payload,
-            change_request_id=args.change_request_id
-        )
+        if args.record_type == "register-passages":
+            result = register_passages_from_manuscript(
+                args.project_root, args.content_package, args.docx,
+                change_request_id=args.change_request_id,
+            )
+        else:
+            payload = json.loads(args.record_json.read_text(encoding="utf-8"))
+            result = ManuscriptRecordRegistry(args.project_root).register(
+                args.record_type.removeprefix("register-"), payload,
+                change_request_id=args.change_request_id
+            )
     except (OSError, json.JSONDecodeError, ManuscriptRecordError, ValueError) as exc:
         parser.exit(2, f"error: {exc}\n")
     print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))

@@ -94,6 +94,7 @@ After explicit approval:
 - pin the approved blueprint ID/version in every writing/production Change Request;
 - create plots from selected source data with scripts, parameters, software versions and output hashes;
 - write and revise text against the approved claim/evidence mapping;
+- include `passage_bindings` in the manuscript content package for every argument-bearing paragraph, mapping its slot/index to stable Claim and Figure/Table IDs;
 - track figure, claim and passage dependencies;
 - if a change alters the central message, argument, claim structure or figure sequence, create a new blueprint version and obtain approval before dependent writing continues;
 - ordinary wording edits that do not change the argument may proceed under the current approved blueprint.
@@ -111,3 +112,7 @@ Never invent artifact IDs, figure results, experimental values, citations or mod
 ## Manuscript-only output contract
 
 Before dispatching an approved figure/table production task that also requests a Word deliverable, declare a manuscript_output_contract using docs/manuscript_content_contract.md and schemas/manuscript_output_contract.schema.json. A request for a figure and caption in a new Word file must use document_class=figure_and_caption and requested_components=[figure_and_caption]. The resulting DOCX must contain only the figure artwork and the editable caption. Do not add a separate figure title, Results paragraph, Discussion, Methods subsection, QC certificate, provenance summary or file list. Store figure QC/provenance in the project audit package and report its status outside the manuscript. The runtime bridge and smaf-manuscript-content-qc enforce this boundary.
+
+## Passage provenance handoff
+
+The content package's `passage_bindings` are the authoritative paragraph-to-Claim/Figure map. Do not rely on prose parsing or infer links from nearby text. The Composer embeds stable bookmarks for bound paragraphs. After the final DOCX passes QC, run `smaf-manuscript-record --project-root <project> --change-request-id <CR-ID> register-passages --content-package <package.json> --docx <final.docx>`. This creates immutable Passage records and graph edges. A bound paragraph is not complete until this command succeeds and the reconciliation gate verifies its exact text, DOCX/package hashes and parent links.
