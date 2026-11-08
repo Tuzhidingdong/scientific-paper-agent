@@ -8,6 +8,8 @@ python -m pip install -e ".[plotting]"
 
 The Arial font must be installed and visible to Matplotlib. SMAF intentionally fails rather than silently substituting another font.
 
+**PDF font audit prerequisite:** install Poppler so the `pdffonts` executable is available on PATH, then verify it with `pdffonts -v`. The exporter requires every PDF font to be embedded Arial TrueType. If `pdffonts` is missing, the report is marked `INCOMPLETE_EXTERNAL_CHECK`; if a font is substituted or not embedded, it is marked `FAIL`. Neither state is deliverable or accepted by the Bridge.
+
 ## Minimal example
 
 Save the plotting program as a real .py file in the manuscript project. Load the shared style before creating any artists:
@@ -66,7 +68,7 @@ The export helper writes:
 - Figure_1.png — preview;
 - Figure_1.qc.json — dimensions, provenance and QC status.
 
-The helper raises an error if deterministic appearance checks fail. A successful report is still marked PASS_WITH_VISUAL_REVIEW: the human must inspect overlap, clipping, scientific integrity, legend/data obstruction and visual balance.
+The helper raises an error if deterministic appearance checks fail. The QC JSON records SHA-256 and byte size for each PDF/SVG/TIFF/PNG export, and records the PDF font audit result. Only a confirmed embedded Arial TrueType audit permits `PASS_WITH_VISUAL_REVIEW`; a missing Poppler tool yields `INCOMPLETE_EXTERNAL_CHECK`. The human must still inspect overlap, clipping, scientific integrity, legend/data obstruction and visual balance.
 
 ## Command-line report check
 
@@ -74,7 +76,7 @@ The helper raises an error if deterministic appearance checks fail. A successful
 smaf-figure-qc --report figures/Figure_1.qc.json
 ```
 
-This verifies that the QC report and required output files exist and that TIFF DPI metadata is present. The live-figure appearance checks happen inside export_figure before files are written.
+This verifies that the QC report and required output files exist, every export still matches its recorded SHA-256/byte size, the TIFF DPI and RGB mode remain valid, and the PDF font audit is confirmed. The live-figure appearance checks happen inside `export_figure` before files are written. Editing an export after QC causes the command to fail.
 
 ## Important limitations
 
@@ -100,7 +102,10 @@ The `smaf-bridge complete` and `smaf-bridge collect` operations inspect every fi
 - sibling PDF, SVG, TIFF and PNG files;
 - a sibling `.qc.json` included in the same handoff, with status `PASS_WITH_VISUAL_REVIEW`;
 - valid profile/physical dimensions, maximum 230 mm height, Arial 7 pt/8 pt panel labels, black text declaration and at least 600 dpi;
-- TIFF readability, RGB/RGBA mode, DPI metadata and pixel dimensions;
+- TIFF readability, RGB mode, DPI metadata and pixel dimensions;
+- a `pdffonts` audit confirming every PDF font is embedded Arial TrueType;
+- SHA-256 and byte-size agreement between the report and each delivered export;
+- SHA-256 and byte-size agreement between the report and the delivered plotting script;
 - non-empty FigureSpec, source artifact IDs and corresponding SHA-256 values;
 - the source plotting script included in the handoff. The bridge parses this Python script and requires it to load `styles/smaf_publication.mplstyle` via Matplotlib before its first `plt.figure()/plt.subplots()`, import `export_figure` from `smaf.figures.quality`, call it, and contain no direct `.savefig()` call.
 
