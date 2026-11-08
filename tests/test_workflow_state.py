@@ -173,7 +173,37 @@ def _complete_opencode_stage(
                 },
                 change_request_id=request_id,
             )
-            graph.register_node("TXT-dependency-fixture", "manuscript_passage", change_request_id=request_id)
+            from smaf.project.records import register_passages_from_manuscript
+            from smaf.manuscript.composer import TEMPLATE_ID, compose_manuscript, create_structured_template
+
+            passage_package = root / "manuscript" / "workflow-fixture.content.json"
+            passage_package.parent.mkdir(parents=True, exist_ok=True)
+            passage_package.write_text(json.dumps({
+                "schema_version": "1.0",
+                "document": {
+                    "document_class": "manuscript_fragment",
+                    "article_type": "original_research",
+                    "template_id": TEMPLATE_ID,
+                    "components": [{
+                        "slot": "results",
+                        "paragraphs": ["The computed result is described in this fixture paragraph."],
+                    }],
+                },
+                "passage_bindings": [{
+                    "passage_id": "TXT-dependency-fixture",
+                    "slot": "results",
+                    "paragraph_index": 0,
+                    "claim_ids": ["CLM-dependency-fixture"],
+                    "figure_ids": ["FIG-dependency-fixture"],
+                }],
+            }), encoding="utf-8")
+            passage_template = create_structured_template(root / "manuscript" / "workflow-template.docx")
+            passage_docx = compose_manuscript(
+                passage_package, passage_template, root / "manuscript" / "workflow-fixture.docx"
+            )
+            register_passages_from_manuscript(
+                root, passage_package, passage_docx, change_request_id=request_id
+            )
             graph.add_edge(
                 output_artifact_id, "EVD-dependency-fixture",
                 edge_type="supports", reason="Fixture evidence is grounded in this computed artifact.",
@@ -193,11 +223,6 @@ def _complete_opencode_stage(
             graph.add_edge(
                 "CLM-dependency-fixture", "FIG-dependency-fixture",
                 edge_type="illustrates", reason="Fixture figure illustrates the claim.",
-                change_request_id=request_id,
-            )
-            graph.add_edge(
-                "FIG-dependency-fixture", "TXT-dependency-fixture",
-                edge_type="described_by", reason="Fixture passage describes the figure.",
                 change_request_id=request_id,
             )
             if declare_stale:
