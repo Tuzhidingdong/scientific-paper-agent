@@ -198,10 +198,21 @@ def register_manuscript_package(
             "content passage_bindings must match every and only provenance paragraph binding"
         )
 
+    from smaf.project.references import prepare_reference_records
+    try:
+        prepared_references = prepare_reference_records(root, content_path, docx_path, content=content)
+    except ManuscriptRecordError as exc:
+        raise ManuscriptIntegrationError(f"persistent Reference preparation failed: {exc}") from exc
+    reference_ids = {item["reference_id"] for item in prepared_references}
+
     graph = DependencyGraph(root)
     node_map = {node["node_id"]: node for node in graph.list_nodes()}
     allowed_sources = {"source_artifact", "derived_artifact", "analysis"}
     passage_registry = root / "data" / "registry" / "manuscript_records" / "passages"
+    reference_registry = root / "data" / "registry" / "manuscript_records" / "references"
+    for reference_id in reference_ids:
+        if reference_id in node_map or (reference_registry / f"{reference_id}.json").exists() or (reference_registry / f"{reference_id}.json").is_symlink():
+            raise ManuscriptIntegrationError(f"immutable Reference ID already exists; use a new ID: {reference_id}")
     for binding in content_passages:
         passage_id = binding["passage_id"]
         if (
@@ -248,6 +259,7 @@ def register_manuscript_package(
     for record_type, ids, folder in (
         ("evidence", evidence_ids, "evidence"),
         ("claim", claim_ids, "claims"),
+        ("reference", reference_ids, "references"),
     ):
         for record_id in ids:
             target = registry_root / folder / f"{record_id}.json"
@@ -295,6 +307,22 @@ def register_manuscript_package(
         item["record"]["record_id"] for item in passage_result["passages"]
     ]
     edge_count += sum(len(item["edge_ids"]) for item in passage_result["passages"])
+
+    from smaf.project.references import register_prepared_reference_records
+    try:
+        register_prepared_reference_records(root, prepared_references, change_request_id=change_request_id)
+    except ManuscriptRecordError as exc:
+        raise ManuscriptIntegrationError(f"persistent Reference registration failed: {exc}") from exc
+    for reference in prepared_references:
+        for binding in content_passages:
+            if reference["reference_id"] in binding.get("citation_ids", []):
+                graph.add_edge(
+                    reference["reference_id"], binding["passage_id"], edge_type="cited_by",
+                    reason="The registered manuscript passage contains an author-declared in-text citation to this Reference.",
+                    change_request_id=change_request_id,
+                )
+                edge_count += 1
+    registered_reference_ids = sorted(reference_ids)
     content_hash = _hash(content_path)
 
     from smaf.project.claim_provenance import (
@@ -320,13 +348,13 @@ def register_manuscript_package(
         persistent_record_checks = verify_registered_manuscript_records(
             root,
             node_records={item["node_id"]: item for item in all_nodes},
-            relevant_node_ids=set(evidence_ids) | set(claim_ids) | set(passage_ids)
+            relevant_node_ids=set(evidence_ids) | set(claim_ids) | set(passage_ids) | set(reference_ids)
             | {figure_id for binding in content_passages for figure_id in binding["figure_ids"]},
             active_edges=graph.list_edges(),
         )
     except ManuscriptRecordError as exc:
         raise ManuscriptIntegrationError(
-            f"persistent claim/evidence/figure/passage record verification failed: {exc}"
+            f"persistent claim/evidence/figure/passage/reference record verification failed: {exc}"
         ) from exc
 
     event_root = root / "data" / "registry" / "manuscript_records" / "package_events"
@@ -351,6 +379,7 @@ def register_manuscript_package(
         "claim_ids": sorted(claim_ids),
         "evidence_ids": sorted(evidence_ids),
         "passage_ids": sorted(passage_ids),
+        "reference_ids": registered_reference_ids,
         "registered_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
     }
     with event_path.open("x", encoding="utf-8", newline="\n") as stream:
@@ -363,6 +392,7 @@ def register_manuscript_package(
         "claim_ids_registered": sorted(claim_ids),
         "evidence_ids_registered": sorted(evidence_ids),
         "passage_ids_registered": sorted(passage_ids),
+        "reference_ids_registered": registered_reference_ids,
         "dependency_edges_added_or_reused": edge_count,
         "persistent_record_checks": persistent_record_checks,
         "package_event_id": event_id,

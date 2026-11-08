@@ -47,3 +47,6 @@ Return both files:
 
 The Bridge requires and registers the pair before accepting the structured writing
 handoff and composing the DOCX.
+
+
+For cited literature, the Worker A content package also carries one `references` record per citation ID. Each item binds a stable `REF-...` ID and citation key to exact in-text forms and one exact bibliography paragraph. The Composer bookmarks bibliography paragraphs; Bridge registers immutable References and `cited_by` edges automatically. The deterministic gate verifies structural citation linkage and byte integrity only; it does not resolve DOIs or judge literature support.

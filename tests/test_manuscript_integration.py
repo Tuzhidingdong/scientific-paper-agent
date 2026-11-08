@@ -109,6 +109,71 @@ def test_registers_manuscript_package_and_links_source_evidence_claim_and_passag
     assert event.is_file()
 
 
+
+def _attach_reference(root: Path, content_path: Path, docx_path: Path, sidecar: Path):
+    from smaf.manuscript.composer import compose_manuscript
+    content = json.loads(content_path.read_text(encoding="utf-8"))
+    content["document"]["components"][0]["paragraphs"][0] += " (Smith et al., 2020)."
+    bibliography = "Smith J, Doe A. Example paper. Journal of Tests. 2020;1:1-5. https://doi.org/10.1000/example"
+    content["document"]["components"].append({"slot": "references", "paragraphs": [bibliography]})
+    content["passage_bindings"][0]["citation_ids"] = ["REF-smith2020"]
+    content["references"] = [{
+        "reference_id":"REF-smith2020","citation_key":"Smith2020","in_text_forms":["(Smith et al., 2020)"],
+        "source_type":"journal_article","bibliography_text":bibliography,"bibliography_paragraph_index":0,
+        "authors":["Smith J","Doe A"],"year":"2020","title":"Example paper","container_title":"Journal of Tests",
+        "volume":"1","pages":"1-5","doi":"10.1000/example","verification_status":"unverified"
+    }]
+    content_path.write_text(json.dumps(content,ensure_ascii=False),encoding="utf-8")
+    docx_path.unlink()
+    compose_manuscript(content_path,root/"template.docx",docx_path)
+    provenance=json.loads(sidecar.read_text(encoding="utf-8"))
+    provenance["content_package"]["sha256"]=hashlib.sha256(content_path.read_bytes()).hexdigest()
+    sidecar.write_text(json.dumps(provenance),encoding="utf-8")
+
+
+def test_registers_persistent_reference_and_links_it_to_cited_passage(tmp_path: Path):
+    root, request_id, content, sidecar, _, docx = _package(tmp_path)
+    _attach_reference(root,content,docx,sidecar)
+    result=register_manuscript_package(root,change_request_id=request_id,content_relative_path="draft.manuscript.json",
+        provenance_relative_path="draft.provenance.json",docx_relative_path="draft.docx")
+    assert result["reference_ids_registered"]==["REF-smith2020"]
+    reference=json.loads((root/"data/registry/manuscript_records/references/REF-smith2020.json").read_text(encoding="utf-8"))
+    assert reference["citation_key"]=="Smith2020" and reference["verification_status"]=="unverified"
+    edges=DependencyGraph(root).list_edges()
+    assert any(e["upstream_id"]=="REF-smith2020" and e["downstream_id"]=="TXT-integration_001" and e["edge_type"]=="cited_by" for e in edges)
+    assert result["persistent_record_checks"]["reference_record_ids_verified"]==["REF-smith2020"]
+
+
+def test_rejects_reference_without_matching_in_text_citation_before_registration(tmp_path: Path):
+    root, request_id, content, sidecar, _, docx = _package(tmp_path)
+    _attach_reference(root,content,docx,sidecar)
+    package=json.loads(content.read_text(encoding="utf-8"))
+    package["document"]["components"][0]["paragraphs"][0]="The integrated signal increased after treatment."
+    content.write_text(json.dumps(package),encoding="utf-8")
+    provenance=json.loads(sidecar.read_text(encoding="utf-8"))
+    provenance["content_package"]["sha256"]=hashlib.sha256(content.read_bytes()).hexdigest()
+    sidecar.write_text(json.dumps(provenance),encoding="utf-8")
+    with pytest.raises(ManuscriptIntegrationError,match="no declared in-text citation form"):
+        register_manuscript_package(root,change_request_id=request_id,content_relative_path="draft.manuscript.json",
+            provenance_relative_path="draft.provenance.json",docx_relative_path="draft.docx")
+    assert not (root/"data/registry/manuscript_records/claims/CLM-integration-001.json").exists()
+
+
+def test_reference_graph_edges_must_match_passage_citation_ids(tmp_path: Path):
+    root, request_id, content, sidecar, _, docx = _package(tmp_path)
+    _attach_reference(root,content,docx,sidecar)
+    register_manuscript_package(root,change_request_id=request_id,content_relative_path="draft.manuscript.json",
+        provenance_relative_path="draft.provenance.json",docx_relative_path="draft.docx")
+    graph=DependencyGraph(root)
+    edge=next(e for e in graph.list_edges() if e["upstream_id"]=="REF-smith2020" and e["downstream_id"]=="TXT-integration_001")
+    graph.retire_edge(edge["edge_id"],reason="Regression test removes the citation link.")
+    nodes={item["node_id"]:item for item in graph.list_nodes()}
+    from smaf.project.records import ManuscriptRecordError,verify_registered_manuscript_records
+    with pytest.raises(ManuscriptRecordError,match="passage citation_ids must match"):
+        verify_registered_manuscript_records(root,node_records=nodes,relevant_node_ids={"TXT-integration_001"},
+            active_edges=graph.list_edges())
+
+
 def test_rejects_content_package_hash_mismatch_before_any_registration(tmp_path: Path):
     root, request_id, content, sidecar, _, docx = _package(tmp_path)
     content.write_text(content.read_text(encoding="utf-8").replace("increased", "decreased"), encoding="utf-8")

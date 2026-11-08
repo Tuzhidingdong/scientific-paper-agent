@@ -92,3 +92,12 @@ The command creates the immutable passage records and `described_by` edges from 
 For a Worker A structured manuscript handoff, the Bridge registers the content/provenance pair after it composes the DOCX and completes deterministic content, formatting and template QC. The content package's `passage_bindings` must match the provenance sidecar's `paragraph_bindings` for every bound paragraph. The Bridge then creates immutable Passage records bound to the final DOCX and adds the graph links. Do not manually register the same Bridge-generated package a second time.
 
 For standalone/manual integration, `smaf-manuscript-register` also requires the final DOCX path (`--docx`) so Passage records are tied to the actual document. For a DOCX composed without the provenance sidecar workflow, use `smaf-manuscript-record register-passages`.
+
+
+### Persistent bibliographic Reference records
+
+When a passage contains citations, the content package declares a top-level `references` array. Each item has a stable `REF-...` ID, a unique `citation_key`, exact `in_text_forms`, source type, exact bibliography text and its zero-based index in the `references` component, plus an explicit `verification_status`. Optional metadata includes authors, year, title, container, volume, issue, pages, DOI and URL. Every used citation ID must have exactly one Reference record; unused Reference records and unbound bibliography paragraphs are rejected.
+
+The Composer writes a stable Word bookmark into each bibliography paragraph. Bridge integration creates immutable records under `data/registry/manuscript_records/references/` and `cited_by` edges from each Reference to every passage that cites it. Reconciliation checks package/DOCX hashes, exact bibliography text/index/bookmark, declared in-text forms in every citing passage, and exact agreement between passage `citation_ids` and active graph edges. A changed reference or manuscript requires a new package/DOCX and new IDs; never edit a registered package or DOCX in place.
+
+`verification_status` is author-supplied metadata (`unverified`, `author_confirmed`, or `metadata_crosschecked`); registration never promotes it automatically. DOI syntax and URL structure can be checked, but this gate does **not** resolve DOI metadata, authenticate bibliographic existence, or prove that a cited source supports the attached claim. Those remain separate author/external-review steps.

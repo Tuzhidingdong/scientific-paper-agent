@@ -38,3 +38,8 @@ The single-figure drawing and multi-panel composition standards are a separate w
 ## Final integration
 
 Return the structured content package and other explicitly requested outputs. The Bridge creates and verifies the DOCX. Do not add unrequested manuscript sections or production/audit material to the academic document.
+
+
+## Persistent References and in-text citations
+
+For each cited source, assign one stable `REF-...` ID and a unique citation key. Keep exact bibliography text in a dedicated `references` component, and declare a top-level `references` entry containing its paragraph index, exact in-text citation forms and available bibliographic metadata. Every Passage `citation_ids` value must resolve to exactly one Reference record, and the declared in-text form must occur in each bound paragraph. Do not invent DOI, URLs, authors, issue/page data or verification status. Use `unverified` unless the author has explicitly confirmed or independently cross-checked the metadata. Structural registration is not proof of DOI authenticity or literature support.
