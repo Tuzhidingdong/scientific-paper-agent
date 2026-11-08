@@ -70,6 +70,12 @@ For conditional items, record whether the condition applies. If applicability ca
 - Do not bulk-download or commit copyrighted publisher PDFs by default. Prefer official links, metadata, structured summaries, and hashes of permitted snapshots.
 - Never claim READY_FOR_SUBMISSION while an applicable non-AI mandatory item fails, an author input remains unresolved, or authoritative requirements could not be verified.
 
+## Structured figure-rule values
+
+When explicitly requested by the workflow, a compliance check may include a `verified_figure_rules` object containing exact figure requirements verified directly against its official source. Supported keys: `max_height_mm`, `minimum_raster_dpi`, `font_family`, `text_pt`, `panel_label_pt`, `allowed_output_formats`, `allowed_palette_colours`, `allowed_continuous_colormaps`, `width_range_mm`. Populate a key only when its exact value is stated by an applicable official source and the check status is PASS. Keep the official source URL, retrieval time and precise location. Never infer a value from another journal, another publisher, a search snippet or a generic default.
+
+A downstream figure policy override must bind to this completed Worker C handoff and the compliance report file hash/size. A manually authored JSON file claiming VERIFIED is not acceptable evidence.
+
 ## Required output
 Write a structured compliance report containing:
 1. Target journal, article type, submission stage, and audited package version/hash.
