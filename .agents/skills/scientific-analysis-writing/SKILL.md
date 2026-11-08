@@ -9,7 +9,7 @@ Use this Skill for scientific interpretation, data analysis, manuscript drafting
 
 ## Workflow
 
-1. Start with `manuscript-project-management` and the active scoped Change Request.
+1. Start with manuscript-project-management and the active scoped Change Request.
 2. Reuse registered source files and cached interpretations. Re-interpret only when source hashes or the required interpretation have changed.
 3. Preserve unknown units, conditions, software versions, sample counts and provenance. Never invent data, citations, experimental details or author facts.
 4. Use deterministic tools for parsing, processing, fitting, statistics and plotting. Do not send large raw arrays to an LLM.
