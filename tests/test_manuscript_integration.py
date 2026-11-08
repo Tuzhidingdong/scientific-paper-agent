@@ -18,7 +18,7 @@ def _package(tmp_path: Path, *, approve_blueprint: bool = True):
         user_request="Draft evidence-linked results.", task_type="draft_section"
     )
     source = root / "fixture.csv"
-    source.write_text("x,y\\n1,2\\n", encoding="utf-8")
+    source.write_text("x,y\n1,2\n", encoding="utf-8")
     from smaf.project.registry import DataRegistry
 
     artifact_record = DataRegistry(root).register(
@@ -263,7 +263,7 @@ def _attach_literature_evidence(root: Path, content_path: Path, sidecar: Path, d
     compose_manuscript(content_path,root/"template.docx",docx_path)
 
     source_file = root/"smith2020.pdf"
-    source_bytes = b"%PDF-1.4\\nSMAF test-only registered source copy\\n%%EOF\\n"
+    source_bytes = b"%PDF-1.4\nSMAF test-only registered source copy\n%%EOF\n"
     source_file.write_bytes(source_bytes)
     from smaf.project.registry import DataRegistry
 
