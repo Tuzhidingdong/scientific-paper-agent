@@ -10,6 +10,20 @@ The Arial font must be installed and visible to Matplotlib. SMAF intentionally f
 
 **PDF font audit prerequisite:** install Poppler so the `pdffonts` executable is available on PATH, then verify it with `pdffonts -v`. The exporter requires every PDF font to be embedded Arial TrueType. If `pdffonts` is missing, the report is marked `INCOMPLETE_EXTERNAL_CHECK`; if a font is substituted or not embedded, it is marked `FAIL`. Neither state is deliverable or accepted by the Bridge.
 
+## Canonical policy and override evidence
+
+Framework visual values are owned by `policies/figure_visual_baseline.yaml` and validated by `schemas/figure_visual_baseline.schema.json`. The publication Matplotlib style file is a compatibility profile and is checked against those baseline values.
+
+A structured `FigureSpec` can be schema-validated and resolved into an immutable policy snapshot:
+
+```powershell
+smaf-figure-policy resolve --project-root <project> --figure-spec <project-relative-figure-spec.json>
+```
+
+This command resolves policy only; it does not render or compose the figure. The typed Panel Renderer and Figure Composer are still under implementation, so the supported production exporter remains the legacy Matplotlib route.
+
+A journal override is accepted only when it references a completed Worker C handoff and its exact compliance-report output. The report path, file size and SHA-256 must match the Worker C result; every overridden value must appear verbatim in a passing official-source check. A standalone JSON field claiming `VERIFIED` is not sufficient evidence.
+
 ## Minimal example
 
 Save the plotting program as a real .py file in the manuscript project. Load the shared style before creating any artists:
