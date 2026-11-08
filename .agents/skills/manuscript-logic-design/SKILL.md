@@ -33,6 +33,8 @@ If the author has not named a publisher or journal, use docs/cross_publisher_man
 ## Asset interpretation: once, then reuse
 
 - Preserve source files unchanged and use their registered SHA-256 identity.
+- Every Blueprint record carries an immutable ART snapshot: ART ID, project-relative source path, byte size, source SHA-256, custody/source class, selected-for-this-manuscript flag, and the ART registry JSON path and SHA-256.
+- Snapshot integrity is checked when the proposal is approved and again before writing/figure handoff and collection. Direct manuscript package and Figure/Passage/Reference registration entry points enforce the same approved-Blueprint gate. A changed/missing source file or changed ART registry record blocks the operation; do not treat an unchanged ART ID as proof that its bytes are unchanged.
 - Text, spreadsheets, tables, code, notebooks and numerical exports should be extracted with deterministic readers first. Use Python for numerical operations, statistics and plotting.
 - For images, generate a preview only when needed. A vision-capable OpenCode Go model may be used for a concise visual description of selected SEM/TEM/optical/microscopy/plot images. Do not send every image by default if the author selected only a subset.
 - The model must distinguish visible observations from inferred sample identity, scale, phase, mechanism or quantitative measurements. Never claim exact values from a low-resolution image when source data exist.
