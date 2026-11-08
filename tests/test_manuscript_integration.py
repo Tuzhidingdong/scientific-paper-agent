@@ -415,7 +415,7 @@ def test_worker_b_unavailable_source_is_reported_as_unverifiable(tmp_path: Path)
         "limitations": ["The source copy is registered but its full text was unavailable to the reviewer."]
     })
     result = audit_review_report(root, report)
-    assert result["validation_status"] == "VALID_WITH_UNVERIFIABLE_SOURCES"
+    assert result["validation_status"] == "VALID_WITH_UNVERIFIABLE_SOURCES_AND_UNRESOLVED_UPDATES"
     assert result["unverifiable_pairs"] == [{
         "claim_id": "CLM-integration-001", "evidence_id": "EVD-literature-smith2020"
     }]
