@@ -82,6 +82,11 @@ def create_structured_template(output: str | Path, *, force: bool = False) -> Pa
             body_anchor = doc.add_paragraph(style=body_style)
             _bookmark(body_anchor, definition["bookmark"], bookmark_id)
             bookmark_id += 1
+        affiliation_style = definition.get("affiliation_style")
+        if affiliation_style:
+            affiliation_anchor = doc.add_paragraph(style=affiliation_style)
+            _bookmark(affiliation_anchor, definition["affiliation_bookmark"], bookmark_id)
+            bookmark_id += 1
     doc.core_properties.title = f"SMAF {TEMPLATE_ID} Word Template"
     doc.core_properties.subject = f"{TEMPLATE_ID} / {registry['version']}"
     doc.save(target)
