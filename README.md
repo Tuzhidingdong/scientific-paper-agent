@@ -11,6 +11,7 @@ SMAF supports many rounds of data intake, analysis, writing, correction, evidenc
 For GENERAL_BASELINE writing, Worker A returns a structured content package rather than a manually formatted Word file. SMAF composes the DOCX from a versioned template and semantic slots.
 
 - Content schema: `schemas/manuscript_content_package.schema.json`
+- Word template: `templates/manuscript_templates/general_original_research_v1.docx` (bundled with the Python package and copied into each project on first use)
 - Template slot registry: `templates/manuscript_templates/general_original_research_v1.json`
 - Design and usage: `docs/structured_manuscript_generation.md`
 - Generate the Word template: `smaf-manuscript-structured-template templates/manuscript_templates/general_original_research_v1.docx`
