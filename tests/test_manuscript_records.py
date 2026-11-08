@@ -493,3 +493,20 @@ def test_passage_claim_links_must_match_recorded_claim_ids(tmp_path: Path):
             relevant_node_ids={"TXT-intro_01"},
             active_edges=graph.list_edges(),
         )
+
+
+
+def test_direct_figure_record_registration_requires_approved_blueprint(tmp_path: Path) -> None:
+    project, _, record, _ = _figure_record_fixture(tmp_path)
+    request = ProjectState(project).create_change_request(
+        user_request="Update a manuscript figure under a registered scientific argument.",
+        task_type="update_figure_table",
+    )
+
+    with pytest.raises(
+        ManuscriptRecordError,
+        match="blocked by the approved Blueprint ART snapshot",
+    ):
+        ManuscriptRecordRegistry(project).register_figure(
+            record, change_request_id=request["request_id"]
+        )
