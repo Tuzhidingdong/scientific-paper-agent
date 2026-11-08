@@ -43,6 +43,15 @@ components:
     decision_authority: system_design
     owns: [fixed_component_responsibilities, static_workflow_routes, rule_authority_model]
     must_not: [runtime_task_execution, scientific_interpretation]
+  - id: research_author
+    layer: architecture_definition
+    type: runtime_role
+    sources: [AGENTS.md, docs/architecture_governance.md]
+    status: active
+    owner: human_author
+    decision_authority: author
+    owns: [scientific_decisions, evidence_exclusion_decisions, blueprint_approval, final_content_approval, submission_release]
+    must_not: [delegate_non_delegable_authority_to_runtime_agents]
   - id: agent_entry_contract
     layer: architecture_definition
     type: global_instruction
@@ -207,7 +216,7 @@ components:
     status: partial
     owner: python
     decision_authority: deterministic_code
-    owns: [current_matplotlib_appearance_checks, publication_file_exports,_provenance_bundle_qc]
+    owns: [current_matplotlib_appearance_checks, publication_file_exports, provenance_bundle_qc]
     must_not: [claim_full_layout_validation, infer_scientific_correctness, replace_future_panel_and_figure_composer]
   - id: python_quality_gates
     layer: deterministic_execution

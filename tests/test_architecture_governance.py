@@ -16,13 +16,13 @@ def _load_yaml(relative: str):
 
 
 def _validate_yaml_registry(document: dict, schema_path: str) -> None:
-    schema = __import__("json").loads((ROOT / schema_path).read_text(encoding="utf-8"))
+    schema = json.loads((ROOT / schema_path).read_text(encoding="utf-8"))
     Draft202012Validator.check_schema(schema)
     errors = sorted(
         Draft202012Validator(schema).iter_errors(document),
         key=lambda error: list(error.path),
     )
-    assert not errors, "\\n".join(error.message for error in errors)
+    assert not errors, "\n".join(error.message for error in errors)
 
 
 def test_static_registries_conform_to_their_schemas():
@@ -39,6 +39,10 @@ def test_workflow_registry_covers_exactly_the_python_change_request_types():
     registry = _load_yaml("architecture/task_workflow_registry.yaml")
     assert set(registry["change_request_types"]) == TASK_TYPES
     assert set(registry["task_routes"]) == TASK_TYPES
+    request_schema = json.loads(
+        (ROOT / "schemas/change_request.schema.json").read_text(encoding="utf-8")
+    )
+    assert set(request_schema["properties"]["task_type"]["enum"]) == TASK_TYPES
 
 
 def test_every_workflow_and_stage_actor_is_registered():
@@ -46,17 +50,29 @@ def test_every_workflow_and_stage_actor_is_registered():
     registry = _load_yaml("architecture/task_workflow_registry.yaml")
     component_ids = {item["id"] for item in components["components"]}
     workflow_map = {item["id"]: item for item in registry["workflows"]}
+    layer_ids = {item["id"] for item in components["layers"]}
+    component_ids = {item["id"] for item in components["components"]}
+
+    for component in components["components"]:
+        assert component["layer"] in layer_ids
+    assert len(component_ids) == len(components["components"])
 
     for task_type, workflow_id in registry["task_routes"].items():
         assert workflow_id in workflow_map, f"{task_type} references unknown workflow {workflow_id}"
 
-    valid_actors = {
-        "antigravity", "opencode", "worker_a", "worker_b", "worker_c",
-        "author", "runtime_bridge", "python",
+    actor_components = {
+        "antigravity": "workflow_orchestrator",
+        "opencode": "deterministic_local_execution",
+        "worker_a": "worker_a_role",
+        "worker_b": "worker_b_role",
+        "worker_c": "worker_c_role",
+        "author": "research_author",
+        "runtime_bridge": "runtime_bridge",
+        "python": "deterministic_local_execution",
     }
     for workflow in registry["workflows"]:
         for stage in workflow["stages"]:
-            assert stage["actor"] in valid_actors
+            assert actor_components[stage["actor"]] in component_ids
             assert stage["gate"].strip()
 
 
