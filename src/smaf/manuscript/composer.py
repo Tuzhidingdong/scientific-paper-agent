@@ -88,11 +88,6 @@ def create_structured_template(output: str | Path, *, force: bool = False) -> Pa
             affiliation_anchor = doc.add_paragraph(style=affiliation_style)
             _bookmark(affiliation_anchor, definition["affiliations_bookmark"], bookmark_id)
             bookmark_id += 1
-        affiliation_style = definition.get("affiliation_style")
-        if affiliation_style:
-            affiliation_anchor = doc.add_paragraph(style=affiliation_style)
-            _bookmark(affiliation_anchor, definition["affiliation_bookmark"], bookmark_id)
-            bookmark_id += 1
     doc.core_properties.title = f"SMAF {TEMPLATE_ID} Word Template"
     doc.core_properties.subject = f"{TEMPLATE_ID} / {registry['version']}"
     doc.save(target)
@@ -296,7 +291,9 @@ def compose_manuscript(package_path: str | Path, template_path: str | Path, outp
             label = component.get("label", definition.get("default_label", ""))
             paragraph = body_anchor.insert_paragraph_before()
             paragraph.style = body_anchor.style
-            paragraph.add_run(label + "; ".join(component["items"]))
+            if label:
+                paragraph.add_run(label).bold = True
+            paragraph.add_run("; ".join(component["items"]))
         else:
             for value in component["paragraphs"]:
                 _insert_from_anchor(body_anchor, value)
