@@ -307,7 +307,7 @@ workflows:
         when: explicitly_requested_by_author
         gate: exact_journal_and_stage_are_known
   - id: classify_or_block
-    status: active_guard
+    status: design_defined
     purpose: Prevent an unclassified generic task from becoming an unrestricted worker dispatch.
     stages:
       - id: map_to_supported_task
