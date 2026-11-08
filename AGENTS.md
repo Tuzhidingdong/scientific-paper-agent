@@ -42,6 +42,10 @@ SMAF reports and explains research that the human researcher has already perform
 - Worker C: Journal Compliance Editor; audits target-journal presentation/submission requirements when requested; reports findings but does not edit manuscript content.
 - OpenCode: primary deterministic local execution/data-engineering route for registration, inventory, hashing, batch parsing, conversions, plotting and graph operations. Use its direct_agent lane only for bounded code reasoning or parser/tool-selection problems that deterministic tools cannot resolve; do not route ordinary file operations through a model. OpenCode is not a second scientific decision-maker.
 
+## Fixed workflow gateway
+
+Every Change Request follows `architecture/task_workflow_registry.yaml`. Before preparing a Bridge handoff, inspect `smaf-workflow status`. Complete the current Antigravity control stage with `smaf-workflow complete-stage` only after its action is actually done. Dispatch only the exact actor/lane shown by the current stage. Collect results with `smaf-bridge collect`; it advances the worker stage only after deterministic verification. Use `smaf-workflow skip-stage` only for a conditional optional stage whose registered condition is false, with a reason. Never skip required stages. Resume blocked/failed stages explicitly. An author stage is recorded only after the author has made the stated decision; never assert author approval on their behalf.
+
 ## Orchestration
 - Read manuscript-project-management before acting on a project request.
 - Use smaf-change create to capture a scoped request and base metadata snapshot; use smaf-change show/list to resume; use smaf-change transition to append task results.

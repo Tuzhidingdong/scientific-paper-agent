@@ -24,11 +24,12 @@
     "quality_gates",
     "communication_policy",
     "routing",
-    "packet_metrics"
+    "packet_metrics",
+    "workflow"
   ],
   "properties": {
     "protocol_version": {
-      "const": "1.0"
+      "const": "1.1"
     },
     "handoff_id": {
       "type": "string",
@@ -135,14 +136,29 @@
     },
     "manuscript_blueprint": {
       "oneOf": [
-        {"type": "null"},
+        {
+          "type": "null"
+        },
         {
           "type": "object",
-          "required": ["blueprint_id", "blueprint_version", "record_path"],
+          "required": [
+            "blueprint_id",
+            "blueprint_version",
+            "record_path"
+          ],
           "properties": {
-            "blueprint_id": {"type": "string", "pattern": "^MBP-[A-Za-z0-9._-]+$"},
-            "blueprint_version": {"type": "integer", "minimum": 1},
-            "record_path": {"type": "string", "minLength": 1}
+            "blueprint_id": {
+              "type": "string",
+              "pattern": "^MBP-[A-Za-z0-9._-]+$"
+            },
+            "blueprint_version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "record_path": {
+              "type": "string",
+              "minLength": 1
+            }
           },
           "additionalProperties": false
         }
@@ -150,7 +166,9 @@
     },
     "manuscript_content_contract": {
       "oneOf": [
-        {"type": "null"},
+        {
+          "type": "null"
+        },
         {
           "type": "object",
           "required": [
@@ -169,30 +187,77 @@
             "requested_figure_table_ids"
           ],
           "properties": {
-            "rules_document": {"const": "docs/manuscript_content_contract.md"},
-            "schema": {"const": "schemas/manuscript_output_contract.schema.json"},
+            "rules_document": {
+              "const": "docs/manuscript_content_contract.md"
+            },
+            "schema": {
+              "const": "schemas/manuscript_output_contract.schema.json"
+            },
             "document_class": {
               "enum": [
-                "full_manuscript", "manuscript_fragment", "academic_section",
-                "figure_and_caption", "table_and_caption", "supporting_information"
+                "full_manuscript",
+                "manuscript_fragment",
+                "academic_section",
+                "figure_and_caption",
+                "table_and_caption",
+                "supporting_information"
               ]
             },
             "article_type": {
               "enum": [
-                "original_research", "review", "systematic_review_meta_analysis",
-                "methods_protocol_resource", "short_communication",
-                "perspective_commentary", "case_report", "other", "unknown"
+                "original_research",
+                "review",
+                "systematic_review_meta_analysis",
+                "methods_protocol_resource",
+                "short_communication",
+                "perspective_commentary",
+                "case_report",
+                "other",
+                "unknown"
               ]
             },
-            "requested_components": {"type": "array", "items": {"type": "string"}},
-            "explicit_exclusions": {"type": "array", "items": {"type": "string"}},
-            "journal_profile": {"type": ["string", "null"]},
-            "policy": {"const": "requested_academic_paper_components_only"},
-            "no_unrequested_components": {"const": true},
-            "no_internal_production_or_audit_material": {"const": true},
-            "task_type": {"type": "string"},
-            "requested_manuscript_locations": {"type": "array", "items": {"type": "string"}},
-            "requested_figure_table_ids": {"type": "array", "items": {"type": "string"}}
+            "requested_components": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "explicit_exclusions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "journal_profile": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "policy": {
+              "const": "requested_academic_paper_components_only"
+            },
+            "no_unrequested_components": {
+              "const": true
+            },
+            "no_internal_production_or_audit_material": {
+              "const": true
+            },
+            "task_type": {
+              "type": "string"
+            },
+            "requested_manuscript_locations": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "requested_figure_table_ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           },
           "additionalProperties": false
         }
@@ -211,16 +276,35 @@
         "source_script_must_call_export_figure"
       ],
       "properties": {
-        "figure_export": {"const": "smaf.figures.quality.export_figure"},
-        "figure_qc_report_required": {"const": true},
-        "figure_qc_status": {"const": "PASS_WITH_VISUAL_REVIEW"},
-        "required_exports": {
-          "const": ["pdf", "svg", "tif", "png"]
+        "figure_export": {
+          "const": "smaf.figures.quality.export_figure"
         },
-        "no_direct_savefig_delivery": {"const": true},
-        "shared_style": {"const": "styles/smaf_publication.mplstyle"},
-        "shared_style_before_artists": {"const": true},
-        "source_script_must_call_export_figure": {"const": true}
+        "figure_qc_report_required": {
+          "const": true
+        },
+        "figure_qc_status": {
+          "const": "PASS_WITH_VISUAL_REVIEW"
+        },
+        "required_exports": {
+          "const": [
+            "pdf",
+            "svg",
+            "tif",
+            "png"
+          ]
+        },
+        "no_direct_savefig_delivery": {
+          "const": true
+        },
+        "shared_style": {
+          "const": "styles/smaf_publication.mplstyle"
+        },
+        "shared_style_before_artists": {
+          "const": true
+        },
+        "source_script_must_call_export_figure": {
+          "const": true
+        }
       },
       "additionalProperties": false
     },
@@ -334,6 +418,60 @@
     "change_request_record_path": {
       "type": "string",
       "minLength": 1
+    },
+    "workflow": {
+      "type": "object",
+      "required": [
+        "workflow_run_id",
+        "workflow_id",
+        "workflow_registry_version",
+        "workflow_registry_sha256",
+        "stage_id",
+        "stage_index",
+        "stage_actor",
+        "stage_mode",
+        "stage_gate"
+      ],
+      "properties": {
+        "workflow_run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "workflow_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "workflow_registry_version": {
+          "type": "string"
+        },
+        "workflow_registry_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "stage_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "stage_index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stage_actor": {
+          "type": "string"
+        },
+        "stage_mode": {
+          "enum": [
+            "control",
+            "deterministic",
+            "agent",
+            "author"
+          ]
+        },
+        "stage_gate": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false

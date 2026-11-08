@@ -36,7 +36,34 @@ The protocol enforces or records these defaults:
 
 The bridge itself is deterministic Python code and does not call an LLM. The deterministic_local lane must report no model-token usage. The direct_agent and model_worker lanes may report actual token usage if it is available.
 
-## 4. On-disk protocol
+## 4. Workflow Gateway and state machine
+
+Every new Bridge handoff uses protocol 1.1 and is bound to the current stage of one immutable Workflow Run. The canonical route is loaded from `architecture/task_workflow_registry.yaml`; the run stores a copy of its stages and the registry version/hash so a task cannot silently change routes halfway through execution.
+
+The gateway enforces:
+
+- A Change Request is mapped to the registered workflow for its `task_type`.
+- Only the current pending stage may be dispatched. Its registered actor and mode must match the Bridge target and execution lane.
+- Only one handoff may reserve a stage at a time. Concurrent or duplicate dispatch is rejected.
+- A worker stage is completed only after `smaf-bridge collect` verifies result correlation, role, output paths, sizes, hashes and the applicable output QC.
+- `python` and `runtime_bridge` stages are completed only by internal code with the corresponding machine-verifiable QC evidence.
+- Antigravity/control and author stages require an explicit stage-completion event. An author stage may be recorded only after the author has actually made the stated decision.
+- A conditional stage may be skipped only when it is registered with `required: false` and a `when` condition, and Antigravity records that the condition is false with a reason. Required stages cannot be skipped.
+- Blocked/failed stages require an explicit resume event. An in-flight handoff can be abandoned only with `--abandon-inflight`; this does not terminate a Worker Manager job, so confirm the job is no longer active first.
+
+### Workflow commands
+
+    smaf-workflow start --project-root "E:\Research\Paper1" --request-id CR-...
+    smaf-workflow status --project-root "E:\Research\Paper1" --request-id CR-...
+    smaf-workflow complete-stage --project-root "E:\Research\Paper1" --request-id CR-... --stage-id resume_and_scope --actor antigravity --reason "Project state and request scope have been recorded."
+    smaf-workflow skip-stage --project-root "E:\Research\Paper1" --request-id CR-... --stage-id scientific_interpretation --condition-false --reason "No semantic interpretation was requested; the deterministic result is sufficient."
+    smaf-workflow resume --project-root "E:\Research\Paper1" --request-id CR-... --reason "The blocking metadata has been supplied."
+
+The `smaf-bridge prepare` command starts the run if it does not yet exist, then refuses dispatch when a control/author/internal stage is current or the requested worker/lane does not match. After a successful `collect`, inspect `smaf-workflow status` and complete or conditionally skip the next stage before dispatching again. A workflow is complete only when every stage is completed or validly skipped; this is separate from the Change Request lifecycle.
+
+**Trust boundary:** the CLI records that Antigravity or the author stage was completed; it cannot cryptographically authenticate who typed the command. The host must invoke `--actor author` only after an explicit author decision. Likewise, host-level prevention of direct Worker Manager launches still requires platform integration; the Gateway strictly controls Bridge-routed work and does not claim to intercept unrelated host APIs.
+
+## 5. On-disk protocol
 
 | Path | Purpose | Mutation policy |
 |---|---|---|
@@ -63,7 +90,7 @@ A result packet contains:
 
 The collector checks correlation IDs, worker identity, execution lane, output path containment, output size and SHA-256 before the result is accepted.
 
-## 5. PowerShell execution
+## 6. PowerShell execution
 
 Install or update SMAF in the Python environment available to both runtimes:
 
@@ -119,7 +146,7 @@ Worker B may return review_report or other outputs only. Worker C may return com
 
 Antigravity then runs smaf-bridge collect, checks the result, integrates it and updates the Change Request. A completed Worker result does not itself mean the Change Request is complete.
 
-## 6. Performance and reliability trade-offs
+## 7. Performance and reliability trade-offs
 
 - **Low latency:** deterministic work stays in OpenCode/Python; no model startup or Worker Manager session is needed.
 - **Low communication cost:** selected IDs, hashes and paths travel in the contract; large files stay in the shared project workspace.
@@ -131,7 +158,7 @@ Antigravity then runs smaf-bridge collect, checks the result, integrates it and 
 
 Do not optimise communication so aggressively that a Worker loses the evidence needed to do the task. If a file is scientifically central, include its reference and instruct the Worker to read it; do not replace necessary evidence with an overly short summary.
 
-## 7. Security and capability boundaries
+## 8. Security and capability boundaries
 
 - All input/output references must resolve inside the project root.
 - Symlink input/output files are rejected.
@@ -141,7 +168,7 @@ Do not optimise communication so aggressively that a Worker loses the evidence n
 - The bridge verifies output kind permissions. Worker A alone can return manuscript content; Worker B/C are report-only; deterministic OpenCode cannot return manuscript content.
 - The bridge does not grant filesystem isolation against a malicious process with local write access. The project workspace and runtime permissions remain the security boundary.
 
-## 8. What this bridge does not do
+## 9. What this bridge does not do
 
 It does not launch OpenCode or Worker Manager processes, infer scientific task scope, discover file dependencies, rerun analyses, edit manuscript content, transition Change Requests or automatically resolve author decisions. It provides a small, verifiable interchange format so Antigravity and OpenCode can communicate without copying large context or adding another scheduler.
 

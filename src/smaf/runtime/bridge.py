@@ -20,8 +20,10 @@ from typing import Any, Iterable
 
 from smaf.project.blueprint import BlueprintManager, WRITING_TASK_TYPES
 from smaf.project.state import ProjectState, _read_json, _write_json_new
+from smaf.runtime.workflow import WorkflowError, WorkflowManager
 
-PROTOCOL_VERSION = "1.0"
+PROTOCOL_VERSION = "1.1"
+LEGACY_PROTOCOL_VERSION = "1.0"
 TARGETS = {"opencode", "worker_a", "worker_b", "worker_c"}
 OUTPUT_KINDS = {
     "data", "analysis", "figure", "table", "blueprint", "manuscript_content",
@@ -562,6 +564,30 @@ class SMAFBridge:
                 )
             approved_blueprint = BlueprintManager(self.project_root).require_approved()
 
+        workflow_manager = WorkflowManager(self.project_root)
+        workflow_state = workflow_manager.start(request_id)
+        current_stage = workflow_state.get("current_stage")
+        if (
+            current_stage
+            and current_stage.get("actor") == "runtime_bridge"
+            and current_stage.get("gate") == "latest_blueprint_is_approved_and_pinned"
+        ):
+            approved_blueprint = BlueprintManager(self.project_root).require_approved()
+            workflow_manager.complete_internal_stage(
+                request_id,
+                stage_id=current_stage["id"],
+                actor="runtime_bridge",
+                gate=current_stage["gate"],
+                evidence={
+                    "blueprint_id": approved_blueprint["blueprint_id"],
+                    "blueprint_version": approved_blueprint["blueprint_version"],
+                    "approval_verified": True,
+                },
+            )
+        workflow_context = workflow_manager.authorize_handoff(
+            request_id, target=target, execution_lane=execution_lane
+        )
+
         refs: list[dict[str, Any]] = []
         seen: set[str] = set()
         total_bytes = 0
@@ -609,6 +635,7 @@ class SMAFBridge:
             "created_at": _now(),
             "request_id": request_id,
             "change_request_record_path": f"tasks/change_requests/records/{request_id}.json",
+            "workflow": workflow_context,
             "target": target,
             "execution_lane": execution_lane,
             "objective": objective.strip(),
@@ -697,7 +724,23 @@ class SMAFBridge:
                 "brief_chars": len(brief),
             },
         }
-        _write_json_new(handoff_path, packet)
+        workflow_manager.reserve_handoff(
+            request_id,
+            workflow_context=workflow_context,
+            handoff_id=handoff_id,
+            target=target,
+            lane=execution_lane,
+        )
+        try:
+            _write_json_new(handoff_path, packet)
+        except Exception:
+            workflow_manager.cancel_handoff_reservation(
+                request_id,
+                stage_id=workflow_context["stage_id"],
+                handoff_id=handoff_id,
+                reason="Handoff packet creation failed before dispatch.",
+            )
+            raise
         packet_bytes = handoff_path.stat().st_size
         return {
             "handoff_id": handoff_id,
@@ -718,6 +761,7 @@ class SMAFBridge:
             "handoff_id": packet["handoff_id"],
             "request_id": packet["request_id"],
             "change_request_record_path": packet["change_request_record_path"],
+            "workflow": packet.get("workflow"),
             "target": packet["target"],
             "execution_lane": packet["execution_lane"],
             "objective": packet["objective"],
@@ -765,6 +809,17 @@ class SMAFBridge:
         files_processed: int | None = None,
     ) -> dict[str, Any]:
         packet = self._load_handoff(handoff_id)
+        if packet.get("protocol_version") == PROTOCOL_VERSION:
+            workflow_context = packet.get("workflow")
+            if not isinstance(workflow_context, dict):
+                raise PermissionError("WORKFLOW_GATE: protocol 1.1 handoff has no workflow stage binding")
+            WorkflowManager(self.project_root).assert_handoff_current(
+                packet["request_id"],
+                stage_id=workflow_context["stage_id"],
+                handoff_id=handoff_id,
+            )
+        elif packet.get("protocol_version") != LEGACY_PROTOCOL_VERSION:
+            raise ValueError("unsupported handoff protocol version")
         if status not in {"completed", "blocked", "failed"}:
             raise ValueError(f"unsupported result status: {status}")
         if not summary or not summary.strip():
@@ -836,7 +891,7 @@ class SMAFBridge:
             raise ValueError("the deterministic local lane must not report model token usage")
 
         result: dict[str, Any] = {
-            "protocol_version": PROTOCOL_VERSION,
+            "protocol_version": packet.get("protocol_version", LEGACY_PROTOCOL_VERSION),
             "handoff_id": handoff_id,
             "request_id": packet["request_id"],
             "worker": packet["target"],
@@ -889,7 +944,7 @@ class SMAFBridge:
         if not result_path.is_file():
             raise FileNotFoundError(f"worker result not found for handoff: {handoff_id}")
         result = _read_json(result_path)
-        if result.get("protocol_version") != PROTOCOL_VERSION:
+        if result.get("protocol_version") != packet.get("protocol_version", LEGACY_PROTOCOL_VERSION):
             raise ValueError("worker result protocol version mismatch")
         if result.get("handoff_id") != packet["handoff_id"]:
             raise ValueError("worker result handoff_id mismatch")
@@ -915,6 +970,16 @@ class SMAFBridge:
             raise ValueError("worker result summary must not be empty")
         if len(result.get("summary", "")) > MAX_SUMMARY_CHARS:
             raise ValueError("worker result summary exceeds the protocol limit")
+
+        if packet.get("protocol_version") == PROTOCOL_VERSION:
+            workflow_context = packet.get("workflow")
+            if not isinstance(workflow_context, dict):
+                raise PermissionError("WORKFLOW_GATE: protocol 1.1 result has no workflow binding")
+            WorkflowManager(self.project_root).assert_handoff_current(
+                packet["request_id"], stage_id=workflow_context["stage_id"], handoff_id=handoff_id
+            )
+        elif packet.get("protocol_version") != LEGACY_PROTOCOL_VERSION:
+            raise ValueError("unsupported handoff protocol version")
 
         usage = result.get("model_usage", {})
         has_input_tokens = "input_tokens" in usage
@@ -955,6 +1020,49 @@ class SMAFBridge:
             )
             if result.get("status") == "completed" else []
         )
+        workflow_status = None
+        if packet.get("protocol_version") == PROTOCOL_VERSION:
+            workflow_manager = WorkflowManager(self.project_root)
+            workflow_status = workflow_manager.complete_handoff_stage(
+                packet["request_id"],
+                stage_id=packet["workflow"]["stage_id"],
+                handoff_id=handoff_id,
+                actor=packet["target"],
+                result_status=result["status"],
+                result_path=_relative(self.project_root, result_path),
+                result_sha256=_sha256(result_path),
+            )
+            if result["status"] == "completed":
+                # These stages are completed only by deterministic checks which
+                # have just run above; Agents cannot claim them in their result.
+                while workflow_status.get("current_stage"):
+                    stage = workflow_status["current_stage"]
+                    gate_evidence = None
+                    if stage["actor"] == "python":
+                        if stage["gate"] in {
+                            "template_conformance_and_docx_qc_pass",
+                        } and manuscript_content_docs:
+                            gate_evidence = {"verified_docx_paths": manuscript_content_docs}
+                        elif stage["gate"] == "current_exporter_and_mechanical_qc_pass" and figure_qc_reports:
+                            gate_evidence = {"verified_figure_qc_reports": figure_qc_reports}
+                    elif stage["actor"] == "runtime_bridge":
+                        if (
+                            stage["gate"] == "required_exports_script_provenance_and_qc_report_are_verified"
+                            and figure_qc_reports
+                        ):
+                            gate_evidence = {
+                                "verified_figure_qc_reports": figure_qc_reports,
+                                "verified_output_paths": verified_outputs,
+                            }
+                    if gate_evidence is None:
+                        break
+                    workflow_status = workflow_manager.complete_internal_stage(
+                        packet["request_id"],
+                        stage_id=stage["id"],
+                        actor=stage["actor"],
+                        gate=stage["gate"],
+                        evidence=gate_evidence,
+                    )
         return {
             **result,
             "verification": {
@@ -965,6 +1073,8 @@ class SMAFBridge:
                 "figure_qc_reports_verified": figure_qc_reports,
                 "manuscript_content_docx_verified": manuscript_content_docs,
                 "ready_for_antigravity_integration": result["status"] == "completed",
+                "workflow_status": workflow_status["status"] if workflow_status else None,
+                "workflow_current_stage": workflow_status["current_stage"] if workflow_status else None,
             },
         }
 

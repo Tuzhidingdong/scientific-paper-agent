@@ -20,7 +20,7 @@
   ],
   "properties": {
     "protocol_version": {
-      "const": "1.0"
+      "const": "1.1"
     },
     "handoff_id": {
       "type": "string",
@@ -110,15 +110,22 @@
     },
     "quality_gate_results": {
       "type": "object",
-      "required": ["figure_qc_reports_verified", "manuscript_content_docx_verified"],
+      "required": [
+        "figure_qc_reports_verified",
+        "manuscript_content_docx_verified"
+      ],
       "properties": {
         "figure_qc_reports_verified": {
           "type": "array",
-          "items": {"type": "string"}
+          "items": {
+            "type": "string"
+          }
         },
         "manuscript_content_docx_verified": {
           "type": "array",
-          "items": {"type": "string"}
+          "items": {
+            "type": "string"
+          }
         }
       },
       "additionalProperties": false

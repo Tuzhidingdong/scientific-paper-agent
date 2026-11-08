@@ -8,6 +8,8 @@ description: Maintain a long-lived scientific manuscript project and translate e
 Use this skill at the start of every interaction that belongs to an existing manuscript project, before invoking analysis, writing, review or journal-compliance work.
 
 ## Fixed architecture and task routing
+The Python Workflow Gateway enforces the route for all new protocol 1.1 handoffs. Use `smaf-workflow status` to inspect the current stage. Do not dispatch until the current actor/mode matches the requested target/lane. Record Antigravity control stages only after completion; skip only conditional stages with a false condition and a reason. Worker stages advance only after Bridge collection. Do not mark an author stage complete without an explicit author decision. A blocked/failed stage must be resumed explicitly; do not launch a second handoff for an in-flight stage.
+
 
 Before classifying or routing a request, read `docs/architecture_governance.md` and the canonical `architecture/task_workflow_registry.yaml`. These registries are designed and versioned by human maintainers and are authoritative.
 
