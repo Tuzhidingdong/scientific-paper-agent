@@ -56,6 +56,7 @@ IMPLEMENTATION_KINDS = {
     "evaluate_project_workspace": "machine",
     "evaluate_data_registry_integrity": "machine",
     "evaluate_inventory_completeness": "machine",
+    "evaluate_computational_provenance": "machine",
 }
 
 
@@ -414,11 +415,28 @@ class GateEvaluatorRegistry:
             artifact_id = path.stem
             if not isinstance(artifact, dict) or artifact.get("artifact_id") != artifact_id:
                 raise GateEvaluationError(f"artifact record ID does not match its filename: {path.name}")
-            if artifact.get("custody_class") != "original_as_received":
-                raise GateEvaluationError(f"registered input is not marked original_as_received: {artifact_id}")
+            custody = artifact.get("custody_class")
             relative = artifact.get("relative_path")
-            if not isinstance(relative, str) or not relative.startswith("data/original_received/"):
-                raise GateEvaluationError(f"artifact copy is outside original_received: {artifact_id}")
+            if custody == "original_as_received":
+                expected_prefix = "data/original_received/"
+            elif custody == "smaf_generated":
+                expected_prefix = "data/derived/"
+                derivation = artifact.get("derivation")
+                if not isinstance(derivation, dict) or not isinstance(derivation.get("computational_run_id"), str):
+                    raise GateEvaluationError(f"generated artifact has no computational derivation record: {artifact_id}")
+                if artifact.get("source_class") != "computational_output" or artifact.get("processing_stage") != "smaf_derived":
+                    raise GateEvaluationError(f"generated artifact has an invalid source_class or processing_stage: {artifact_id}")
+                parents = artifact.get("derived_from_artifact_ids")
+                if (
+                    not isinstance(parents, list) or not parents
+                    or any(not isinstance(parent, str) or not parent for parent in parents)
+                    or len(parents) != len(set(parents))
+                ):
+                    raise GateEvaluationError(f"generated artifact has invalid registered parent artifact IDs: {artifact_id}")
+            else:
+                raise GateEvaluationError(f"artifact has an unsupported custody_class: {artifact_id}")
+            if not isinstance(relative, str) or not relative.startswith(expected_prefix):
+                raise GateEvaluationError(f"artifact copy is outside its custody storage: {artifact_id}")
             copied = self._safe_project_path(relative, f"registered artifact copy {artifact_id}")
             if not copied.is_file() or copied.is_symlink():
                 raise GateEvaluationError(f"registered artifact copy is not a regular file: {artifact_id}")
@@ -429,10 +447,10 @@ class GateEvaluatorRegistry:
             if not isinstance(expected_hash, str) or not re.fullmatch(r"[a-f0-9]{64}", expected_hash):
                 raise GateEvaluationError(f"artifact record contains an invalid SHA-256: {artifact_id}")
             if actual_hash != expected_hash or actual_size != expected_size:
-                raise GateEvaluationError(f"registered original copy hash/size mismatch: {artifact_id}")
+                raise GateEvaluationError(f"registered artifact copy hash/size mismatch: {artifact_id}")
             provenance = artifact.get("provenance", {})
             source_value = provenance.get("original_path_or_uri") if isinstance(provenance, dict) else None
-            if isinstance(source_value, str) and source_value:
+            if custody == "original_as_received" and isinstance(source_value, str) and source_value:
                 source_path = Path(source_value).expanduser()
                 if source_path.exists():
                     if source_path.is_symlink() or not source_path.is_file():
@@ -442,6 +460,37 @@ class GateEvaluatorRegistry:
             artifacts[artifact_id] = artifact
             registry_digest.update(path.name.encode("utf-8"))
             registry_digest.update(_sha256(path).encode("ascii"))
+        for artifact_id, artifact in artifacts.items():
+            if artifact.get("custody_class") != "smaf_generated":
+                continue
+            parents = artifact.get("derived_from_artifact_ids", [])
+            if any(parent not in artifacts for parent in parents):
+                raise GateEvaluationError(f"generated artifact references an unregistered parent: {artifact_id}")
+            derivation = artifact["derivation"]
+            run_id = derivation["computational_run_id"]
+            run_path = self._safe_project_path(
+                f"data/registry/computations/runs/{run_id}.json",
+                f"computational run for generated artifact {artifact_id}",
+            )
+            try:
+                run_record = json.loads(run_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise GateEvaluationError(f"cannot read computational run for {artifact_id}: {exc}") from exc
+            matching_outputs = [
+                item for item in run_record.get("outputs", [])
+                if isinstance(item, dict) and item.get("artifact_id") == artifact_id
+            ] if isinstance(run_record, dict) else []
+            if len(matching_outputs) != 1:
+                raise GateEvaluationError(f"generated artifact is not uniquely linked from its run record: {artifact_id}")
+            output = matching_outputs[0]
+            if (
+                output.get("relative_path") != artifact.get("relative_path")
+                or output.get("sha256") != artifact.get("sha256")
+                or output.get("size_bytes") != artifact.get("size_bytes")
+                or run_record.get("run_id") != run_id
+                or derivation.get("parent_artifact_ids") != parents
+            ):
+                raise GateEvaluationError(f"generated artifact differs from its computational run record: {artifact_id}")
         event_paths = sorted(events_dir.glob("EVT-*.json"))
         events: list[dict[str, Any]] = []
         for path in event_paths:
@@ -606,6 +655,201 @@ class GateEvaluatorRegistry:
             "unsupported_or_ambiguous_items_reported": True,
         }
 
+    def _evaluate_computational_provenance(self, context: Any) -> dict[str, Any]:
+        if not isinstance(context, dict):
+            raise GateEvaluationError("computational provenance evaluation requires Bridge context")
+        outputs = context.get("verified_outputs")
+        if not isinstance(outputs, list):
+            raise GateEvaluationError("computational provenance requires verified handoff outputs")
+        run_refs = [
+            item for item in outputs
+            if isinstance(item, dict)
+            and isinstance(item.get("relative_path"), str)
+            and item["relative_path"].startswith("data/registry/computations/runs/")
+            and item["relative_path"].endswith(".json")
+        ]
+        if not run_refs:
+            raise GateEvaluationError("handoff must include at least one registered computational run record")
+
+        artifacts_dir = self.project_root / "data" / "registry" / "artifacts"
+        artifact_records: dict[str, dict[str, Any]] = {}
+        for path in artifacts_dir.glob("ART-*.json"):
+            if path.is_symlink():
+                raise GateEvaluationError(f"artifact record must not be a symlink: {path.name}")
+            try:
+                item = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise GateEvaluationError(f"cannot read artifact record {path.name}: {exc}") from exc
+            if not isinstance(item, dict) or item.get("artifact_id") != path.stem:
+                raise GateEvaluationError(f"artifact record ID does not match filename: {path.name}")
+            artifact_records[path.stem] = item
+
+        events_root = self.project_root / "data" / "registry" / "computations" / "events"
+        if not events_root.is_dir() or events_root.is_symlink():
+            raise GateEvaluationError("computational run event directory is missing or unsafe")
+        run_events: dict[str, list[dict[str, Any]]] = {}
+        for event_path in events_root.glob("EVT-*.json"):
+            if event_path.is_symlink():
+                raise GateEvaluationError(f"computational run event must not be a symlink: {event_path.name}")
+            try:
+                event = json.loads(event_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise GateEvaluationError(f"cannot read computational run event {event_path.name}: {exc}") from exc
+            if not isinstance(event, dict) or event.get("event_id") != event_path.stem:
+                raise GateEvaluationError(f"computational run event ID mismatch: {event_path.name}")
+            if event.get("event_type") != "computational_run_registered":
+                raise GateEvaluationError(f"unsupported computational run event type: {event.get('event_type')!r}")
+            run_id = event.get("run_id")
+            if not isinstance(run_id, str):
+                raise GateEvaluationError("computational run event has no run_id")
+            run_events.setdefault(run_id, []).append(event)
+
+        from smaf.project.dependencies import DependencyGraph
+        graph = DependencyGraph(self.project_root)
+        nodes = {item["node_id"]: item for item in graph.list_nodes()}
+        edges = {
+            (item["upstream_id"], item["downstream_id"], item["edge_type"])
+            for item in graph.list_edges()
+        }
+
+        verified_run_ids: list[str] = []
+        verified_output_count = 0
+        verified_input_count = 0
+        for reference in run_refs:
+            relative = reference["relative_path"]
+            run_path = self._safe_project_path(relative, "computational run record")
+            actual_run_hash = _sha256(run_path)
+            if (
+                reference.get("sha256") != actual_run_hash
+                or reference.get("size_bytes") != run_path.stat().st_size
+            ):
+                raise GateEvaluationError(f"computational run record differs from verified handoff manifest: {relative}")
+            try:
+                run_record = json.loads(run_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise GateEvaluationError(f"cannot parse computational run record {relative}: {exc}") from exc
+            if not isinstance(run_record, dict):
+                raise GateEvaluationError(f"computational run record is not an object: {relative}")
+            run_id = run_record.get("run_id")
+            if run_id != run_path.stem or run_record.get("schema_version") != "1.0" or run_record.get("status") != "completed":
+                raise GateEvaluationError(f"computational run identity/schema/status is invalid: {relative}")
+            script = run_record.get("script")
+            if not isinstance(script, dict):
+                raise GateEvaluationError(f"computational run has no script reference: {run_id}")
+            script_path = self._safe_project_path(script.get("relative_path"), f"script for {run_id}")
+            if not isinstance(script.get("sha256"), str) or _sha256(script_path) != script["sha256"]:
+                raise GateEvaluationError(f"computational script hash mismatch: {run_id}")
+            command = run_record.get("command_argv")
+            if not isinstance(command, list) or not command or any(not isinstance(v, str) or not v.strip() for v in command):
+                raise GateEvaluationError(f"computational command_argv is missing or invalid: {run_id}")
+            if not isinstance(run_record.get("parameters"), dict):
+                raise GateEvaluationError(f"computational parameters must be an object: {run_id}")
+            versions = run_record.get("software_versions")
+            if (
+                not isinstance(versions, dict) or not versions
+                or any(not isinstance(k, str) or not k.strip() or not isinstance(v, str) or not v.strip() for k, v in versions.items())
+            ):
+                raise GateEvaluationError(f"computational software versions are missing or invalid: {run_id}")
+
+            input_records = run_record.get("input_artifacts")
+            if not isinstance(input_records, list) or not input_records:
+                raise GateEvaluationError(f"computational run has no registered inputs: {run_id}")
+            input_ids: list[str] = []
+            for item in input_records:
+                if not isinstance(item, dict):
+                    raise GateEvaluationError(f"invalid input reference in computational run: {run_id}")
+                artifact_id = item.get("artifact_id")
+                artifact = artifact_records.get(artifact_id)
+                if artifact is None:
+                    raise GateEvaluationError(f"computational run references an unknown input artifact: {artifact_id}")
+                path = self._safe_project_path(item.get("relative_path"), f"input artifact {artifact_id}")
+                if (
+                    item.get("relative_path") != artifact.get("relative_path")
+                    or item.get("sha256") != artifact.get("sha256")
+                    or item.get("size_bytes") != artifact.get("size_bytes")
+                    or _sha256(path) != artifact.get("sha256")
+                    or path.stat().st_size != artifact.get("size_bytes")
+                ):
+                    raise GateEvaluationError(f"computational input hash/metadata mismatch: {artifact_id}")
+                input_ids.append(artifact_id)
+                expected_type = "derived_artifact" if artifact.get("custody_class") == "smaf_generated" else "source_artifact"
+                if nodes.get(artifact_id, {}).get("node_type") != expected_type:
+                    raise GateEvaluationError(f"computational input has no correctly typed dependency node: {artifact_id}")
+                if (artifact_id, run_id, "derived_from") not in edges:
+                    raise GateEvaluationError(f"dependency graph is missing input-to-run edge: {artifact_id} -> {run_id}")
+            if len(input_ids) != len(set(input_ids)):
+                raise GateEvaluationError(f"computational run contains duplicate input artifacts: {run_id}")
+
+            output_records = run_record.get("outputs")
+            if not isinstance(output_records, list) or not output_records:
+                raise GateEvaluationError(f"computational run has no output artifacts: {run_id}")
+            output_ids: list[str] = []
+            for item in output_records:
+                if not isinstance(item, dict):
+                    raise GateEvaluationError(f"invalid output reference in computational run: {run_id}")
+                artifact_id = item.get("artifact_id")
+                artifact = artifact_records.get(artifact_id)
+                if artifact is None or artifact.get("custody_class") != "smaf_generated":
+                    raise GateEvaluationError(f"computational output is not a registered generated artifact: {artifact_id}")
+                stored = self._safe_project_path(item.get("relative_path"), f"derived output {artifact_id}")
+                source = self._safe_project_path(item.get("source_relative_path"), f"source output {artifact_id}")
+                derivation = artifact.get("derivation", {})
+                if (
+                    not item["relative_path"].startswith("data/derived/")
+                    or artifact.get("relative_path") != item.get("relative_path")
+                    or artifact.get("sha256") != item.get("sha256")
+                    or artifact.get("size_bytes") != item.get("size_bytes")
+                    or _sha256(stored) != item.get("sha256")
+                    or stored.stat().st_size != item.get("size_bytes")
+                    or _sha256(source) != item.get("sha256")
+                    or source.stat().st_size != item.get("size_bytes")
+                    or derivation.get("computational_run_id") != run_id
+                    or derivation.get("script_relative_path") != script.get("relative_path")
+                    or derivation.get("script_sha256") != script.get("sha256")
+                    or derivation.get("command_argv") != command
+                    or derivation.get("parameters") != run_record.get("parameters")
+                    or derivation.get("software_versions") != versions
+                    or derivation.get("parent_artifact_ids") != input_ids
+                    or artifact.get("derived_from_artifact_ids") != input_ids
+                ):
+                    raise GateEvaluationError(f"computational output provenance/hash mismatch: {artifact_id}")
+                if nodes.get(artifact_id, {}).get("node_type") != "derived_artifact":
+                    raise GateEvaluationError(f"computational output has no derived-artifact dependency node: {artifact_id}")
+                if (run_id, artifact_id, "derived_from") not in edges:
+                    raise GateEvaluationError(f"dependency graph is missing run-to-output edge: {run_id} -> {artifact_id}")
+                output_ids.append(artifact_id)
+            if len(output_ids) != len(set(output_ids)):
+                raise GateEvaluationError(f"computational run contains duplicate output artifacts: {run_id}")
+            matching_events = run_events.get(run_id, [])
+            if len(matching_events) != 1:
+                raise GateEvaluationError(f"computational run must have exactly one completion event: {run_id}")
+            event = matching_events[0]
+            if (
+                event.get("run_record_sha256") != actual_run_hash
+                or event.get("input_artifact_ids") != input_ids
+                or event.get("output_artifact_ids") != output_ids
+            ):
+                raise GateEvaluationError(f"computational run completion event does not match its record: {run_id}")
+            if nodes.get(run_id, {}).get("node_type") != "analysis":
+                raise GateEvaluationError(f"computational run has no analysis dependency node: {run_id}")
+            verified_run_ids.append(run_id)
+            verified_input_count += len(input_ids)
+            verified_output_count += len(output_ids)
+
+        return {
+            "run_ids": verified_run_ids,
+            "run_count": len(verified_run_ids),
+            "input_artifact_count": verified_input_count,
+            "derived_output_count": verified_output_count,
+            "script_hashes_verified": True,
+            "software_versions_recorded": True,
+            "parameters_recorded": True,
+            "dependency_edges_verified": True,
+            "input_manifest_completeness_assessed": False,
+            "execution_authenticity_assessed": False,
+            "scientific_validity_assessed": False,
+        }
+
     def evaluate_machine(
         self, stage: dict[str, Any], evidence: Any, *, context: dict[str, Any] | None = None
     ) -> dict[str, Any]:
@@ -649,6 +893,8 @@ class GateEvaluatorRegistry:
             details = self._evaluate_data_registry_integrity()
         elif implementation == "evaluate_inventory_completeness":
             details = self._evaluate_inventory_completeness(context)
+        elif implementation == "evaluate_computational_provenance":
+            details = self._evaluate_computational_provenance(context)
         elif implementation == "evaluate_blueprint_approval":
             if not isinstance(evidence.get("blueprint_id"), str) or not evidence["blueprint_id"]:
                 raise GateEvaluationError("blueprint approval evidence requires blueprint_id")

@@ -1,4 +1,4 @@
-registry_version: "1.1"
+registry_version: "1.2"
 authority: design_time_static
 change_policy: human_maintained_only
 purpose: >-
@@ -100,6 +100,16 @@ profiles:
     allowed_actors: [opencode]
     allowed_modes: [deterministic]
     trust_boundary: "Evaluator parses Bridge-verified JSONL inventory outputs and checks every supplied/registered input has explicit format and status metadata."
+  machine_computational_provenance:
+    kind: machine
+    implementation: evaluate_computational_provenance
+    allowed_actors: [opencode]
+    allowed_modes: [deterministic]
+    trust_boundary: >-
+      Evaluator re-hashes every declared registered input, script, source output and immutable derived-copy file;
+      checks append-only run events and dependency edges. It verifies the declared provenance structure,
+      not that the declared input list is complete, that the command was genuinely executed, or that
+      scientific results are correct.
 gates:
   - gate_id: "project_identity_and_request_scope_are_recorded"
     workflow_id: "project_setup"
@@ -154,7 +164,7 @@ gates:
   - gate_id: "script_parameters_software_version_and_output_hashes_are_recorded"
     workflow_id: "scientific_analysis"
     stage_id: "deterministic_computation"
-    evaluator_profile: deterministic_evidence
+    evaluator_profile: machine_computational_provenance
   - gate_id: "interpretation_is_proportional_to_linked_evidence_and_uncertainty_is_explicit"
     workflow_id: "scientific_analysis"
     stage_id: "scientific_interpretation"

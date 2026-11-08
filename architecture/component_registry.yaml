@@ -97,6 +97,15 @@ components:
     decision_authority: system_design
     owns: [workflow_gate_to_evaluator_mapping, evaluator_input_contracts, allowed_outcomes, evidence_hash_verification]
     must_not: [claim_scientific_validity_from_worker_evidence, authenticate_author_identity, invent_runtime_gate_definitions]
+  - id: computational_provenance_registry
+    layer: deterministic_execution
+    type: append_only_data_registry
+    sources: [src/smaf/project/computational_provenance.py, schemas/computational_run.schema.json, schemas/computational_run_manifest.schema.json, src/smaf/project/registry.py, src/smaf/project/dependencies.py, src/smaf/runtime/gates.py]
+    status: active
+    owner: opencode_and_python
+    decision_authority: deterministic_code
+    owns: [completed_run_metadata, script_and_input_output_hashes, immutable_derived_output_copies, computational_dependency_edges]
+    must_not: [execute_scientific_commands, claim_computational_execution_authenticity, determine_scientific_validity]
   - id: runtime_bridge
     layer: workflow_control
     type: deterministic_gateway

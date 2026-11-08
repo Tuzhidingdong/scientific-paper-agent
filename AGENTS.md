@@ -70,6 +70,7 @@ Every Change Request follows `architecture/task_workflow_registry.yaml`. Before 
 - Give workers artifact IDs, file paths and concise task contracts, not entire chat histories or huge arrays.
 - Before building a parser/converter, inspect integrations/tool_registry.json and docs/third_party_tools_audit.md; prefer REUSE/WRAP over BUILD.
 - Record tool/model versions, task inputs/outputs, decisions and dependency changes.
+- After an already-completed script-based computation, register its script, command arguments, registered input artifact IDs, parameters, software versions and output paths with `smaf-computation register`; include the returned run-record JSON in the Bridge output manifest. This command does not execute the recorded command: it hashes inputs/scripts/outputs, creates immutable `data/derived/` copies and dependency edges. The machine gate verifies persisted records and bytes, not that execution genuinely occurred or that results are scientifically correct.
 - Preserve Worker C's explicit exclusion of AI-use/disclosure assessment; do not reintroduce it indirectly through academic-baseline checks.
 
 ## Academic baseline

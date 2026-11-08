@@ -49,7 +49,7 @@ The gateway enforces:
 - Every completed 1.2 handoff supplies `--gate-evidence-file` matching `schemas/gate_evidence.schema.json`; the `gate_id` must match the current stage and each evidence reference must point to a submitted output with the matching SHA-256.
 - Worker evaluation can record `EVIDENCE_RECORDED`, `NEEDS_AUTHOR`, `UNVERIFIABLE` or `FAIL`. Only `EVIDENCE_RECORDED` advances a worker stage; it confirms a structured evidence record, not scientific correctness. `NEEDS_AUTHOR`, `UNVERIFIABLE` and `FAIL` block/fail the stage.
 - Only registered Python/Bridge evaluators may emit machine `PASS`; they validate only their declared deterministic inputs. These passes do not establish scientific validity.
-- The current code-evaluated project/data gates are: project manifest plus required workspace directories; append-only Data Registry records/events plus registered-copy/source hashes; and JSONL inventory coverage of every handoff-supplied or registered input, including explicit notes for unknown/ambiguous formats. These checks execute locally at collection and do not rely on a Worker declaring them passed.
+- The current code-evaluated project/data gates are: project manifest plus required workspace directories; append-only Data Registry records/events plus registered-copy/source hashes; JSONL inventory coverage of every handoff-supplied or registered input, including explicit notes for unknown/ambiguous formats; and computational provenance records that re-hash registered input, script, generated source output and immutable derived copies, then verify run events and dependency edges. These checks execute locally at collection and do not rely on a Worker declaring them passed.
 - Antigravity/control and author stages require structured manual evidence via `smaf-workflow complete-stage --evidence-file`. An author stage may be recorded only after the author has actually made the stated decision; the runtime does not authenticate chat-user identity.
 - A conditional stage may be skipped only when it is registered with `required: false` and a `when` condition, and Antigravity submits a structured condition-evidence JSON file matching `schemas/workflow_condition_evidence.schema.json`. It must identify the exact registered condition, record a false result and a non-empty basis; optional source references are re-hashed. A reason string or `--condition-false` flag alone is insufficient. Required stages cannot be skipped.
 - Blocked/failed stages require an explicit resume event. An in-flight handoff can be abandoned only with `--abandon-inflight`; this does not terminate a Worker Manager job, so confirm the job is no longer active first.
@@ -101,7 +101,33 @@ The `smaf-bridge prepare` command starts the run if it does not yet exist, then 
 
 **Trust boundary:** the CLI records that Antigravity or the author stage was completed; it cannot cryptographically authenticate who typed the command. The host must invoke `--actor author` only after an explicit author decision. Likewise, host-level prevention of direct Worker Manager launches still requires platform integration; the Gateway strictly controls Bridge-routed work and does not claim to intercept unrelated host APIs.
 
-## 5. On-disk protocol
+### Computational run provenance
+
+The `scientific_analysis.deterministic_computation` stage is machine-gated. After a computation has already been run outside SMAF, register the run metadata:
+
+    smaf-computation register --project-root "E:\\Research\\Paper1" --manifest "decisions\\computation_run.json"
+
+The manifest follows `schemas/computational_run_manifest.schema.json`:
+
+    {
+      "script_relative_path": "scripts/analyse_results.py",
+      "command_argv": ["python", "scripts/analyse_results.py", "--config", "config/analysis.json"],
+      "input_artifact_ids": ["ART-..."],
+      "parameters": {"temperature_K": 298.15, "cutoff_A": 6.0},
+      "software_versions": {"python": "3.11.9", "numpy": "2.1.3", "analysis_tool": "1.4.2"},
+      "output_paths": ["analysis/results.csv", "analysis/summary.json"],
+      "notes": "Optional context about the already-completed run."
+    }
+
+The registration command does not launch or repeat `command_argv`. It verifies the supplied input artifact copies, hashes the script and existing output files, copies outputs to immutable `data/derived/` storage, writes an append-only run record and registration event, registers derived artifact records, and creates input → run → output edges in the dependency graph. Include the returned `relative_path` as an ordinary Bridge output, for example:
+
+    smaf-bridge complete --project-root "E:\\Research\\Paper1" --handoff-id HND-... --status completed --summary "Registered the completed numerical analysis." --output other=data\\registry\\computations\\runs\\RUN-....json --gate-evidence-file decisions\\gate_computation.json
+
+The collector's machine evaluator re-hashes the script, each declared registered input, each original output path and each immutable derived copy. It also checks the run-registration event and the exact graph nodes/edges. Missing files, modified bytes, unregistered declared inputs/outputs, absent software versions or missing dependency edges block the stage. It cannot infer whether the input list omits files actually consumed by the command.
+
+**Limit of the check:** the record is an auditable declaration of a completed computation. SMAF does not execute the command and cannot prove from these files alone that the recorded command was genuinely run, that the environment was fully captured, or that the numerical/scientific result is correct. Scientific validity and interpretation remain separate review responsibilities.
+
+## 6. On-disk protocol
 
 | Path | Purpose | Mutation policy |
 |---|---|---|
@@ -128,7 +154,7 @@ A result packet contains:
 
 The collector checks correlation IDs, worker identity, execution lane, output path containment, output size and SHA-256 before the result is accepted.
 
-## 6. PowerShell execution
+## 7. PowerShell execution
 
 Install or update SMAF in the Python environment available to both runtimes:
 
@@ -184,7 +210,7 @@ Worker B may return review_report or other outputs only. Worker C may return com
 
 Antigravity then runs smaf-bridge collect, checks the result, integrates it and updates the Change Request. A completed Worker result does not itself mean the Change Request is complete.
 
-## 7. Performance and reliability trade-offs
+## 8. Performance and reliability trade-offs
 
 - **Low latency:** deterministic work stays in OpenCode/Python; no model startup or Worker Manager session is needed.
 - **Low communication cost:** selected IDs, hashes and paths travel in the contract; large files stay in the shared project workspace.
@@ -196,7 +222,7 @@ Antigravity then runs smaf-bridge collect, checks the result, integrates it and 
 
 Do not optimise communication so aggressively that a Worker loses the evidence needed to do the task. If a file is scientifically central, include its reference and instruct the Worker to read it; do not replace necessary evidence with an overly short summary.
 
-## 8. Security and capability boundaries
+## 9. Security and capability boundaries
 
 - All input/output references must resolve inside the project root.
 - Symlink input/output files are rejected.

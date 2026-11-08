@@ -189,8 +189,14 @@ class ProjectState:
         root = self.project_root / "data" / "registry"
         counts: dict[str, int] = {}
         digest = hashlib.sha256()
-        for label in ("artifacts", "decisions", "events"):
-            folder = root / label
+        for label, relative in (
+            ("artifacts", "artifacts"),
+            ("decisions", "decisions"),
+            ("events", "events"),
+            ("computational_runs", "computations/runs"),
+            ("computational_run_events", "computations/events"),
+        ):
+            folder = root / relative
             files = sorted(folder.glob("*.json")) if folder.is_dir() else []
             counts[label] = len(files)
             for path in files:

@@ -163,6 +163,33 @@ def _advance_to_handoff_stage(
                 evidence.parent.mkdir(parents=True, exist_ok=True)
                 records = inventory_directory(root, exclude_paths=[evidence])
                 write_jsonl(records, evidence)
+                output_reference = f"analysis={evidence.relative_to(root).as_posix()}"
+            elif stage["gate"] == "script_parameters_software_version_and_output_hashes_are_recorded":
+                from smaf.project.computational_provenance import ComputationalRunRegistry
+                from smaf.project.registry import DataRegistry
+                import sys
+
+                artifacts = DataRegistry(root).list_artifacts()
+                if not artifacts:
+                    source = root / "test-fixtures" / "computation_input.csv"
+                    source.parent.mkdir(parents=True, exist_ok=True)
+                    source.write_text("x,y\\n1,2\\n", encoding="utf-8")
+                    artifacts = DataRegistry(root).register([source], source_class="instrument_export")
+                script = root / "scripts" / "fixture_computation.py"
+                script.parent.mkdir(parents=True, exist_ok=True)
+                script.write_text("print('fixture computation')\\n", encoding="utf-8")
+                result_file = root / "analysis" / "fixture_computation.csv"
+                result_file.parent.mkdir(parents=True, exist_ok=True)
+                result_file.write_text("x,y\\n1,2\\n", encoding="utf-8")
+                run = ComputationalRunRegistry(root).register({
+                    "script_relative_path": "scripts/fixture_computation.py",
+                    "command_argv": ["python", "scripts/fixture_computation.py"],
+                    "input_artifact_ids": [artifacts[0]["artifact_id"]],
+                    "parameters": {"fixture": True},
+                    "software_versions": {"python": sys.version.split()[0]},
+                    "output_paths": ["analysis/fixture_computation.csv"],
+                })
+                output_reference = f"other={run['relative_path']}"
             else:
                 evidence = root / "analysis" / f"workflow_fixture_{stage['id']}.json"
                 evidence.parent.mkdir(parents=True, exist_ok=True)
@@ -170,11 +197,12 @@ def _advance_to_handoff_stage(
                     json.dumps({"stage_id": stage["id"], "fixture": True}) + "\\n",
                     encoding="utf-8",
                 )
+                output_reference = f"analysis={evidence.relative_to(root).as_posix()}"
             bridge.complete(
                 handoff_id=receipt["handoff_id"],
                 status="completed",
                 summary=f"Fixture completed {stage['id']}.",
-                output_files=[f"analysis={evidence.relative_to(root).as_posix()}"],
+                output_files=[output_reference],
             )
             bridge.collect(receipt["handoff_id"])
             continue
