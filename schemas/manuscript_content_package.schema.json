@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/manuscript_content_package.schema.json",
+  "title": "SMAF Structured Manuscript Content Package",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "document"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "document": {
+      "type": "object",
+      "required": [
+        "document_class",
+        "article_type",
+        "template_id",
+        "components"
+      ],
+      "properties": {
+        "document_class": {
+          "enum": [
+            "full_manuscript",
+            "manuscript_fragment",
+            "academic_section"
+          ]
+        },
+        "article_type": {
+          "enum": [
+            "original_research",
+            "review",
+            "systematic_review_meta_analysis",
+            "methods_protocol_resource",
+            "short_communication",
+            "perspective_commentary",
+            "case_report",
+            "other",
+            "unknown"
+          ]
+        },
+        "template_id": {
+          "const": "general_original_research_v1"
+        },
+        "components": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "slot",
+                  "text"
+                ],
+                "properties": {
+                  "slot": {
+                    "const": "title"
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "slot"
+                ],
+                "properties": {
+                  "slot": {
+                    "const": "author_block"
+                  },
+                  "authors": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "affiliations": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "slot",
+                  "items"
+                ],
+                "properties": {
+                  "slot": {
+                    "const": "keywords"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "slot",
+                  "paragraphs"
+                ],
+                "properties": {
+                  "slot": {
+                    "enum": [
+                      "abstract",
+                      "introduction",
+                      "materials_and_methods",
+                      "results",
+                      "discussion",
+                      "conclusions",
+                      "declarations",
+                      "references"
+                    ]
+                  },
+                  "heading": {
+                    "type": "string"
+                  },
+                  "paragraphs": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
