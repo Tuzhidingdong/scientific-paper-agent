@@ -829,22 +829,15 @@ def test_worker_a_writing_handoff_requires_and_pins_current_approved_blueprint(t
             objective="Draft only the Results section specified by the blueprint.",
         )
 
-    artifact_id = "ART-PLAN-001"
-    artifact_dir = root / "data" / "registry" / "artifacts"
-    artifact_dir.mkdir(parents=True, exist_ok=True)
     source_file = root / "test-fixtures" / "manuscript-source.csv"
     source_file.parent.mkdir(parents=True, exist_ok=True)
     source_file.write_text("x,y\\n1,2\\n", encoding="utf-8")
-    artifact_record = {
-        "artifact_id": artifact_id,
-        "relative_path": source_file.relative_to(root).as_posix(),
-        "size_bytes": source_file.stat().st_size,
-        "sha256": hashlib.sha256(source_file.read_bytes()).hexdigest(),
-        "custody_class": "original_as_received",
-    }
-    (artifact_dir / f"{artifact_id}.json").write_text(
-        json.dumps(artifact_record), encoding="utf-8"
-    )
+    from smaf.project.registry import DataRegistry
+
+    artifact_record = DataRegistry(root).register(
+        [source_file], source_class="instrument_export"
+    )[0]
+    artifact_id = artifact_record["artifact_id"]
     proposal = {
         "working_title": "A candidate ML paper",
         "research_question": "Can the model predict the target property?",
