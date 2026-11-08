@@ -641,18 +641,27 @@ class GateEvaluatorRegistry:
                 if suffixes and not any(value.endswith(suffix) for suffix in suffixes):
                     raise GateEvaluationError(f"machine gate evidence path has an unsupported extension: {value}")
                 verified_paths.append({"relative_path": value, "sha256": _sha256(resolved)})
-        if profile["implementation"] == "evaluate_blueprint_approval":
+        details: dict[str, Any] = {}
+        implementation = profile["implementation"]
+        if implementation == "evaluate_project_workspace":
+            details = self._evaluate_project_workspace()
+        elif implementation == "evaluate_data_registry_integrity":
+            details = self._evaluate_data_registry_integrity()
+        elif implementation == "evaluate_inventory_completeness":
+            details = self._evaluate_inventory_completeness(context)
+        elif implementation == "evaluate_blueprint_approval":
             if not isinstance(evidence.get("blueprint_id"), str) or not evidence["blueprint_id"]:
                 raise GateEvaluationError("blueprint approval evidence requires blueprint_id")
             if not isinstance(evidence.get("blueprint_version"), (str, int)):
                 raise GateEvaluationError("blueprint approval evidence requires blueprint_version")
         return {
-            "evaluator_id": profile["implementation"],
+            "evaluator_id": implementation,
             "evaluator_profile": entry["evaluator_profile"],
             "outcome": "PASS",
             "accepted": True,
             "basis": profile.get("trust_boundary", ""),
             "verified_evidence_refs": verified_paths,
+            "machine_checks": details,
             "scientific_validity_assessed": False,
             "registry_version": self.registry["registry_version"],
             "registry_sha256": self.registry_sha256,
