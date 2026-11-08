@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/blueprint_artifact_snapshot.schema.json",
+  "title": "SMAF Immutable Blueprint Artifact Snapshot",
+  "description": "The exact ART registry records and source bytes covered by one manuscript Blueprint proposal.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "captured_at",
+    "artifact_count",
+    "artifact_set_sha256",
+    "artifacts"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "captured_at": {"type": "string", "format": "date-time"},
+    "artifact_count": {"type": "integer", "minimum": 0},
+    "artifact_set_sha256": {"type": "string", "pattern": "^[a-fA-F0-9]{64}$"},
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "artifact_id",
+          "relative_path",
+          "size_bytes",
+          "sha256",
+          "custody_class",
+          "source_class",
+          "selected_for_manuscript",
+          "registry_record_relative_path",
+          "registry_record_sha256"
+        ],
+        "properties": {
+          "artifact_id": {"type": "string", "pattern": "^ART-[A-Za-z0-9._-]+$"},
+          "relative_path": {"type": "string", "minLength": 1},
+          "size_bytes": {"type": "integer", "minimum": 0},
+          "sha256": {"type": "string", "pattern": "^[a-fA-F0-9]{64}$"},
+          "custody_class": {"enum": ["original_as_received", "smaf_generated"]},
+          "source_class": {
+            "enum": [
+              "instrument_raw",
+              "instrument_export",
+              "author_processed",
+              "computational_output",
+              "ml_output",
+              "published_dataset",
+              "literature_document",
+              "manuscript_asset",
+              "other",
+              "unknown"
+            ]
+          },
+          "selected_for_manuscript": {"type": "boolean"},
+          "registry_record_relative_path": {"type": "string", "minLength": 1},
+          "registry_record_sha256": {"type": "string", "pattern": "^[a-fA-F0-9]{64}$"}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}
