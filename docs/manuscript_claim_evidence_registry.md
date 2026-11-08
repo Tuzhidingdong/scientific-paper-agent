@@ -21,7 +21,12 @@ cannot be replaced; corrections require a new record ID and explicit graph updat
 
 The final dependency-reconciliation gate reopens every affected claim/evidence
 record, validates its Schema again, verifies the event-to-record hash and unique
-registration event, then evaluates the typed graph links and source-artifact hashes.
+registration event, checks that the record and dependency-node registration share
+the same Change Request, then evaluates the typed graph links and source-artifact
+hashes. For every touched claim, `supporting_evidence_ids` must match every and
+only the active incoming `supports` edges from evidence nodes. Those linked
+evidence records are also validated even when they are outside the downstream
+impact set.
 The graph records relationships; it does not decide whether a scientific claim is
 true or whether evidence is scientifically sufficient. Those remain author/editor
 judgements.

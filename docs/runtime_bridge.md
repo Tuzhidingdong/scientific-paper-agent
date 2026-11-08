@@ -162,7 +162,7 @@ For affected claim, figure/table and manuscript-passage nodes in the changed-nod
 
 After all checks pass, it appends a `change_request_dependency_reconciliation_recorded` event. The effective Change Request exposes `registered_run_ids`, `changed_artifact_ids`, `changed_node_ids`, `stale_artifact_ids`, `stale_node_ids`, `dependency_impact` and `output_paths`; inspect these with `smaf-change show`.
 
-This final gate verifies only relationships explicitly recorded in the graph and the integrity of registered ART files. It does not infer missing links from prose, validate a separate claim/evidence JSON payload against the schemas (there is not yet a canonical append-only registry for those payloads), decide evidence sufficiency or assess scientific truth. The author remains responsible for scientific interpretation and confirming that each registered relationship is complete and accurate.
+This final gate verifies only relationships explicitly recorded in the graph and the integrity of registered ART files. It also validates persistent claim/evidence JSON records against their canonical schemas, registration-event hashes and Change Request bindings, and checks claim support-ID lists against active graph edges. It does not infer missing links from prose, decide evidence sufficiency or assess scientific truth. The author remains responsible for scientific interpretation and confirming that each registered relationship is complete and accurate.
 
 ## 7. On-disk protocol
 

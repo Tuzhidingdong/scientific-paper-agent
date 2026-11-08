@@ -1101,6 +1101,7 @@ class GateEvaluatorRegistry:
                 self.project_root,
                 node_records=node_records,
                 relevant_node_ids=relevant_provenance_nodes,
+                active_edges=graph.list_edges(),
             )
             claim_provenance_checks["persistent_record_checks"] = manuscript_record_checks
         except (ClaimEvidenceProvenanceError, ManuscriptRecordError) as exc:

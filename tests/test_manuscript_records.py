@@ -119,3 +119,54 @@ def test_missing_registration_event_is_detected(tmp_path: Path):
         verify_registered_manuscript_records(
             project, node_records=nodes, relevant_node_ids={"CLM-test-001"}
         )
+
+
+def test_claim_supporting_evidence_ids_must_match_active_graph_edges(tmp_path: Path):
+    project, request_id, registry, evidence, claim = _records(tmp_path)
+    registry.register_evidence(evidence, change_request_id=request_id)
+    registry.register_claim(dict(claim, supporting_evidence_ids=[]), change_request_id=request_id)
+    graph = DependencyGraph(project)
+    graph.add_edge("EVD-test-001", "CLM-test-001", edge_type="supports")
+    nodes = {item["node_id"]: item for item in graph.list_nodes()}
+    with pytest.raises(ManuscriptRecordError, match="must match every and only"):
+        verify_registered_manuscript_records(
+            project, node_records=nodes, relevant_node_ids={"CLM-test-001"},
+            active_edges=graph.list_edges(),
+        )
+
+
+def test_claim_supporting_evidence_must_have_a_persistent_record(tmp_path: Path):
+    project, request_id, registry, _, claim = _records(tmp_path)
+    registry.register_claim(claim, change_request_id=request_id)
+    graph = DependencyGraph(project)
+    graph.register_node("EVD-test-001", "evidence", change_request_id=request_id)
+    graph.add_edge("EVD-test-001", "CLM-test-001", edge_type="supports")
+    nodes = {item["node_id"]: item for item in graph.list_nodes()}
+    with pytest.raises(ManuscriptRecordError, match="no regular immutable evidence record"):
+        verify_registered_manuscript_records(
+            project, node_records=nodes, relevant_node_ids={"CLM-test-001"},
+            active_edges=graph.list_edges(),
+        )
+
+
+def test_claim_record_and_graph_node_must_share_change_request(tmp_path: Path):
+    project, request_id, registry, evidence, claim = _records(tmp_path)
+    registry.register_evidence(evidence, change_request_id=request_id)
+    registry.register_claim(claim, change_request_id=request_id)
+    graph = DependencyGraph(project)
+    graph.add_edge("EVD-test-001", "CLM-test-001", edge_type="supports")
+    graph_event_dir = project / "state/dependencies/events"
+    claim_event = next(
+        path for path in graph_event_dir.glob("*.json")
+        if (event := json.loads(path.read_text(encoding="utf-8"))).get("event_type") == "dependency_node_registered"
+        and event.get("node_id") == "CLM-test-001"
+    )
+    event = json.loads(claim_event.read_text(encoding="utf-8"))
+    event["change_request_id"] = "CR-other"
+    claim_event.write_text(json.dumps(event), encoding="utf-8")
+    nodes = {item["node_id"]: item for item in graph.list_nodes()}
+    with pytest.raises(ManuscriptRecordError, match="must share one Change Request"):
+        verify_registered_manuscript_records(
+            project, node_records=nodes, relevant_node_ids={"CLM-test-001"},
+            active_edges=graph.list_edges(),
+        )

@@ -202,8 +202,9 @@ def verify_registered_manuscript_records(
     *,
     node_records: dict[str, dict[str, Any]],
     relevant_node_ids: set[str] | list[str],
+    active_edges: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Revalidate touched CLM/EVD JSON records, schemas, hashes and unique events."""
+    """Revalidate touched CLM/EVD records, schema/hash events and graph bindings."""
     root = Path(project_root).expanduser().resolve()
     registry_root = root / "data" / "registry" / "manuscript_records"
     event_root = registry_root / "events"
@@ -224,7 +225,23 @@ def verify_registered_manuscript_records(
                 events.append(item)
 
     verified: dict[str, list[str]] = {"claim": [], "evidence": []}
-    for node_id in sorted(set(relevant_node_ids)):
+    incoming_supports: dict[str, set[str]] = {}
+    linked_evidence_ids: set[str] = set()
+    for edge in active_edges or []:
+        upstream_id = edge.get("upstream_id")
+        downstream_id = edge.get("downstream_id")
+        if (
+            edge.get("edge_type") == "supports"
+            and node_records.get(upstream_id, {}).get("node_type") == "evidence"
+            and node_records.get(downstream_id, {}).get("node_type") == "claim"
+        ):
+            incoming_supports.setdefault(downstream_id, set()).add(upstream_id)
+            linked_evidence_ids.add(upstream_id)
+
+    # Validate upstream EVD records linked to touched claims, even though they
+    # are not necessarily in the downstream dependency-impact set.
+    target_ids = set(relevant_node_ids) | linked_evidence_ids
+    for node_id in sorted(target_ids):
         node = node_records.get(node_id)
         if node is None or node.get("node_type") not in {"claim", "evidence"}:
             continue
@@ -246,6 +263,28 @@ def verify_registered_manuscript_records(
         _validate_record(record_type, record)
         if record.get(spec["id_field"]) != node_id:
             raise ManuscriptRecordError(f"{record_type} record identity mismatch: {node_id}")
+        if record_type == "claim" and active_edges is not None:
+            declared = record.get("supporting_evidence_ids", [])
+            if (
+                not isinstance(declared, list)
+                or any(not isinstance(item, str) for item in declared)
+                or len(declared) != len(set(declared))
+                or set(declared) != incoming_supports.get(node_id, set())
+            ):
+                raise ManuscriptRecordError(
+                    "claim supporting_evidence_ids must match every and only active incoming "
+                    f"supports edge from evidence nodes: {node_id}"
+                )
+            contradictory = record.get("contradictory_evidence_ids", [])
+            if (
+                not isinstance(contradictory, list)
+                or any(not isinstance(item, str) for item in contradictory)
+                or len(contradictory) != len(set(contradictory))
+                or set(contradictory) & set(declared)
+            ):
+                raise ManuscriptRecordError(
+                    f"claim contradictory_evidence_ids must be unique and disjoint from supporting evidence: {node_id}"
+                )
         matches = [
             item for item in events
             if item.get("event_type") == f"{record_type}_record_registered"
@@ -267,6 +306,42 @@ def verify_registered_manuscript_records(
             raise ManuscriptRecordError(
                 f"{record_type} registration event does not match immutable record bytes: {node_id}"
             )
+        graph_event_root = root / "state" / "dependencies" / "events"
+        if graph_event_root.is_symlink():
+            raise ManuscriptRecordError("dependency graph event directory must not be a symlink")
+        graph_registrations = []
+        if graph_event_root.is_dir():
+            for graph_path in graph_event_root.glob("EVT-*.json"):
+                if graph_path.is_symlink():
+                    raise ManuscriptRecordError(
+                        f"dependency registration event is a symlink: {graph_path.name}"
+                    )
+                try:
+                    graph_event = json.loads(graph_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    raise ManuscriptRecordError(
+                        f"cannot read dependency registration event {graph_path.name}: {exc}"
+                    ) from exc
+                if (
+                    isinstance(graph_event, dict)
+                    and graph_event.get("event_type") == "dependency_node_registered"
+                    and graph_event.get("node_id") == node_id
+                ):
+                    graph_registrations.append(graph_event)
+        if (
+            len(graph_registrations) != 1
+            or graph_registrations[0].get("change_request_id") != event.get("change_request_id")
+        ):
+            raise ManuscriptRecordError(
+                f"{record_type} record and dependency-node registration must share one Change Request: {node_id}"
+            )
+        try:
+            from smaf.project.state import ProjectState
+            ProjectState(root).get_change_request(event["change_request_id"])
+        except (OSError, ValueError) as exc:
+            raise ManuscriptRecordError(
+                f"{record_type} registration references an unknown Change Request: {node_id}"
+            ) from exc
         verified[record_type].append(node_id)
 
     return {
