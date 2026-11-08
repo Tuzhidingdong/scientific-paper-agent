@@ -47,6 +47,74 @@ def _project(
     return root, request["request_id"]
 
 
+
+def test_worker_a_structured_content_package_is_composed_to_docx(tmp_path: Path) -> None:
+    from smaf.runtime.bridge import _compose_structured_manuscript_outputs
+
+    root = tmp_path / "project"
+    package_path = root / "manuscript" / "draft.manuscript.json"
+    package_path.parent.mkdir(parents=True)
+    package_path.write_text(json.dumps({
+        "schema_version": "1.0",
+        "document": {
+            "document_class": "manuscript_fragment",
+            "article_type": "original_research",
+            "template_id": "general_original_research_v1",
+            "components": [
+                {"slot": "title", "text": "Bridge-composed title"},
+                {"slot": "results", "paragraphs": ["Verified result text."]}
+            ]
+        }
+    }), encoding="utf-8")
+    outputs = [{
+        "kind": "manuscript_content",
+        "relative_path": "manuscript/draft.manuscript.json",
+        "file_name": package_path.name,
+        "size_bytes": package_path.stat().st_size,
+        "sha256": "0" * 64,
+    }]
+    contract = {
+        "document_class": "manuscript_fragment",
+        "article_type": "original_research",
+        "requested_components": ["title", "results"],
+        "journal_profile": None,
+    }
+    composed = _compose_structured_manuscript_outputs(root, outputs, "worker_a", contract)
+    docx_record = next(item for item in composed if item["relative_path"].endswith(".docx"))
+    assert docx_record["kind"] == "manuscript_content"
+    assert docx_record["sha256"] != "0" * 64
+    assert (root / docx_record["relative_path"]).is_file()
+    assert (root / "templates/manuscript_templates/general_original_research_v1.docx").is_file()
+
+
+def test_worker_a_structured_package_must_match_change_request_scope(tmp_path: Path) -> None:
+    from smaf.runtime.bridge import _compose_structured_manuscript_outputs
+
+    root = tmp_path / "project"
+    package_path = root / "draft.manuscript.json"
+    root.mkdir()
+    package_path.write_text(json.dumps({
+        "schema_version": "1.0",
+        "document": {
+            "document_class": "manuscript_fragment",
+            "article_type": "original_research",
+            "template_id": "general_original_research_v1",
+            "components": [{"slot": "results", "paragraphs": ["Result."]}]
+        }
+    }), encoding="utf-8")
+    outputs = [{
+        "kind": "manuscript_content", "relative_path": "draft.manuscript.json",
+        "file_name": package_path.name, "size_bytes": package_path.stat().st_size,
+        "sha256": "0" * 64,
+    }]
+    contract = {
+        "document_class": "manuscript_fragment", "article_type": "original_research",
+        "requested_components": ["discussion"], "journal_profile": None,
+    }
+    with pytest.raises(ValueError, match="requested_components"):
+        _compose_structured_manuscript_outputs(root, outputs, "worker_a", contract)
+
+
 def test_prepare_opencode_handoff_is_reference_only_and_does_not_require_model(tmp_path: Path) -> None:
     root, request_id = _project(tmp_path)
     source = root / "data" / "original_received" / "xrd.csv"
