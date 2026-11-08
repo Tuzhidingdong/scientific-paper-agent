@@ -374,7 +374,7 @@ def test_worker_b_literature_assessment_is_bound_to_claim_reference_and_source_a
 def test_worker_b_must_assess_every_reviewed_claim_literature_pair(tmp_path: Path):
     from smaf.project.review_validation import ReviewValidationError, audit_review_report
 
-    root, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
+    root, _, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
     report = _literature_review_report(artifact_id, source_hash)
     report["literature_assessments"] = []
     with pytest.raises(ReviewValidationError, match="cover every and only"):
@@ -384,7 +384,7 @@ def test_worker_b_must_assess_every_reviewed_claim_literature_pair(tmp_path: Pat
 def test_worker_b_cannot_claim_full_text_support_from_abstract_only_access(tmp_path: Path):
     from smaf.project.review_validation import ReviewValidationError, audit_review_report
 
-    root, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
+    root, _, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
     report = _literature_review_report(artifact_id, source_hash)
     report["literature_assessments"][0]["source_access"] = "abstract_only"
     with pytest.raises(ReviewValidationError, match="review report violates"):
@@ -394,7 +394,7 @@ def test_worker_b_cannot_claim_full_text_support_from_abstract_only_access(tmp_p
 def test_worker_b_quote_must_match_registered_literature_excerpt(tmp_path: Path):
     from smaf.project.review_validation import ReviewValidationError, audit_review_report
 
-    root, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
+    root, _, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
     report = _literature_review_report(artifact_id, source_hash)
     report["literature_assessments"][0]["quoted_text"] = "Different source text that is not the recorded excerpt."
     with pytest.raises(ReviewValidationError, match="review quote differs"):
@@ -404,7 +404,7 @@ def test_worker_b_quote_must_match_registered_literature_excerpt(tmp_path: Path)
 def test_worker_b_unavailable_source_is_reported_as_unverifiable(tmp_path: Path):
     from smaf.project.review_validation import audit_review_report
 
-    root, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
+    root, _, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
     report = _literature_review_report(artifact_id, source_hash)
     item = report["literature_assessments"][0]
     item.update({
@@ -426,7 +426,7 @@ def test_worker_b_unavailable_source_is_reported_as_unverifiable(tmp_path: Path)
 def test_worker_b_must_disclose_crossref_retraction_notice(tmp_path: Path):
     from smaf.project.review_validation import ReviewValidationError, audit_review_report
 
-    root, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
+    root, _, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
     notice = [{
         "DOI":"10.1177/17588359231172420","type":"retraction",
         "source":"retraction-watch","label":"Retraction"
@@ -445,7 +445,7 @@ def test_worker_b_must_disclose_crossref_retraction_notice(tmp_path: Path):
 def test_worker_b_can_keep_retraction_impact_unresolved(tmp_path: Path):
     from smaf.project.review_validation import audit_review_report
 
-    root, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
+    root, _, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
     notice = [{
         "DOI":"10.1177/17588359231172420","type":"retraction",
         "source":"retraction-watch","label":"Retraction"
@@ -468,7 +468,7 @@ def test_worker_b_can_keep_retraction_impact_unresolved(tmp_path: Path):
 def test_worker_b_must_match_crossref_update_notice_doi_list(tmp_path: Path):
     from smaf.project.review_validation import ReviewValidationError, audit_review_report
 
-    root, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
+    root, _, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
     notice = [{
         "DOI":"10.1177/17588359231172420","type":"retraction",
         "source":"retraction-watch","label":"Retraction"
