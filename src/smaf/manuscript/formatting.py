@@ -1004,7 +1004,20 @@ def insert_figure_after_first_citation(
     if report.get("status") != "PASS_WITH_VISUAL_REVIEW":
         raise ValueError("Figure insertion blocked: figure QC report is not PASS_WITH_VISUAL_REVIEW.")
     font_audit = report.get("pdf_font_audit")
-    if not isinstance(font_audit, dict) or font_audit.get("status") != "PASS":
+    audited_fonts = font_audit.get("fonts") if isinstance(font_audit, dict) else None
+    if (
+        not isinstance(font_audit, dict)
+        or font_audit.get("status") != "PASS"
+        or not isinstance(audited_fonts, list)
+        or not audited_fonts
+        or any(
+            not isinstance(font, dict)
+            or font.get("embedded") is not True
+            or font.get("is_arial") is not True
+            or font.get("is_truetype") is not True
+            for font in audited_fonts
+        )
+    ):
         raise ValueError("Figure insertion blocked: embedded Arial TrueType PDF font audit is not confirmed.")
     files = report.get("files", {})
     output_hashes = report.get("output_hashes", {})
