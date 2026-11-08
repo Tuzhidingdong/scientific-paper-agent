@@ -330,7 +330,7 @@ def test_figure_record_claim_ids_must_match_graph_illustrations(tmp_path: Path):
     path = project / "data/registry/manuscript_records/figures/FIG-figure-001.json"
     path.write_text(json.dumps(altered), encoding="utf-8")
     nodes = {item["node_id"]: item for item in graph.list_nodes()}
-    with pytest.raises(ManuscriptRecordError, match="violates figure_record.schema.json"):
+    with pytest.raises(ManuscriptRecordError, match="claim_ids must match every and only"):
         verify_registered_manuscript_records(
             project,
             node_records=nodes,
