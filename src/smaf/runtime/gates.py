@@ -1051,16 +1051,20 @@ class GateEvaluatorRegistry:
         for edge in graph.list_edges():
             adjacency.setdefault(edge["upstream_id"], set()).add(edge["downstream_id"])
         descendants: set[str] = set()
-        frontier = list(sorted(claimed_changed))
-        visited = set(frontier)
-        while frontier:
-            current = frontier.pop(0)
-            for child in sorted(adjacency.get(current, ())):
-                if child in visited:
+        # Walk downstream from each changed root independently. This retains
+        # descendants that were themselves recomputed later in the same CR:
+        # they remain part of the dependency impact, but are excluded from
+        # the final STALE set below.
+        for root_node in sorted(claimed_changed):
+            frontier = list(sorted(adjacency.get(root_node, ())))
+            visited = {root_node}
+            while frontier:
+                current = frontier.pop(0)
+                if current in visited:
                     continue
-                visited.add(child)
-                descendants.add(child)
-                frontier.append(child)
+                visited.add(current)
+                descendants.add(current)
+                frontier.extend(sorted(adjacency.get(current, ())))
         expected_stale = descendants - claimed_changed
         # A node that was stale earlier in this Change Request but was later
         # recomputed and declared changed is CURRENT at the end of the request.
