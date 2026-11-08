@@ -39,7 +39,7 @@ smaf-manuscript-content-qc = "smaf.manuscript.formatting:manuscript_content_qc_m
 smaf-manuscript-insert-figure = "smaf.manuscript.formatting:insert_figure_main"
 
 [tool.setuptools.package-data]
-"smaf.manuscript" = ["templates/*.docx"]
+"smaf.manuscript" = ["templates/*.docx", "templates/*.json"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
