@@ -70,8 +70,16 @@ def _write_new_json(path: Path, payload: dict[str, Any]) -> None:
             stream.flush()
             os.fsync(stream.fileno())
     except FileExistsError:
-        existing = path.read_bytes()
-        if existing != encoded:
+        try:
+            existing = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise FigurePolicyError(f"cannot verify existing immutable figure policy: {exc}") from exc
+        stable_keys = {
+            "policy_id", "status", "resolution_outcomes", "figure_id",
+            "resolved_values", "source_verification_state",
+            "canonical_input_hashes", "source_register",
+        }
+        if any(existing.get(key) != payload.get(key) for key in stable_keys):
             raise FigurePolicyError(
                 f"immutable figure policy ID already exists with different content: {path.name}"
             )
@@ -95,6 +103,23 @@ def load_figure_baseline() -> dict[str, Any]:
         raise FigurePolicyError(
             f"figure visual baseline is missing fields: {sorted(required - set(baseline))}"
         )
+    schema = _load_schema("figure_visual_baseline.schema.json")
+    try:
+        jsonschema.Draft202012Validator(
+            schema, format_checker=jsonschema.FormatChecker()
+        ).validate(baseline)
+    except jsonschema.ValidationError as exc:
+        location = ".".join(str(item) for item in exc.absolute_path) or "<root>"
+        raise FigurePolicyError(
+            f"figure visual baseline violates its schema at {location}: {exc.message}"
+        ) from exc
+    if baseline["raster"]["default_dpi"] < baseline["raster"]["minimum_dpi"]:
+        raise FigurePolicyError("figure baseline default DPI must not be below its minimum DPI")
+    for layout_id, layout in baseline["layout_templates"].items():
+        if layout["max_panels"] > layout["rows"] * layout["columns"]:
+            raise FigurePolicyError(
+                f"figure layout {layout_id} declares more panels than its grid cells"
+            )
     return baseline
 
 
@@ -263,7 +288,6 @@ class FigurePolicyResolver:
         text_pt = float(typography["text_pt"])
         panel_label_pt = float(typography["panel_label_pt"])
         raster_dpi = max(int(raster["default_dpi"]), int(raster["minimum_dpi"]))
-        override_used = False
         source_verification_state = "NOT_REQUIRED"
         source_register: list[dict[str, Any]] = [{
             "source_id": baseline["policy_id"],
@@ -275,7 +299,6 @@ class FigurePolicyResolver:
         if journal_override is not None:
             rules = journal_override["rules"]
             source_verification_state = "VERIFIED"
-            override_used = bool(rules)
             if "max_height_mm" in rules:
                 max_height_mm = float(rules["max_height_mm"])
             if "minimum_raster_dpi" in rules:
@@ -350,6 +373,20 @@ class FigurePolicyResolver:
             "output_formats": output_formats,
             "supported_plot_types": list(baseline["supported_plot_types"]),
         }
+        baseline_values = {
+            "height_limit_mm": float(baseline["max_height_mm"]),
+            "font_family": typography["font_family"],
+            "text_pt": float(typography["text_pt"]),
+            "panel_label_pt": float(typography["panel_label_pt"]),
+            "categorical_palette": list(baseline["palette"]["colours"]),
+            "continuous_colormaps": list(baseline["continuous_colormaps"]),
+            "raster_dpi": max(int(raster["default_dpi"]), int(raster["minimum_dpi"])),
+            "output_formats": list(raster["output_formats"]),
+        }
+        override_used = journal_override is not None and any(
+            resolved_values[key] != baseline_values[key]
+            for key in baseline_values
+        )
         canonical_inputs = {
             "baseline_sha256": baseline_hash,
             "figure_spec_sha256": figure_spec_hash,
