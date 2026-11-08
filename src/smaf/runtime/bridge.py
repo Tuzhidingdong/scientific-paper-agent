@@ -404,9 +404,8 @@ def _validate_manuscript_content_outputs(
     if not candidates:
         return []
     try:
-        from smaf.manuscript.formatting import (
-            audit_docx_typography, audit_document, audit_manuscript_content
-        )
+        from smaf.manuscript.formatting import audit_document, audit_manuscript_content
+        from smaf.manuscript.composer import audit_docx_template_conformance
     except ImportError as exc:
         raise RuntimeError(
             'MANUSCRIPT_CONTENT_GATE: install SMAF with the "manuscript" extra to validate DOCX outputs.'
@@ -440,18 +439,35 @@ def _validate_manuscript_content_outputs(
                 f"for journal profile {journal_profile!r}. Do not apply GENERAL_BASELINE typography "
                 "to an exact journal template; register and test its profile-specific rules first."
             )
-        typography_report = audit_docx_typography(path)
-        if typography_report.get("status") != "PASS":
-            details = "; ".join(typography_report.get("errors", [])[:12])
-            raise PermissionError(
-                f"DOCX_TYPOGRAPHY_GATE: {item['relative_path']} is not deterministically "
-                f"normalised to Times New Roman/black: {details}"
-            )
-        journal_profile = contract.get("journal_profile")
-        if journal_profile in (None, "", "GENERAL_BASELINE"):
-            formatting_report = audit_document(
-                path, document_class, requested_components
-            )
+        if document_class in {"full_manuscript", "manuscript_fragment", "academic_section"}:
+            template_path = (
+                project_root / "templates/manuscript_templates/general_original_research_v1.docx"
+            ).resolve()
+            try:
+                template_path.relative_to(project_root.resolve())
+            except ValueError as exc:
+                raise ValueError("MANUSCRIPT_TEMPLATE_GATE: project template path escaped project root.") from exc
+            if not template_path.is_file():
+                raise FileNotFoundError(
+                    "MANUSCRIPT_TEMPLATE_GATE: project Word template is missing; structured composition "
+                    "must create or register it before DOCX validation."
+                )
+            template_report = audit_docx_template_conformance(path, template_path)
+            if template_report.get("status") != "PASS":
+                raise PermissionError(
+                    f"DOCX_TEMPLATE_GATE: {item['relative_path']} differs from its registered Word template: "
+                    + "; ".join(template_report.get("errors", [])[:12])
+                )
+        else:
+            # Figure/table-only documents remain on the legacy typed-deliverable path.
+            from smaf.manuscript.formatting import audit_docx_typography
+            typography_report = audit_docx_typography(path)
+            if typography_report.get("status") != "PASS":
+                details = "; ".join(typography_report.get("errors", [])[:12])
+                raise PermissionError(
+                    f"DOCX_TYPOGRAPHY_GATE: {item['relative_path']} failed the existing figure/table baseline: {details}"
+                )
+            formatting_report = audit_document(path, document_class, requested_components)
             if formatting_report.get("status") == "FAIL":
                 details = "; ".join(
                     f"{check['check']}: {check['detail']}"
@@ -459,8 +475,7 @@ def _validate_manuscript_content_outputs(
                     if check.get("status") == "FAIL"
                 )
                 raise PermissionError(
-                    f"DOCX_FORMAT_GATE: {item['relative_path']} failed GENERAL_BASELINE "
-                    f"formatting QC: {details}"
+                    f"DOCX_FORMAT_GATE: {item['relative_path']} failed its document-class layout QC: {details}"
                 )
         verified.append(item["relative_path"])
     return verified
