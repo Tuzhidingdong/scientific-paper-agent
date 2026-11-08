@@ -391,3 +391,22 @@ def test_approved_blueprint_is_invalidated_when_source_file_is_missing(tmp_path:
 
     with pytest.raises(ValueError, match="ART source file is missing"):
         manager.require_approved()
+
+
+
+def test_blueprint_approval_refuses_source_bytes_changed_after_proposal(tmp_path: Path) -> None:
+    root, proposal_path, _ = _project(tmp_path)
+    manager = BlueprintManager(root)
+    proposed = manager.propose(proposal_path)
+    artifact = proposed["artifact_snapshot"]["artifacts"][0]
+    (root / artifact["relative_path"]).write_text("replacement bytes\\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="ART source file bytes no longer match the registry record"):
+        manager.approve(
+            proposed["blueprint_id"],
+            decided_by="author",
+            author_approval=True,
+            reason="This must fail because the exact source bytes changed after the proposal.",
+        )
+
+    assert manager.show(proposed["blueprint_id"])["current_approval_status"] == "pending_author_approval"
