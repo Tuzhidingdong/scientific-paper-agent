@@ -94,3 +94,31 @@ def test_bundled_word_template_is_available_and_passes_format_qc():
     assert audit_docx_typography(template)["status"] == "PASS"
     report = audit_document(template, "manuscript_fragment", [])
     assert report["status"] == "PASS_WITH_VISUAL_REVIEW", report
+
+
+
+def test_composer_inherits_styles_from_the_supplied_template(tmp_path: Path):
+    from docx.shared import Pt
+
+    package = tmp_path / "draft.manuscript.json"
+    _package(package, [
+        {"slot": "introduction", "paragraphs": ["Template-controlled paragraph."]}
+    ])
+    template = create_structured_template(tmp_path / "template.docx")
+    doc = Document(template)
+    doc.styles["Normal"].font.size = Pt(15)
+    doc.save(template)
+
+    output = compose_manuscript(package, template, tmp_path / "styled.docx")
+    composed = Document(output)
+    paragraph = next(p for p in composed.paragraphs if p.text == "Template-controlled paragraph.")
+    assert paragraph.style.name == "Normal"
+    assert paragraph.style.font.size.pt == pytest.approx(15)
+
+
+def test_structured_template_writes_a_paired_machine_readable_registry(tmp_path: Path):
+    template = create_structured_template(tmp_path / "template.docx")
+    registry = json.loads(template.with_suffix(".json").read_text(encoding="utf-8"))
+    assert registry["template_id"] == TEMPLATE_ID
+    assert registry["slot_registry"]["introduction"]["body_style"] == "Normal"
+    assert registry["slot_registry"]["introduction"]["heading_bookmark"] == "smaf_slot_introduction_heading"
