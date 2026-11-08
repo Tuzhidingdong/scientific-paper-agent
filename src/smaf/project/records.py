@@ -947,13 +947,18 @@ def verify_registered_manuscript_records(
                 qc = json.loads(qc_path.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError) as exc:
                 raise ManuscriptRecordError(f"figure QC report is unreadable: {node_id}") from exc
+            font_audit = qc.get("pdf_font_audit")
             if (
                 qc.get("status") != "PASS_WITH_VISUAL_REVIEW"
                 or qc.get("source_artifact_ids") != record["source_artifact_ids"]
                 or qc.get("source_script") != record["source_script"]["relative_path"]
                 or qc.get("source_script_sha256") != record["source_script"]["sha256"]
+                or not isinstance(font_audit, dict)
+                or font_audit.get("status") != "PASS"
             ):
-                raise ManuscriptRecordError(f"figure QC report does not bind the registered sources/script: {node_id}")
+                raise ManuscriptRecordError(
+                    f"figure QC report does not bind the registered sources/script and embedded PDF fonts: {node_id}"
+                )
             source_hashes = []
             for artifact_id in record["source_artifact_ids"]:
                 artifact_path = root / "data" / "registry" / "artifacts" / f"{artifact_id}.json"
@@ -972,11 +977,24 @@ def verify_registered_manuscript_records(
             if qc.get("source_hashes") != source_hashes:
                 raise ManuscriptRecordError(f"figure QC report source hashes do not match ART records: {node_id}")
             qc_files = qc.get("files", {})
+            qc_hashes = qc.get("output_hashes")
+            if not isinstance(qc_hashes, dict):
+                raise ManuscriptRecordError(f"figure QC report lacks output hashes: {node_id}")
             for fmt in ("pdf", "svg", "tif", "png"):
-                recorded = (root / record["outputs"][fmt]["relative_path"]).resolve()
+                output_record = record["outputs"][fmt]
+                recorded = (root / output_record["relative_path"]).resolve()
                 reported = Path(qc_files.get(fmt, "")).resolve()
                 if reported != recorded:
                     raise ManuscriptRecordError(f"figure QC report output path mismatch ({fmt}): {node_id}")
+                hash_record = qc_hashes.get(fmt)
+                if (
+                    not isinstance(hash_record, dict)
+                    or hash_record.get("sha256") != output_record["sha256"]
+                    or hash_record.get("size_bytes") != output_record["size_bytes"]
+                ):
+                    raise ManuscriptRecordError(
+                        f"figure QC report output hash/size differs from immutable Figure record ({fmt}): {node_id}"
+                    )
         if record_type == "figure" and active_edges is not None:
             declared_claims = set(record["claim_ids"])
             linked_claims = {
