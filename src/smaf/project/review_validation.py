@@ -19,6 +19,8 @@ import jsonschema
 from smaf.project.dependencies import DependencyGraph
 from smaf.project.records import (
     ManuscriptRecordError,
+    ManuscriptRecordRegistry,
+    _file_metadata,
     _normalise_doi,
     _schema_root,
     _validate_record,
@@ -375,6 +377,195 @@ def audit_review_report(project_root: str | Path, report: dict[str, Any]) -> dic
         "scientific_verdict": "not_assessed",
         "message": "This audit checks report structure, Claim/EVD/REF/ART linkage, immutable source hashes, excerpt/locator consistency and the latest Crossref update notices. It does not decide scientific support or the effect of an update on the scientific conclusion.",
     }
+
+
+
+
+
+def _safe_project_path(root: Path, supplied: str | Path, *, label: str) -> Path:
+    value = Path(supplied).expanduser()
+    candidate = value if value.is_absolute() else root / value
+    try:
+        relative = candidate.relative_to(root)
+        resolved = candidate.resolve(strict=True)
+        resolved.relative_to(root)
+    except (OSError, ValueError) as exc:
+        raise ReviewValidationError(f"{label} must resolve inside the project") from exc
+    cursor = root
+    for part in relative.parts:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            raise ReviewValidationError(f"{label} path must not traverse symlinks")
+    if not resolved.is_file():
+        raise ReviewValidationError(f"{label} must be a regular file")
+    return resolved
+
+
+def _write_new_json(path: Path, payload: dict[str, Any]) -> None:
+    if path.exists() or path.is_symlink():
+        raise ReviewValidationError(f"refusing to overwrite an existing report: {path}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("x", encoding="utf-8", newline="\n") as stream:
+        json.dump(payload, stream, ensure_ascii=False, sort_keys=True, indent=2)
+        stream.write("\n")
+        stream.flush()
+        import os
+        os.fsync(stream.fileno())
+
+
+def register_review_report(
+    project_root: str | Path,
+    review_report_path: str | Path,
+    *,
+    change_request_id: str,
+) -> dict[str, Any]:
+    """Validate, persist and graph-link one immutable Worker B review result."""
+    root = Path(project_root).expanduser().resolve(strict=True)
+    report_path = _safe_project_path(root, review_report_path, label="Worker B review report")
+    try:
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ReviewValidationError(f"Worker B review report is unreadable: {exc}") from exc
+    if not isinstance(report, dict):
+        raise ReviewValidationError("Worker B review report must be a JSON object")
+
+    # Complete structural and source validation before appending a Review record.
+    validation = audit_review_report(root, report)
+    review_id = report["review_id"]
+    report_meta = _file_metadata(root, report_path, label="Worker B review report")
+    registry = ManuscriptRecordRegistry(root)
+    record_path = registry._record_path("review", review_id)
+    graph = DependencyGraph(root)
+    nodes = {node["node_id"]: node for node in graph.list_nodes()}
+    if record_path.exists() or record_path.is_symlink() or review_id in nodes:
+        raise ReviewValidationError(
+            f"immutable Review ID already exists; use a new review_id: {review_id}"
+        )
+
+    reviewed_claim_ids = validation["reviewed_claim_ids"]
+    reviewed_evidence_ids = validation["reviewed_evidence_ids"]
+    reference_ids = validation["validated_reference_ids"]
+    source_artifact_ids = validation["validated_source_artifact_ids"]
+    parent_ids = (
+        set(reviewed_claim_ids) | set(reviewed_evidence_ids)
+        | set(reference_ids) | set(source_artifact_ids)
+    )
+    expected_types = {
+        **{item: "claim" for item in reviewed_claim_ids},
+        **{item: "evidence" for item in reviewed_evidence_ids},
+        **{item: "bibliographic_reference" for item in reference_ids},
+    }
+    for artifact_id in source_artifact_ids:
+        node_type = nodes.get(artifact_id, {}).get("node_type")
+        if node_type not in {"source_artifact", "derived_artifact"}:
+            raise ReviewValidationError(
+                f"Review source ART must be a registered dependency node: {artifact_id}"
+            )
+        expected_types[artifact_id] = node_type
+    missing_or_wrong = {
+        node_id: (expected_types[node_id], nodes.get(node_id, {}).get("node_type"))
+        for node_id in sorted(parent_ids)
+        if nodes.get(node_id, {}).get("node_type") != expected_types[node_id]
+    }
+    if missing_or_wrong:
+        raise ReviewValidationError(
+            f"Review scope contains missing or wrongly typed graph nodes: {missing_or_wrong}"
+        )
+
+    data_dir = root / "data"
+    audit_dir = data_dir / "audit"
+    if data_dir.is_symlink() or audit_dir.is_symlink():
+        raise ReviewValidationError("Review audit output path must not traverse symlinks")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    validation_path = audit_dir / f"literature_review_validation_{stamp}.json"
+    validation["review_report_file"] = report_meta
+    _write_new_json(validation_path, validation)
+    validation_meta = _file_metadata(root, validation_path, label="Review validation report")
+
+    record = {
+        "review_id": review_id,
+        "reviewer_role": report["reviewer_role"],
+        "recommendation": report["recommendation"],
+        "reviewed_claim_ids": reviewed_claim_ids,
+        "reviewed_evidence_ids": reviewed_evidence_ids,
+        "reference_ids": reference_ids,
+        "source_artifact_ids": source_artifact_ids,
+        "literature_assessment_count": len(report["literature_assessments"]),
+        "reference_update_review_count": len(report["reference_update_reviews"]),
+        "crossref_audit_sha256s": sorted({
+            item["crossref_audit_sha256"]
+            for item in report["reference_update_reviews"]
+            if item.get("crossref_audit_sha256")
+        }),
+        "validation_status": validation["validation_status"],
+        "scientific_verdict": "not_assessed",
+        "unverifiable_pairs": validation["unverifiable_pairs"],
+        "unresolved_reference_update_ids": validation["unresolved_reference_update_ids"],
+        "review_report_file": report_meta,
+        "validation_report_file": validation_meta,
+        "created_at": _now(),
+    }
+    if "manuscript_version" in report:
+        record["manuscript_version"] = report["manuscript_version"]
+    record = _validate_review_record(record)
+    registered = registry.register_review(record, change_request_id=change_request_id)
+    edges = [
+        graph.add_edge(
+            upstream_id, review_id, edge_type="reviewed_by",
+            reason="This immutable Worker B report reviewed the linked Claim, Evidence, Reference or source artifact.",
+            change_request_id=change_request_id,
+        )
+        for upstream_id in sorted(parent_ids)
+    ]
+
+    refreshed_nodes = {node["node_id"]: node for node in graph.list_nodes()}
+    checks = verify_registered_manuscript_records(
+        root,
+        node_records=refreshed_nodes,
+        relevant_node_ids={review_id},
+        active_edges=graph.list_edges(),
+    )
+    return {
+        "review_record": registered,
+        "reviewed_by_edge_ids": [edge["edge_id"] for edge in edges],
+        "validation_status": validation["validation_status"],
+        "validation_report_file": validation_meta,
+        "persistent_record_checks": checks,
+    }
+
+
+def _validate_review_record(record: dict[str, Any]) -> dict[str, Any]:
+    schema_path = _schema_root() / "review_record.schema.json"
+    try:
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        jsonschema.Draft202012Validator(
+            schema, format_checker=jsonschema.FormatChecker()
+        ).validate(record)
+    except jsonschema.ValidationError as exc:
+        raise ReviewValidationError(
+            f"Review record violates review_record.schema.json: {exc.message}"
+        ) from exc
+    except (OSError, json.JSONDecodeError, jsonschema.SchemaError) as exc:
+        raise ReviewValidationError(f"cannot load review record schema: {exc}") from exc
+    return record
+
+
+def register_main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Validate and persist an immutable Worker B review record."
+    )
+    parser.add_argument("--project-root", required=True, type=Path)
+    parser.add_argument("--change-request-id", required=True)
+    parser.add_argument("--report", required=True, type=Path)
+    args = parser.parse_args(argv)
+    try:
+        result = register_review_report(
+            args.project_root, args.report, change_request_id=args.change_request_id
+        )
+    except (OSError, ValueError, json.JSONDecodeError, ReviewValidationError, ManuscriptRecordError) as exc:
+        parser.exit(2, f"error: {exc}\n")
+    print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
