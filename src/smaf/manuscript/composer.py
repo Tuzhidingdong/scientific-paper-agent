@@ -34,6 +34,9 @@ SLOT_STYLES = {
     "results": ("Heading 1", "Normal"),
     "discussion": ("Heading 1", "Normal"),
     "conclusions": ("Heading 1", "Normal"),
+    "appendix": ("Heading 1", "Normal"),
+    "supporting_information": ("Heading 1", "Normal"),
+    "other_academic_component": ("Heading 1", "Normal"),
     "declarations": ("Heading 1", "SMAF Declarations"),
     "references": ("Heading 1", "SMAF References"),
 }
@@ -41,6 +44,7 @@ SLOT_TITLES = {
     "abstract": "Abstract", "introduction": "Introduction",
     "materials_and_methods": "Materials and Methods", "results": "Results",
     "discussion": "Discussion", "conclusions": "Conclusions",
+    "appendix": "Appendix", "supporting_information": "Supporting Information",
     "declarations": "Declarations", "references": "References",
 }
 SLOT_ORDER = list(SLOT_STYLES)
@@ -148,8 +152,8 @@ def _validate_package(package: dict[str, Any]) -> None:
         "methods_protocol_resource", "short_communication", "perspective_commentary",
         "case_report", "other", "unknown",
     }
-    if document.get("article_type") not in article_types:
-        raise ValueError("Content package must declare a supported article_type.")
+    if document.get("article_type") != "original_research":
+        raise ValueError("Template general_original_research_v1 currently supports original_research only.")
     components = document.get("components")
     if not isinstance(components, list) or not components:
         raise ValueError("document.components must be a non-empty array.")
@@ -177,6 +181,8 @@ def _validate_package(package: dict[str, Any]) -> None:
             if not isinstance(item.get("items"), list) or any(not isinstance(value, str) for value in item["items"]):
                 raise ValueError("keywords component requires a string items array.")
         else:
+            if slot == "other_academic_component" and not isinstance(item.get("heading"), str):
+                raise ValueError("other_academic_component requires an explicit heading.")
             if not isinstance(item.get("paragraphs"), list):
                 raise ValueError(f"{slot} component requires a paragraphs array.")
             if any(not isinstance(value, str) for value in item["paragraphs"]):
