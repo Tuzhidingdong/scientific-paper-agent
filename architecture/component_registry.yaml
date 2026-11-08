@@ -263,10 +263,23 @@ components:
     decision_authority: deterministic_code
     owns: [immutable_reference_records, structured_citation_link_validation, cached_crossref_doi_metadata_comparison, field_level_reference_audit_reports, worker_b_literature_assessment_link_validation]
     must_not: [overwrite_immutable_reference_records, claim_that_crossref_metadata_proves_source_support, equate_crossref_lookup_miss_with_invalid_doi]
+  - id: figure_policy_resolver
+    layer: contracts_and_policies
+    type: deterministic_policy_resolver
+    sources: [src/smaf/figures/policy.py, policies/figure_visual_baseline.yaml, schemas/figure_spec.schema.json, schemas/panel_spec.schema.json, schemas/journal_figure_override.schema.json, schemas/effective_figure_policy.schema.json]
+    status: partial
+    owner: python
+    decision_authority: deterministic_code
+    owns: [figure_spec_contract_validation, verified_journal_constraint_intersection, immutable_effective_figure_policy_snapshots, selected_artifact_source_identity_checks]
+    must_not: [invent_journal_requirements, accept_unverified_journal_overrides, choose_scientific_plot_semantics, render_or_compose_figure_artwork]
+    note: >-
+      The resolver and immutable policy snapshot are implemented. The structured
+      Panel Renderer, Figure Composer and complete policy-ID propagation are not
+      yet implemented; the legacy Matplotlib route remains the supported route.
   - id: legacy_figure_export_qc
     layer: deterministic_execution
     type: deterministic_renderer_and_validator
-    sources: [src/smaf/figures/quality.py, styles/smaf_publication.mplstyle, docs/scientific_figure_standard.md, docs/scientific_figure_qc.md]
+    sources: [src/smaf/figures/quality.py, src/smaf/figures/policy.py, policies/figure_visual_baseline.yaml, styles/smaf_publication.mplstyle, docs/scientific_figure_standard.md, docs/scientific_figure_qc.md]
     status: partial
     owner: python
     decision_authority: deterministic_code
