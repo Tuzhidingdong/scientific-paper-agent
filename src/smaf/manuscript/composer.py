@@ -19,7 +19,7 @@ except ImportError as exc:  # pragma: no cover
     raise ImportError('Install manuscript tools with: pip install -e ".[manuscript]"') from exc
 
 from smaf.manuscript.formatting import (
-    audit_document, audit_docx_typography, audit_manuscript_content, create_template,
+    _normalise_document_xml, audit_document, audit_docx_typography, audit_manuscript_content, create_template,
 )
 
 TEMPLATE_ID = "general_original_research_v1"
