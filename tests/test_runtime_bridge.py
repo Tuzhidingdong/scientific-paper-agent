@@ -830,7 +830,7 @@ def test_figure_qc_gate_rejects_style_loaded_after_plot_creation(tmp_path: Path)
 
 
 
-def test_worker_a_docx_rejects_internal_qc_material_even_when_labelled_other(tmp_path: Path) -> None:
+def test_worker_a_text_docx_is_rejected_even_when_labelled_other(tmp_path: Path) -> None:
     from docx import Document
 
     contract = {
@@ -852,7 +852,7 @@ def test_worker_a_docx_rejects_internal_qc_material_even_when_labelled_other(tmp
     document.add_paragraph("PASS_WITH_VISUAL_REVIEW")
     document.save(output)
 
-    with pytest.raises(PermissionError, match="MANUSCRIPT_CONTENT_GATE"):
+    with pytest.raises(PermissionError, match="MANUSCRIPT_COMPOSER_GATE"):
         bridge.complete(
             handoff_id=receipt["handoff_id"],
             status="completed",
