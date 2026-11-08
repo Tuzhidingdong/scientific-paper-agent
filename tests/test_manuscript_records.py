@@ -21,7 +21,7 @@ def _records(tmp_path: Path):
     project.mkdir()
     request = ProjectState(project).create_change_request(
         user_request="Create manuscript claim and evidence records.",
-        task_type="manuscript_writing",
+        task_type="other",
     )
     registry = ManuscriptRecordRegistry(project)
     evidence = {
