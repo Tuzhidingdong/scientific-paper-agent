@@ -343,9 +343,17 @@ def _compose_structured_manuscript_outputs(
     template.relative_to(project_root.resolve())
     if not template.is_file():
         template.parent.mkdir(parents=True, exist_ok=True)
-        # Generate the project-local editable template and its paired registry together.
-        # A user-edited existing template is never overwritten.
-        create_structured_template(template)
+        bundled = package_files("smaf.manuscript").joinpath("templates/general_original_research_v1.docx")
+        if bundled.is_file():
+            with bundled.open("rb") as source, template.open("wb") as destination:
+                shutil.copyfileobj(source, destination)
+            registry_source = package_files("smaf.manuscript").joinpath("templates/general_original_research_v1.json")
+            registry_target = template.with_suffix(".json")
+            if registry_source.is_file() and not registry_target.exists():
+                with registry_source.open("r", encoding="utf-8") as source:
+                    registry_target.write_text(source.read(), encoding="utf-8")
+        else:
+            create_structured_template(template)
     result = list(outputs)
     known = {item["relative_path"] for item in result}
     for item in packages:
