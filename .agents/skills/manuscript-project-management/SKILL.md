@@ -162,3 +162,8 @@ Keep evidence IDs, artifact provenance, hashes, QC reports and workflow metadata
 
 ## Persistent claim and evidence records
 Before adding CLM or EVD dependency nodes, create the full JSON record using the canonical `schemas/claim_record.schema.json` or `schemas/evidence_record.schema.json` and register it with `smaf-manuscript-record`. Do not create graph-only claim/evidence nodes. The final dependency-reconciliation gate revalidates the record Schema, append-only event, record hash, and typed dependency graph. Follow `docs/manuscript_claim_evidence_registry.md`; never edit a registered record in place.
+
+
+## Persistent Figure and Table records
+
+Before integrating a Figure/Table dependency node, register its immutable record with `smaf-manuscript-record register-figure` using `schemas/figure_record.schema.json`. The record is not a substitute for the graph: its `source_artifact_ids` must exactly match the complete ART ancestry of the Figure node, and its `claim_ids` must match every and only active incoming `illustrates` edge. Bind the plotting script and all four publication exports plus QC JSON by project-relative path, SHA-256 and byte size. The QC report must bind the same source ART IDs/hashes and plotting-script hash. Corrections require a new Figure record ID; never overwrite a registered record. See `docs/manuscript_claim_evidence_registry.md`.
