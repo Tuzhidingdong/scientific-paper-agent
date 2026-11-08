@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from smaf.project.dependencies import DependencyGraph
+from smaf.project.registry import DataRegistry
 from smaf.project.records import (
     ManuscriptRecordError,
     ManuscriptRecordRegistry,
@@ -24,11 +25,19 @@ def _records(tmp_path: Path):
         task_type="other",
     )
     registry = ManuscriptRecordRegistry(project)
+    source_file = project / "source-spectrum.csv"
+    source_file.write_text("wavelength,intensity\n400,1.2\n500,2.4\n", encoding="utf-8")
+    source_artifact = DataRegistry(project).register(
+        [source_file], source_class="instrument_export"
+    )[0]
     evidence = {
         "evidence_id": "EVD-test-001",
         "evidence_type": "derived_analysis",
         "description": "Integrated peak area calculated from the supplied spectrum.",
-        "source": {"path_or_identifier": "ART-test-001"},
+        "source": {
+            "path_or_identifier": source_artifact["artifact_id"],
+            "sha256": source_artifact["sha256"],
+        },
         "extraction_or_analysis_method": "Trapezoidal integration.",
         "units": "a.u.",
         "conditions": {"temperature_K": 298.15},
@@ -48,11 +57,11 @@ def _records(tmp_path: Path):
         "limitations": ["Only two replicates are available."],
         "manuscript_location": "Results, paragraph 2",
     }
-    return project, request["request_id"], registry, evidence, claim
+    return project, request["request_id"], registry, evidence, claim, source_artifact
 
 
 def test_registers_claim_and_evidence_as_schema_validated_immutable_records(tmp_path: Path):
-    project, request_id, registry, evidence, claim = _records(tmp_path)
+    project, request_id, registry, evidence, claim, source_artifact = _records(tmp_path)
     evidence_result = registry.register_evidence(evidence, change_request_id=request_id)
     claim_result = registry.register_claim(claim, change_request_id=request_id)
 
@@ -75,7 +84,7 @@ def test_registers_claim_and_evidence_as_schema_validated_immutable_records(tmp_
 
 
 def test_invalid_schema_record_is_rejected_before_persistence(tmp_path: Path):
-    _, request_id, registry, _, claim = _records(tmp_path)
+    _, request_id, registry, _, claim, source_artifact = _records(tmp_path)
     invalid = dict(claim, claim_type="invented_type")
     with pytest.raises(ManuscriptRecordError, match="violates claim_record.schema.json"):
         registry.register_claim(invalid, change_request_id=request_id)
@@ -83,13 +92,13 @@ def test_invalid_schema_record_is_rejected_before_persistence(tmp_path: Path):
 
 
 def test_unknown_change_request_is_rejected(tmp_path: Path):
-    _, _, registry, _, claim = _records(tmp_path)
+    _, _, registry, _, claim, source_artifact = _records(tmp_path)
     with pytest.raises(ManuscriptRecordError, match="not registered"):
         registry.register_claim(claim, change_request_id="CR-does-not-exist")
 
 
 def test_existing_record_id_cannot_be_overwritten(tmp_path: Path):
-    _, request_id, registry, _, claim = _records(tmp_path)
+    _, request_id, registry, _, claim, source_artifact = _records(tmp_path)
     registry.register_claim(claim, change_request_id=request_id)
     altered = dict(claim, statement="Altered after registration.")
     with pytest.raises(ManuscriptRecordError, match="cannot be replaced"):
@@ -97,7 +106,7 @@ def test_existing_record_id_cannot_be_overwritten(tmp_path: Path):
 
 
 def test_record_tampering_is_detected_by_registration_event_hash(tmp_path: Path):
-    project, request_id, registry, evidence, _ = _records(tmp_path)
+    project, request_id, registry, evidence, _, source_artifact = _records(tmp_path)
     registry.register_evidence(evidence, change_request_id=request_id)
     path = project / "data/registry/manuscript_records/evidence/EVD-test-001.json"
     path.write_text(path.read_text(encoding="utf-8").replace("Integrated peak area", "Tampered peak area"))
@@ -109,7 +118,7 @@ def test_record_tampering_is_detected_by_registration_event_hash(tmp_path: Path)
 
 
 def test_missing_registration_event_is_detected(tmp_path: Path):
-    project, request_id, registry, _, claim = _records(tmp_path)
+    project, request_id, registry, _, claim, source_artifact = _records(tmp_path)
     registry.register_claim(claim, change_request_id=request_id)
     event_dir = project / "data/registry/manuscript_records/events"
     for path in event_dir.glob("*.json"):
@@ -122,7 +131,7 @@ def test_missing_registration_event_is_detected(tmp_path: Path):
 
 
 def test_claim_supporting_evidence_ids_must_match_active_graph_edges(tmp_path: Path):
-    project, request_id, registry, evidence, claim = _records(tmp_path)
+    project, request_id, registry, evidence, claim, source_artifact = _records(tmp_path)
     registry.register_evidence(evidence, change_request_id=request_id)
     registry.register_claim(dict(claim, supporting_evidence_ids=[]), change_request_id=request_id)
     graph = DependencyGraph(project)
@@ -136,7 +145,7 @@ def test_claim_supporting_evidence_ids_must_match_active_graph_edges(tmp_path: P
 
 
 def test_claim_supporting_evidence_must_have_a_persistent_record(tmp_path: Path):
-    project, request_id, registry, _, claim = _records(tmp_path)
+    project, request_id, registry, _, claim, source_artifact = _records(tmp_path)
     registry.register_claim(claim, change_request_id=request_id)
     graph = DependencyGraph(project)
     graph.register_node("EVD-test-001", "evidence", change_request_id=request_id)
@@ -150,7 +159,7 @@ def test_claim_supporting_evidence_must_have_a_persistent_record(tmp_path: Path)
 
 
 def test_claim_record_and_graph_node_must_share_change_request(tmp_path: Path):
-    project, request_id, registry, evidence, claim = _records(tmp_path)
+    project, request_id, registry, evidence, claim, source_artifact = _records(tmp_path)
     registry.register_evidence(evidence, change_request_id=request_id)
     registry.register_claim(claim, change_request_id=request_id)
     graph = DependencyGraph(project)
@@ -170,3 +179,48 @@ def test_claim_record_and_graph_node_must_share_change_request(tmp_path: Path):
             project, node_records=nodes, relevant_node_ids={"CLM-test-001"},
             active_edges=graph.list_edges(),
         )
+
+
+
+def test_evidence_source_artifact_id_and_hash_are_verified(tmp_path: Path):
+    project, request_id, registry, evidence, _, artifact = _records(tmp_path)
+    registry.register_evidence(evidence, change_request_id=request_id)
+    nodes = {item["node_id"]: item for item in DependencyGraph(project).list_nodes()}
+    result = verify_registered_manuscript_records(
+        project, node_records=nodes, relevant_node_ids={"EVD-test-001"}
+    )
+    assert result["evidence_source_artifact_ids_verified"] == [artifact["artifact_id"]]
+    assert result["evidence_source_hashes_verified"] is True
+
+
+def test_evidence_source_hash_mismatch_is_rejected(tmp_path: Path):
+    project, request_id, registry, evidence, _, _ = _records(tmp_path)
+    evidence["source"]["sha256"] = "0" * 64
+    registry.register_evidence(evidence, change_request_id=request_id)
+    nodes = {item["node_id"]: item for item in DependencyGraph(project).list_nodes()}
+    with pytest.raises(ManuscriptRecordError, match="SHA-256 must match"):
+        verify_registered_manuscript_records(
+            project, node_records=nodes, relevant_node_ids={"EVD-test-001"}
+        )
+
+
+def test_data_derived_evidence_cannot_use_unregistered_source_identifier(tmp_path: Path):
+    project, request_id, registry, evidence, _, _ = _records(tmp_path)
+    evidence["source"] = {"path_or_identifier": "ART-not-registered", "sha256": "a" * 64}
+    registry.register_evidence(evidence, change_request_id=request_id)
+    nodes = {item["node_id"]: item for item in DependencyGraph(project).list_nodes()}
+    with pytest.raises(ManuscriptRecordError, match="does not resolve to exactly one"):
+        verify_registered_manuscript_records(
+            project, node_records=nodes, relevant_node_ids={"EVD-test-001"}
+        )
+
+
+def test_evidence_source_exact_relative_path_is_accepted_and_hash_checked(tmp_path: Path):
+    project, request_id, registry, evidence, _, artifact = _records(tmp_path)
+    evidence["source"]["path_or_identifier"] = artifact["relative_path"]
+    registry.register_evidence(evidence, change_request_id=request_id)
+    nodes = {item["node_id"]: item for item in DependencyGraph(project).list_nodes()}
+    result = verify_registered_manuscript_records(
+        project, node_records=nodes, relevant_node_ids={"EVD-test-001"}
+    )
+    assert result["evidence_source_artifact_ids_verified"] == [artifact["artifact_id"]]

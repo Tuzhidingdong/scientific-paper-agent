@@ -197,6 +197,96 @@ class ManuscriptRecordRegistry:
         return self.register("evidence", record, change_request_id=change_request_id)
 
 
+
+def _verify_evidence_artifact_source(
+    project_root: Path, record: dict[str, Any]
+) -> str | None:
+    """Bind an explicitly project-local evidence source to one immutable ART record."""
+    source = record.get("source", {})
+    identifier = source.get("path_or_identifier")
+    if not isinstance(identifier, str) or not identifier.strip():
+        raise ManuscriptRecordError(
+            f"evidence source path_or_identifier is empty: {record.get('evidence_id')}"
+        )
+    artifacts_root = project_root / "data" / "registry" / "artifacts"
+    if artifacts_root.is_symlink():
+        raise ManuscriptRecordError("artifact registry directory must not be a symlink")
+    artifact_records: list[dict[str, Any]] = []
+    if artifacts_root.is_dir():
+        for path in sorted(artifacts_root.glob("ART-*.json")):
+            if path.is_symlink():
+                raise ManuscriptRecordError(f"artifact registry record is a symlink: {path.name}")
+            try:
+                item = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise ManuscriptRecordError(f"cannot read artifact registry record {path.name}: {exc}") from exc
+            if isinstance(item, dict):
+                artifact_records.append(item)
+    matches = [
+        item for item in artifact_records
+        if identifier == item.get("artifact_id") or identifier == item.get("relative_path")
+    ]
+    requires_artifact = record.get("evidence_type") in {
+        "supplied_data", "derived_analysis", "computational_output", "ml_output"
+    }
+    is_artifact_reference = identifier.startswith("ART-") or any(
+        identifier == item.get("relative_path") for item in artifact_records
+    )
+    if not matches:
+        if requires_artifact or is_artifact_reference:
+            raise ManuscriptRecordError(
+                f"evidence source does not resolve to exactly one registered ART record: "
+                f"{record.get('evidence_id')} -> {identifier}"
+            )
+        return None
+    if len(matches) != 1:
+        raise ManuscriptRecordError(
+            f"evidence source is ambiguous across ART records: {record.get('evidence_id')} -> {identifier}"
+        )
+    artifact = matches[0]
+    artifact_id = artifact.get("artifact_id")
+    if not isinstance(artifact_id, str) or not re.fullmatch(r"ART-[A-Za-z0-9._-]+", artifact_id):
+        raise ManuscriptRecordError(f"invalid artifact identity for evidence source: {identifier}")
+    expected_hash, expected_size = artifact.get("sha256"), artifact.get("size_bytes")
+    supplied_hash = source.get("sha256")
+    if (
+        not isinstance(expected_hash, str)
+        or not re.fullmatch(r"[a-fA-F0-9]{64}", expected_hash)
+        or not isinstance(expected_size, int)
+        or isinstance(expected_size, bool)
+        or expected_size < 0
+    ):
+        raise ManuscriptRecordError(f"ART record has invalid hash/size metadata: {artifact_id}")
+    if not isinstance(supplied_hash, str) or supplied_hash.lower() != expected_hash.lower():
+        raise ManuscriptRecordError(
+            f"evidence source SHA-256 must match its ART registry record: {record.get('evidence_id')}"
+        )
+    relative = artifact.get("relative_path")
+    if (
+        not isinstance(relative, str) or not relative or "\\" in relative
+        or Path(relative).is_absolute() or ".." in Path(relative).parts
+    ):
+        raise ManuscriptRecordError(f"ART record has an unsafe relative path: {artifact_id}")
+    candidate = project_root / relative
+    cursor = project_root
+    for part in Path(relative).parts:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            raise ManuscriptRecordError(f"ART source path contains a symlink: {artifact_id}")
+    try:
+        resolved = candidate.resolve(strict=True)
+        resolved.relative_to(project_root)
+    except (OSError, ValueError) as exc:
+        raise ManuscriptRecordError(f"ART source file is missing or outside project: {artifact_id}") from exc
+    if (
+        not resolved.is_file()
+        or resolved.stat().st_size != expected_size
+        or _sha256(resolved).lower() != expected_hash.lower()
+    ):
+        raise ManuscriptRecordError(f"ART source bytes no longer match registry record: {artifact_id}")
+    return artifact_id
+
+
 def verify_registered_manuscript_records(
     project_root: str | Path,
     *,
@@ -225,6 +315,7 @@ def verify_registered_manuscript_records(
                 events.append(item)
 
     verified: dict[str, list[str]] = {"claim": [], "evidence": []}
+    verified_source_artifacts: set[str] = set()
     incoming_supports: dict[str, set[str]] = {}
     linked_evidence_ids: set[str] = set()
     for edge in active_edges or []:
@@ -263,6 +354,10 @@ def verify_registered_manuscript_records(
         _validate_record(record_type, record)
         if record.get(spec["id_field"]) != node_id:
             raise ManuscriptRecordError(f"{record_type} record identity mismatch: {node_id}")
+        if record_type == "evidence":
+            artifact_id = _verify_evidence_artifact_source(root, record)
+            if artifact_id:
+                verified_source_artifacts.add(artifact_id)
         if record_type == "claim" and active_edges is not None:
             declared = record.get("supporting_evidence_ids", [])
             if (
@@ -349,6 +444,8 @@ def verify_registered_manuscript_records(
         "evidence_record_ids_verified": verified["evidence"],
         "record_schemas_verified": True,
         "registration_events_verified": True,
+        "evidence_source_artifact_ids_verified": sorted(verified_source_artifacts),
+        "evidence_source_hashes_verified": True,
     }
 
 

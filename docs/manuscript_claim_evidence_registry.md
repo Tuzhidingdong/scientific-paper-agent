@@ -34,3 +34,18 @@ judgements.
 Projects with legacy claim/evidence graph nodes but no persistent records will fail
 closed when those nodes enter the reconciliation impact scope. Migrate those records
 before attempting to complete that final gate.
+
+
+### Evidence-to-ART source binding
+
+For evidence types derived from project data (`supplied_data`, `derived_analysis`,
+`computational_output`, and `ml_output`), `source.path_or_identifier` must
+resolve exactly to a registered ART ID or its exact project-relative path.
+The record must include `source.sha256`, which must match the ART record; the
+actual stored bytes are re-hashed and their size checked during final
+reconciliation. File-name-only matching is deliberately unsupported.
+
+Literature, author-statement and interpretation sources may retain external
+identifiers (for example DOI or URL). If they explicitly identify an ART ID or
+registered ART path, the same hash binding is enforced. This structural check
+does not assess whether the cited source scientifically supports the claim.
