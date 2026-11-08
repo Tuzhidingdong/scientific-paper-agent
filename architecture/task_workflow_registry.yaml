@@ -167,6 +167,32 @@ workflows:
   - id: figure_table_update
     status: transitional_legacy_route
     purpose: Update a figure/table within the approved scientific argument.
+    stages:
+      - id: approved_blueprint_gate
+        actor: runtime_bridge
+        mode: deterministic
+        required: true
+        gate: latest_blueprint_is_approved_and_pinned_for_figure_update
+      - id: legacy_figure_or_table_work
+        actor: worker_a
+        mode: agent
+        required: true
+        gate: scientific_content_is_linked_to_registered_sources
+      - id: legacy_export_and_quality_control
+        actor: python
+        mode: deterministic
+        required: true
+        gate: current_exporter_and_mechanical_qc_pass
+      - id: runtime_delivery_gate
+        actor: runtime_bridge
+        mode: deterministic
+        required: true
+        gate: required_exports_script_provenance_and_qc_report_are_verified
+      - id: author_visual_and_scientific_review
+        actor: author
+        mode: author
+        required: true
+        gate: author_reviews_scientific_content_and_final_appearance
     current_route:
       - blueprint_gate
       - worker_a_scientific_figure_or_table_work

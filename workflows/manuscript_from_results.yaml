@@ -1,6 +1,7 @@
 workflow_id: manuscript_project
 name: Iterative Manuscript Project Workflow
-version: 0.7.0\nauthority: descriptive_reference_only\ncanonical_task_registry: architecture/task_workflow_registry.yaml\narchitecture_governance: docs/architecture_governance.md\nroute_authority_note: >-\n  This file documents the broad project lifecycle. It is not an independent\n  authority for task routing, component ownership, or rule precedence. If any\n  route or role description conflicts, the canonical architecture registries govern.
+version: 0.7.0
+authority: descriptive_reference_only\ncanonical_task_registry: architecture/task_workflow_registry.yaml\narchitecture_governance: docs/architecture_governance.md\nroute_authority_note: >-\n  This file documents the broad project lifecycle. It is not an independent\n  authority for task routing, component ownership, or rule precedence. If any\n  route or role description conflicts, the canonical architecture registries govern.
 purpose: >-
   Maintain a long-lived, evidence-grounded manuscript project that supports
   incremental data intake, partial analysis, partial drafting, repeated revision,
