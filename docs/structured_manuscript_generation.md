@@ -74,13 +74,13 @@ Example:
 
 The Composer inserts a stable Word bookmark into each bound paragraph. In the normal Worker A Bridge workflow, the provenance sidecar's `paragraph_bindings` must match the content package's `passage_bindings` by slot, paragraph index and Claim IDs. The Bridge composes the DOCX, runs content/format/template QC, then automatically creates immutable `TXT-...` records and Change Request-owned `described_by` graph edges from the declared Claims and Figure/Tables before accepting the writing handoff. Do not run a second registration command for the same Bridge handoff.
 
-For a standalone DOCX composed outside the Bridge, register all bound paragraphs after QC:
+For a standalone DOCX composed outside the Bridge, register all bound paragraphs and any declared References after QC:
 
 ```powershell
 smaf-manuscript-record --project-root <project> --change-request-id <CR-ID> register-passages --content-package <project-relative-package.json> --docx <project-relative-final.docx>
 ```
 
-Each record binds the exact paragraph text and SHA-256, package file and SHA-256, final DOCX file and SHA-256, stable bookmark, slot and paragraph coordinates. The final reconciliation gate rechecks all files/locations and requires the record IDs to match every and only incoming graph links. Any later package or DOCX edit invalidates the record; compose and QC the revised document, then register new passage IDs rather than overwriting old records.
+Each Passage record binds the exact paragraph text and SHA-256, package file and SHA-256, final DOCX file and SHA-256, stable bookmark, slot and paragraph coordinates. The same command also creates one immutable Reference record and bibliography bookmark per top-level reference item and adds the corresponding `cited_by` edges. The final reconciliation gate rechecks all files/locations and requires the record IDs to match every and only incoming graph links. Any later package or DOCX edit invalidates the record; compose and QC the revised document, then register new passage IDs rather than overwriting old records.
 
 ### Persistent bibliographic References
 

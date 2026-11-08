@@ -52,6 +52,7 @@ Create stable nodes for entities in the manuscript's evidence chain:
     smaf-dependency add-node --project-root "E:\Research\Paper1" --id CLM-008 --type claim
     smaf-dependency add-node --project-root "E:\Research\Paper1" --id FIG-004 --type figure_table
     smaf-dependency add-node --project-root "E:\Research\Paper1" --id TXT-DISC-03 --type manuscript_passage
+    smaf-dependency add-node --project-root "E:\Research\Paper1" --id REF-SMITH-2020 --type bibliographic_reference
 
 Register directed edges from upstream to downstream:
 
@@ -61,6 +62,7 @@ Register directed edges from upstream to downstream:
     smaf-dependency add-edge --project-root "E:\Research\Paper1" --upstream ANA-014 --downstream FIG-004 --type derived_from
     smaf-dependency add-edge --project-root "E:\Research\Paper1" --upstream CLM-008 --downstream FIG-004 --type illustrates
     smaf-dependency add-edge --project-root "E:\Research\Paper1" --upstream FIG-004 --downstream TXT-DISC-03 --type described_by
+    smaf-dependency add-edge --project-root "E:\Research\Paper1" --upstream REF-SMITH-2020 --downstream TXT-DISC-03 --type cited_by
 
 An edge is a scientific dependency assertion, not just a file relationship. Register it only when the downstream object actually uses, derives from, supports, illustrates or describes the upstream object. The CLI requires both nodes to exist and rejects cycles. Repeated insertion of the same active edge is idempotent.
 
@@ -74,6 +76,7 @@ The required relationship pattern follows the graph semantics above:
 - Each claim node must have an incoming `supports` edge from at least one evidence node.
 - Each figure/table node must have an incoming `derived_from`/`depends_on` edge from a registered ART or analysis node (whose ancestry reaches registered ART files), as well as an incoming `illustrates` edge from at least one evidence-backed claim.
 - Each manuscript-passage node must have an incoming `described_by` edge from a figure/table or a `described_by`/`supports` edge from a claim.
+- Each bibliography Reference used by a passage must be a `bibliographic_reference` node with an outgoing `cited_by` edge to that passage. The set of incoming Reference links must equal the Passage record's `citation_ids`.
 
 For every ART node reached through an evidence or figure/table source path, the evaluator reopens its record under `data/registry/artifacts/`, checks the record ID and safe project-relative file path, and recomputes the file size and SHA-256. A missing record, missing file, hash mismatch, missing typed edge or wrong upstream node type blocks reconciliation.
 

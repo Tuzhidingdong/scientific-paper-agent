@@ -12,8 +12,8 @@ from pathlib import Path
 from typing import Any
 
 from smaf.project.records import (
-    ManuscriptRecordError, ManuscriptRecordRegistry, _docx_paragraph_records,
-    _file_metadata, _now, _reference_bookmark_name, _validate_record,
+    ManuscriptRecordError, _docx_paragraph_records, _file_metadata,
+    _now, _reference_bookmark_name, _validate_record,
 )
 
 
@@ -78,8 +78,3 @@ def prepare_reference_records(project_root: str | Path, content_package_path: st
     return records
 
 
-def register_prepared_reference_records(project_root: str | Path, records: list[dict[str, Any]],
-                                        *, change_request_id: str) -> list[dict[str, Any]]:
-    """Persist prepared Reference records using the append-only registry."""
-    registry=ManuscriptRecordRegistry(project_root)
-    return [registry.register_reference(r,change_request_id=change_request_id) for r in records]
