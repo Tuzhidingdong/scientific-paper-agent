@@ -1,3 +1,4 @@
+import hashlib
 from pathlib import Path
 
 from docx import Document
@@ -114,7 +115,14 @@ def test_insert_figure_after_first_citation_and_keep_caption_together(tmp_path: 
     qc_path = tmp_path / "Figure_1.qc.json"
     qc_path.write_text(json.dumps({
         "status": "PASS_WITH_VISUAL_REVIEW",
-        "files": {"png": str(image_path), "tif": str(tmp_path / "Figure_1.tif")}
+        "pdf_font_audit": {"status": "PASS", "tool": "pdffonts", "fonts": []},
+        "files": {"png": str(image_path), "tif": str(tmp_path / "Figure_1.tif")},
+        "output_hashes": {
+            "png": {
+                "sha256": hashlib.sha256(image_path.read_bytes()).hexdigest(),
+                "size_bytes": image_path.stat().st_size,
+            }
+        },
     }), encoding="utf-8")
 
     output = insert_figure_after_first_citation(
@@ -153,6 +161,38 @@ def test_insert_figure_requires_passing_qc_report(tmp_path: Path) -> None:
         )
 
 
+def test_insert_figure_rejects_image_modified_after_qc(tmp_path: Path) -> None:
+    import json
+    import pytest
+    from PIL import Image
+    from smaf.manuscript.formatting import insert_figure_after_first_citation
+
+    source = create_template(tmp_path / "source.docx")
+    document = Document(source)
+    document.add_paragraph("See Figure 1.")
+    document.save(source)
+    image_path = tmp_path / "Figure_1.png"
+    Image.new("RGB", (120, 80), "white").save(image_path)
+    qc_path = tmp_path / "Figure_1.qc.json"
+    qc_path.write_text(json.dumps({
+        "status": "PASS_WITH_VISUAL_REVIEW",
+        "pdf_font_audit": {"status": "PASS", "tool": "pdffonts", "fonts": []},
+        "files": {"png": str(image_path)},
+        "output_hashes": {
+            "png": {
+                "sha256": hashlib.sha256(image_path.read_bytes()).hexdigest(),
+                "size_bytes": image_path.stat().st_size,
+            }
+        },
+    }), encoding="utf-8")
+    image_path.write_bytes(b"modified after quality control")
+
+    with pytest.raises(ValueError, match="bytes do not match the QC report"):
+        insert_figure_after_first_citation(
+            source, image_path, 1, "Caption.", qc_path, tmp_path / "must_not_exist.docx"
+        )
+
+
 def test_multiple_figures_cited_in_one_paragraph_keep_order_and_pass_qc(tmp_path: Path) -> None:
     import json
     from PIL import Image
@@ -170,7 +210,14 @@ def test_multiple_figures_cited_in_one_paragraph_keep_order_and_pass_qc(tmp_path
         qc_path = tmp_path / f"Figure_{number}.qc.json"
         qc_path.write_text(json.dumps({
             "status": "PASS_WITH_VISUAL_REVIEW",
-            "files": {"png": str(image_path)}
+            "pdf_font_audit": {"status": "PASS", "tool": "pdffonts", "fonts": []},
+            "files": {"png": str(image_path)},
+            "output_hashes": {
+                "png": {
+                    "sha256": hashlib.sha256(image_path.read_bytes()).hexdigest(),
+                    "size_bytes": image_path.stat().st_size,
+                }
+            },
         }), encoding="utf-8")
         next_doc = tmp_path / f"with_figure_{number}.docx"
         outputs.append(insert_figure_after_first_citation(
