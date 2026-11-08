@@ -230,6 +230,59 @@ def test_data_registry_integrity_accepts_and_checks_generated_artifacts(tmp_path
     assert result["machine_checks"]["registered_copies_verified"] == 2
 
 
+
+def _register_downstream_run(project: Path, parent_artifact_id: str, change_request_id: str) -> dict:
+    script = project / "scripts" / "normalise_again.py"
+    script.write_text(
+        "from pathlib import Path\\n"
+        "def normalise_again():\\n"
+        "    return Path('analysis/result_level2.csv')\\n",
+        encoding="utf-8",
+    )
+    output = project / "analysis" / "result_level2.csv"
+    output.write_text("time_s,scaled_current\\n0,0.25\\n1,0.5\\n", encoding="utf-8")
+    return ComputationalRunRegistry(project).register({
+        "change_request_id": change_request_id,
+        "script_relative_path": "scripts/normalise_again.py",
+        "command_argv": ["python", "scripts/normalise_again.py", "--scale", "0.5"],
+        "input_artifact_ids": [parent_artifact_id],
+        "parameters": {"scale": 0.5},
+        "software_versions": {"python": "3.11.9"},
+        "output_paths": ["analysis/result_level2.csv"],
+        "notes": "Second computational layer for lineage verification.",
+    })
+
+
+def test_data_registry_integrity_verifies_all_hops_of_computational_lineage(tmp_path: Path) -> None:
+    project, _, _, first_run = _registered_run(tmp_path)
+    second = _register_downstream_run(
+        project, first_run["outputs"][0]["artifact_id"], first_run["change_request_id"]
+    )
+
+    result = GateEvaluatorRegistry(project).evaluate_machine(
+        {"gate": "source_and_registered_copy_hashes_match"}, {}
+    )
+
+    assert result["outcome"] == "PASS"
+    lineage = result["machine_checks"]["computational_run_provenance"]
+    assert lineage["run_count"] == 2
+    assert lineage["input_artifact_count"] == 2
+    assert lineage["derived_output_count"] == 2
+    assert set(lineage["run_ids"]) == {first_run["run_id"], second["run_id"]}
+
+
+def test_data_registry_integrity_rejects_tampered_upstream_script_in_lineage(tmp_path: Path) -> None:
+    project, _, _, first_run = _registered_run(tmp_path)
+    _register_downstream_run(
+        project, first_run["outputs"][0]["artifact_id"], first_run["change_request_id"]
+    )
+    (project / "scripts" / "analyse.py").write_text("print('tampered upstream script')\\n", encoding="utf-8")
+
+    with pytest.raises(GateEvaluationError, match="computational script hash mismatch"):
+        GateEvaluatorRegistry(project).evaluate_machine(
+            {"gate": "source_and_registered_copy_hashes_match"}, {}
+        )
+
 def test_computational_registration_rejects_unknown_inputs_and_missing_versions(tmp_path: Path) -> None:
     project, manifest, _, _ = _registered_run(tmp_path)
     registry = ComputationalRunRegistry(project)

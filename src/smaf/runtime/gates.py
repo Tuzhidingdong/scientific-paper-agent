@@ -552,12 +552,39 @@ class GateEvaluatorRegistry:
             if event.get("event_type") == "data_decision_recorded":
                 if event.get("decision_id") not in decision_ids:
                     raise GateEvaluationError("data-decision event references a missing decision record")
+
+        # Validate every registered run, not only the newest handoff. This
+        # closes the reverse lineage chain when a derived artifact becomes an
+        # input to a later computation.
+        runs_root = root / "computations" / "runs"
+        computational_provenance: dict[str, Any] | None = None
+        if runs_root.exists() or runs_root.is_symlink():
+            if runs_root.is_symlink() or not runs_root.is_dir():
+                raise GateEvaluationError("computational run registry directory is unsafe")
+            run_refs = []
+            for run_path in sorted(runs_root.glob("RUN-*.json")):
+                if run_path.is_symlink():
+                    raise GateEvaluationError(f"computational run record must not be a symlink: {run_path.name}")
+                relative = run_path.relative_to(self.project_root).as_posix()
+                run_refs.append({
+                    "relative_path": relative,
+                    "sha256": _sha256(run_path),
+                    "size_bytes": run_path.stat().st_size,
+                })
+            if run_refs:
+                computational_provenance = self._evaluate_computational_provenance(
+                    {"verified_outputs": run_refs}
+                )
+        elif any(item.get("custody_class") == "smaf_generated" for item in artifacts.values()):
+            raise GateEvaluationError("generated artifacts exist but the computational run registry is missing")
+
         return {
             "artifact_count": len(artifacts),
             "decision_count": len(decision_ids),
             "event_count": len(events),
             "registry_sha256": registry_digest.hexdigest(),
             "registered_copies_verified": len(artifacts),
+            "computational_run_provenance": computational_provenance,
         }
 
     def _evaluate_inventory_completeness(self, context: Any) -> dict[str, Any]:
