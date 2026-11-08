@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
-import hashlib
 import sys
 import shutil
 import subprocess
@@ -27,6 +27,14 @@ PALETTE = {
     (0.835, 0.369, 0.0, 1.0),
     (0.8, 0.475, 0.655, 1.0),
 }
+WHITE = (1.0, 1.0, 1.0, 1.0)
+TRANSPARENT = (0.0, 0.0, 0.0, 0.0)
+ALLOWED_CONTINUOUS_COLORMAPS = {
+    "viridis", "viridis_r", "cividis", "cividis_r", "magma", "magma_r",
+    "inferno", "inferno_r", "plasma", "plasma_r", "coolwarm", "coolwarm_r",
+    "BrBG", "BrBG_r", "PiYG", "PiYG_r", "PRGn", "PRGn_r", "PuOr", "PuOr_r",
+    "RdBu", "RdBu_r", "RdYlBu", "RdYlBu_r",
+}
 
 
 def _rgba(value: Any) -> tuple[float, float, float, float] | None:
@@ -42,13 +50,97 @@ def _is_panel_label(text: Any) -> bool:
     return value in set("abcdefghijklmnopqrstuvwxyz") and text.get_fontweight() in {"bold", "heavy", "700", 700}
 
 
+def _normalised_colour(value: Any) -> tuple[float, float, float, float] | None:
+    colour = _rgba(value)
+    return tuple(round(item, 3) for item in colour) if colour is not None else None
+
+
+def _allowed_data_colour(value: Any) -> bool:
+    colour = _normalised_colour(value)
+    allowed = {
+        tuple(round(item, 3) for item in entry)
+        for entry in (PALETTE | {WHITE, TRANSPARENT})
+    }
+    return colour in allowed
+
+
+def _colour_array_errors(values: Any, *, label: str, code: str) -> list[dict[str, str]]:
+    errors: list[dict[str, str]] = []
+    try:
+        colours = list(values)
+    except (TypeError, ValueError):
+        return [{"code": code, "detail": f"{label}: colour values could not be inspected"}]
+    for colour in colours:
+        if not _allowed_data_colour(colour):
+            errors.append({
+                "code": code,
+                "detail": f"{label}: colour {_rgba(colour)!r} is outside the approved palette",
+            })
+    return errors
+
+
+def _colormap_name(artist: Any) -> str | None:
+    try:
+        cmap = artist.get_cmap()
+        return str(cmap.name) if cmap is not None else None
+    except (AttributeError, TypeError, ValueError):
+        return None
+
+
+def _has_scalar_mapping(artist: Any) -> bool:
+    try:
+        return artist.get_array() is not None
+    except (AttributeError, TypeError):
+        return False
+
+
+def _check_mapped_artist(artist: Any, *, label: str) -> list[dict[str, str]]:
+    cmap = _colormap_name(artist)
+    if cmap not in ALLOWED_CONTINUOUS_COLORMAPS:
+        return [{
+            "code": "UNAPPROVED_COLORMAP",
+            "detail": f"{label}: colormap {cmap!r} is not in the approved sequential/diverging set",
+        }]
+    return []
+
+
+def _check_text_artist(item: Any, *, label: str) -> list[dict[str, str]]:
+    errors: list[dict[str, str]] = []
+    if not item.get_visible() or not item.get_text().strip():
+        return errors
+    panel = _is_panel_label(item)
+    expected_size = PANEL_PT if panel else TEXT_PT
+    size = float(item.get_fontsize())
+    if not math.isclose(size, expected_size, abs_tol=0.05):
+        errors.append({
+            "code": "TEXT_SIZE",
+            "detail": f"{label} {item.get_text()!r}: {size:g} pt; expected {expected_size:g} pt",
+        })
+    if not any(str(name).lower() == "arial" for name in item.get_fontfamily()):
+        errors.append({
+            "code": "FONT_FAMILY",
+            "detail": f"{label} {item.get_text()!r}: expected Arial",
+        })
+    if _rgba(item.get_color()) != BLACK:
+        errors.append({
+            "code": "TEXT_COLOUR",
+            "detail": f"{label} {item.get_text()!r}: expected pure black",
+        })
+    return errors
+
+
 def validate_figure(fig: Any, profile: str, *, allow_title: bool = False) -> list[dict[str, str]]:
-    """Return deterministic violations for a live Matplotlib Figure."""
+    """Inspect text and common Matplotlib artist families before any export."""
     from matplotlib import font_manager
 
     errors: list[dict[str, str]] = []
     if profile not in WIDTHS_MM:
         return [{"code": "INVALID_WIDTH_PROFILE", "detail": profile}]
+    try:
+        fig.canvas.draw()
+    except Exception as exc:
+        return [{"code": "CANVAS_DRAW_FAILED", "detail": str(exc)}]
+
     width_in, height_in = fig.get_size_inches()
     width_mm, height_mm = width_in * MM_PER_INCH, height_in * MM_PER_INCH
     if not math.isclose(width_mm, WIDTHS_MM[profile], abs_tol=0.5):
@@ -56,58 +148,92 @@ def validate_figure(fig: Any, profile: str, *, allow_title: bool = False) -> lis
     if height_mm <= 0 or height_mm > MAX_HEIGHT_MM:
         errors.append({"code": "HEIGHT_OUT_OF_RANGE", "detail": f"{height_mm:.2f} mm; maximum {MAX_HEIGHT_MM:.0f} mm"})
     try:
-        font_manager.findfont("Arial", fallback_to_default=False)
+        font_path = font_manager.findfont("Arial", fallback_to_default=False)
+        if "arial" not in Path(font_path).name.casefold():
+            errors.append({"code": "FONT_NOT_AVAILABLE", "detail": f"Arial resolved to an unexpected font file: {font_path}"})
     except Exception:
         errors.append({"code": "FONT_NOT_AVAILABLE", "detail": "Arial is not installed or discoverable"})
 
-    if _rgba(fig.get_facecolor()) != (1.0, 1.0, 1.0, 1.0):
+    if _rgba(fig.get_facecolor()) != WHITE:
         errors.append({"code": "FIGURE_BACKGROUND", "detail": "figure background must be opaque white"})
+
     for ax_index, ax in enumerate(fig.axes):
-        if _rgba(ax.get_facecolor()) != (1.0, 1.0, 1.0, 1.0):
-            errors.append({"code": "AXES_BACKGROUND", "detail": f"axes[{ax_index}] background must be opaque white"})
+        ax_label = f"axes[{ax_index}]"
+        if _rgba(ax.get_facecolor()) != WHITE:
+            errors.append({"code": "AXES_BACKGROUND", "detail": f"{ax_label} background must be opaque white"})
         if ax.get_title().strip() and not allow_title:
-            errors.append({"code": "IN_PLOT_TITLE", "detail": f"axes[{ax_index}] has an overall title"})
-        artists = [ax.title, ax.xaxis.label, ax.yaxis.label, ax.xaxis.get_offset_text(), ax.yaxis.get_offset_text(),
-                   *ax.get_xticklabels(), *ax.get_yticklabels()]
-        artists.extend(ax.texts)
-        if ax.get_legend():
-            artists.extend(ax.get_legend().get_texts())
-            if ax.get_legend().get_title().get_text().strip():
-                artists.append(ax.get_legend().get_title())
-        for item in artists:
-            if not item.get_visible() or not item.get_text().strip():
-                continue
-            panel = _is_panel_label(item)
-            expected_size = PANEL_PT if panel else TEXT_PT
-            size = float(item.get_fontsize())
-            if not math.isclose(size, expected_size, abs_tol=0.05):
-                errors.append({"code": "TEXT_SIZE", "detail": f"text {item.get_text()!r}: {size:g} pt; expected {expected_size:g} pt"})
-            if not any(str(name).lower() == "arial" for name in item.get_fontfamily()):
-                errors.append({"code": "FONT_FAMILY", "detail": f"text {item.get_text()!r}: expected Arial"})
-            if _rgba(item.get_color()) != BLACK:
-                errors.append({"code": "TEXT_COLOUR", "detail": f"text {item.get_text()!r}: expected pure black"})
-        for line in ax.lines:
-            if _rgba(line.get_color()) is None or tuple(round(v, 3) for v in _rgba(line.get_color())) not in {tuple(round(v, 3) for v in colour) for colour in PALETTE}:
-                errors.append({"code": "DATA_COLOUR", "detail": "line colour is outside the approved Wong palette"})
+            errors.append({"code": "IN_PLOT_TITLE", "detail": f"{ax_label} has an overall title"})
+
+        texts = [
+            ax.title, ax.xaxis.label, ax.yaxis.label,
+            ax.xaxis.get_offset_text(), ax.yaxis.get_offset_text(),
+            *ax.get_xticklabels(), *ax.get_yticklabels(), *ax.texts,
+        ]
+        legend = ax.get_legend()
+        if legend is not None:
+            texts.extend(legend.get_texts())
+            if legend.get_title().get_text().strip():
+                texts.append(legend.get_title())
+            frame = legend.get_frame()
+            if frame.get_visible() and _rgba(frame.get_facecolor()) not in {WHITE, TRANSPARENT}:
+                errors.append({"code": "LEGEND_FRAME_COLOUR", "detail": f"{ax_label} legend frame must be white or transparent"})
+        for item in texts:
+            errors.extend(_check_text_artist(item, label=ax_label))
+
+        for line_index, line in enumerate(ax.lines):
+            label = f"{ax_label}.lines[{line_index}]"
+            if not _allowed_data_colour(line.get_color()):
+                errors.append({"code": "DATA_COLOUR", "detail": f"{label}: line colour is outside the approved Wong palette"})
             if line.get_linewidth() < 0.25:
-                errors.append({"code": "LINE_TOO_THIN", "detail": f"line width {line.get_linewidth():g} pt"})
-        for spine in ax.spines.values():
+                errors.append({"code": "LINE_TOO_THIN", "detail": f"{label}: line width {line.get_linewidth():g} pt"})
+            marker = line.get_marker()
+            if marker not in {None, "", "None", "none", " "}:
+                for field, getter in (
+                    ("marker face", line.get_markerfacecolor),
+                    ("marker edge", line.get_markeredgecolor),
+                ):
+                    colour = getter()
+                    if not _allowed_data_colour(colour):
+                        errors.append({"code": "MARKER_COLOUR", "detail": f"{label}: {field} colour is outside the approved palette"})
+
+        for collection_index, collection in enumerate(ax.collections):
+            label = f"{ax_label}.collections[{collection_index}]"
+            if _has_scalar_mapping(collection):
+                errors.extend(_check_mapped_artist(collection, label=label))
+            else:
+                errors.extend(_colour_array_errors(collection.get_facecolors(), label=f"{label} face", code="COLLECTION_COLOUR"))
+                errors.extend(_colour_array_errors(collection.get_edgecolors(), label=f"{label} edge", code="COLLECTION_COLOUR"))
+            widths = collection.get_linewidths()
+            if len(widths) and min(float(width) for width in widths) < 0.25:
+                errors.append({"code": "LINE_TOO_THIN", "detail": f"{label}: collection line width is below 0.25 pt"})
+
+        for patch_index, patch in enumerate(ax.patches):
+            label = f"{ax_label}.patches[{patch_index}]"
+            if not _allowed_data_colour(patch.get_facecolor()):
+                errors.append({"code": "PATCH_COLOUR", "detail": f"{label}: face colour is outside the approved palette"})
+            if not _allowed_data_colour(patch.get_edgecolor()):
+                errors.append({"code": "PATCH_COLOUR", "detail": f"{label}: edge colour is outside the approved palette"})
+            if patch.get_linewidth() and patch.get_linewidth() < 0.25:
+                errors.append({"code": "LINE_TOO_THIN", "detail": f"{label}: patch edge is below 0.25 pt"})
+
+        for image_index, image in enumerate(ax.images):
+            label = f"{ax_label}.images[{image_index}]"
+            errors.extend(_check_mapped_artist(image, label=label))
+
+        for spine_name, spine in ax.spines.items():
             if spine.get_visible() and spine.get_linewidth() < 0.25:
-                errors.append({"code": "SPINE_TOO_THIN", "detail": f"spine width {spine.get_linewidth():g} pt"})
+                errors.append({"code": "SPINE_TOO_THIN", "detail": f"{ax_label}.{spine_name}: spine width {spine.get_linewidth():g} pt"})
+
     suptitle = getattr(fig, "_suptitle", None)
     if suptitle is not None and suptitle.get_text().strip() and not allow_title:
         errors.append({"code": "IN_PLOT_TITLE", "detail": "figure has a suptitle"})
     for item in fig.texts:
-        if not item.get_visible() or not item.get_text().strip():
-            continue
-        panel = _is_panel_label(item)
-        expected_size = PANEL_PT if panel else TEXT_PT
-        if not math.isclose(float(item.get_fontsize()), expected_size, abs_tol=0.05):
-            errors.append({"code": "TEXT_SIZE", "detail": f"figure text {item.get_text()!r} has wrong size"})
-        if not any(str(name).lower() == "arial" for name in item.get_fontfamily()):
-            errors.append({"code": "FONT_FAMILY", "detail": f"figure text {item.get_text()!r} is not Arial"})
-        if _rgba(item.get_color()) != BLACK:
-            errors.append({"code": "TEXT_COLOUR", "detail": f"figure text {item.get_text()!r} is not pure black"})
+        errors.extend(_check_text_artist(item, label="figure text"))
+    for legend_index, legend in enumerate(getattr(fig, "legends", [])):
+        for item in legend.get_texts():
+            errors.extend(_check_text_artist(item, label=f"figure legend[{legend_index}]"))
+        if legend.get_title().get_text().strip():
+            errors.extend(_check_text_artist(legend.get_title(), label=f"figure legend[{legend_index}] title"))
     return errors
 
 
