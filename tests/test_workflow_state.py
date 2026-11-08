@@ -566,7 +566,7 @@ def test_dependency_reconciliation_requires_all_run_record_references(tmp_path: 
 
     stage = manager.status(request_id)["current_stage"]
     evidence = _dependency_reconciliation_evidence(root, request_id, include_refs=False)
-    with pytest.raises(WorkflowError, match="must reference every run record"):
+    with pytest.raises(WorkflowError, match="must reference every registered run record"):
         manager.complete_manual_stage(
             request_id, stage_id=stage["id"], actor="antigravity",
             reason="A deliberately unlinked reconciliation.",
