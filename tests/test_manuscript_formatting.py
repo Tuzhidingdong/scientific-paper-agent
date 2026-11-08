@@ -115,7 +115,13 @@ def test_insert_figure_after_first_citation_and_keep_caption_together(tmp_path: 
     qc_path = tmp_path / "Figure_1.qc.json"
     qc_path.write_text(json.dumps({
         "status": "PASS_WITH_VISUAL_REVIEW",
-        "pdf_font_audit": {"status": "PASS", "tool": "pdffonts", "fonts": []},
+        "pdf_font_audit": {"status": "PASS", "tool": "pdffonts", "fonts": [{
+                "name": "ABCDEF+Arial",
+                "type": "TrueType",
+                "embedded": True,
+                "is_arial": True,
+                "is_truetype": True,
+            }]},
         "files": {"png": str(image_path), "tif": str(tmp_path / "Figure_1.tif")},
         "output_hashes": {
             "png": {
@@ -176,7 +182,13 @@ def test_insert_figure_rejects_image_modified_after_qc(tmp_path: Path) -> None:
     qc_path = tmp_path / "Figure_1.qc.json"
     qc_path.write_text(json.dumps({
         "status": "PASS_WITH_VISUAL_REVIEW",
-        "pdf_font_audit": {"status": "PASS", "tool": "pdffonts", "fonts": []},
+        "pdf_font_audit": {"status": "PASS", "tool": "pdffonts", "fonts": [{
+                "name": "ABCDEF+Arial",
+                "type": "TrueType",
+                "embedded": True,
+                "is_arial": True,
+                "is_truetype": True,
+            }]},
         "files": {"png": str(image_path)},
         "output_hashes": {
             "png": {
@@ -210,7 +222,13 @@ def test_multiple_figures_cited_in_one_paragraph_keep_order_and_pass_qc(tmp_path
         qc_path = tmp_path / f"Figure_{number}.qc.json"
         qc_path.write_text(json.dumps({
             "status": "PASS_WITH_VISUAL_REVIEW",
-            "pdf_font_audit": {"status": "PASS", "tool": "pdffonts", "fonts": []},
+            "pdf_font_audit": {"status": "PASS", "tool": "pdffonts", "fonts": [{
+                "name": "ABCDEF+Arial",
+                "type": "TrueType",
+                "embedded": True,
+                "is_arial": True,
+                "is_truetype": True,
+            }]},
             "files": {"png": str(image_path)},
             "output_hashes": {
                 "png": {
