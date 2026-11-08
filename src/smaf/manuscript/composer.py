@@ -146,6 +146,10 @@ def _validate_package(package: dict[str, Any], registry: dict[str, Any]) -> None
     unknown = set(slots) - set(registry["slot_registry"])
     if unknown:
         raise ValueError(f"Unknown template slots: {sorted(unknown)}")
+    slot_order = list(registry["slot_registry"])
+    positions = [slot_order.index(slot) for slot in slots]
+    if positions != sorted(positions):
+        raise ValueError("Components must follow the slot order defined by the paired template registry.")
 
     for item in components:
         slot = item["slot"]
@@ -173,8 +177,8 @@ def _validate_package(package: dict[str, Any], registry: dict[str, Any]) -> None
             if not isinstance(item.get("items"), list) or any(not isinstance(value, str) for value in item["items"]):
                 raise ValueError(f"{slot}.items must be an array of strings.")
         else:
-            if content_type == "heading_and_paragraphs" and not isinstance(item.get("heading"), str):
-                raise ValueError(f"{slot} requires an explicit heading.")
+            if content_type == "heading_and_paragraphs" and (not isinstance(item.get("heading"), str) or not item["heading"].strip()):
+                raise ValueError(f"{slot} requires an explicit non-empty heading.")
             if "heading" in item and not isinstance(item["heading"], str):
                 raise ValueError(f"{slot}.heading must be a string.")
             if not isinstance(item.get("paragraphs"), list) or any(not isinstance(value, str) for value in item["paragraphs"]):
