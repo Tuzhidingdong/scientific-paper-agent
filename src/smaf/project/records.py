@@ -558,7 +558,7 @@ def _verify_evidence_artifact_source(
         if identifier == item.get("artifact_id") or identifier == item.get("relative_path")
     ]
     requires_artifact = record.get("evidence_type") in {
-        "supplied_data", "derived_analysis", "computational_output", "ml_output"
+        "supplied_data", "derived_analysis", "computational_output", "ml_output", "literature"
     }
     is_artifact_reference = identifier.startswith("ART-") or any(
         identifier == item.get("relative_path") for item in artifact_records
@@ -674,7 +674,17 @@ def verify_registered_manuscript_records(
         and node_records.get(edge.get("upstream_id"), {}).get("node_type") == "bibliographic_reference"
         and node_records.get(edge.get("downstream_id"), {}).get("node_type") == "manuscript_passage"
     }
-    target_ids = set(relevant_node_ids) | linked_evidence_ids | linked_passage_parents | linked_reference_passages
+    linked_literature_references = {
+        edge.get("upstream_id") for edge in (active_edges or [])
+        if edge.get("downstream_id") in (set(relevant_node_ids) | linked_evidence_ids)
+        and edge.get("edge_type") == "documents"
+        and node_records.get(edge.get("upstream_id"), {}).get("node_type") == "bibliographic_reference"
+        and node_records.get(edge.get("downstream_id"), {}).get("node_type") == "evidence"
+    }
+    target_ids = (
+        set(relevant_node_ids) | linked_evidence_ids | linked_passage_parents
+        | linked_reference_passages | linked_literature_references
+    )
     for node_id in sorted(target_ids):
         node = node_records.get(node_id)
         if node is None or node.get("node_type") not in {"claim", "evidence", "figure_table", "manuscript_passage", "bibliographic_reference"}:
@@ -706,6 +716,22 @@ def verify_registered_manuscript_records(
             artifact_id = _verify_evidence_artifact_source(root, record)
             if artifact_id:
                 verified_source_artifacts.add(artifact_id)
+            if record.get("evidence_type") == "literature":
+                source = record.get("source", {})
+                reference_id = source.get("reference_id")
+                if not isinstance(reference_id, str) or not re.fullmatch(r"REF-[A-Za-z0-9_]{1,24}", reference_id):
+                    raise ManuscriptRecordError(f"literature evidence lacks a stable Reference ID: {node_id}")
+                if active_edges is None:
+                    raise ManuscriptRecordError("literature evidence reconciliation requires active graph edges")
+                linked_references = {
+                    edge.get("upstream_id") for edge in active_edges
+                    if edge.get("downstream_id") == node_id and edge.get("edge_type") == "documents"
+                    and node_records.get(edge.get("upstream_id"), {}).get("node_type") == "bibliographic_reference"
+                }
+                if linked_references != {reference_id}:
+                    raise ManuscriptRecordError(
+                        f"literature evidence reference_id must match its every/only incoming documents edge: {node_id}"
+                    )
         if record_type == "figure":
             _verify_project_file(root, record["source_script"], label=f"figure {node_id} source script")
             for fmt, item in record["outputs"].items():

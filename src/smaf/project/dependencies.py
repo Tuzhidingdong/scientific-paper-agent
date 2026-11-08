@@ -17,7 +17,7 @@ NODE_TYPES = {
     "compliance_report", "other",
 }
 EDGE_TYPES = {
-    "derived_from", "supports", "illustrates", "described_by", "cited_by",
+    "derived_from", "supports", "illustrates", "described_by", "cited_by", "documents",
     "reviewed_by", "checked_by", "depends_on", "other",
 }
 ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")

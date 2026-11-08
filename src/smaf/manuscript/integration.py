@@ -20,6 +20,7 @@ from smaf.project.records import (
     ManuscriptRecordError,
     ManuscriptRecordRegistry,
     _schema_root,
+    _verify_evidence_artifact_source,
     _validate_record,
 )
 from smaf.project.state import ProjectState
@@ -204,6 +205,36 @@ def register_manuscript_package(
     except ManuscriptRecordError as exc:
         raise ManuscriptIntegrationError(f"persistent Reference preparation failed: {exc}") from exc
     reference_ids = {item["reference_id"] for item in prepared_references}
+    reference_by_id = {item["reference_id"]: item for item in prepared_references}
+    evidence_artifact_ids: dict[str, str] = {}
+    for evidence in provenance["evidence_records"]:
+        if evidence.get("evidence_type") != "literature":
+            continue
+        evidence_id = evidence["evidence_id"]
+        source = evidence.get("source", {})
+        reference_id = source.get("reference_id")
+        reference = reference_by_id.get(reference_id)
+        if reference is None:
+            raise ManuscriptIntegrationError(
+                f"literature evidence {evidence_id} references a REF ID absent from the manuscript package: {reference_id}"
+            )
+        source_doi = source.get("doi")
+        reference_doi = reference.get("doi")
+        if source_doi and reference_doi and re.sub(r"^https?://(?:dx\\.)?doi\\.org/", "", source_doi, flags=re.IGNORECASE).casefold() != re.sub(r"^https?://(?:dx\\.)?doi\\.org/", "", reference_doi, flags=re.IGNORECASE).casefold():
+            raise ManuscriptIntegrationError(
+                f"literature evidence DOI differs from its Reference record: {evidence_id}"
+            )
+        try:
+            artifact_id = _verify_evidence_artifact_source(root, evidence)
+        except ManuscriptRecordError as exc:
+            raise ManuscriptIntegrationError(
+                f"literature evidence source PDF must resolve to one registered ART copy: {evidence_id}: {exc}"
+            ) from exc
+        if not artifact_id or artifact_id not in sources.get(evidence_id, set()):
+            raise ManuscriptIntegrationError(
+                f"literature evidence source ART must be explicitly mapped to its EVD supports edge: {evidence_id}"
+            )
+        evidence_artifact_ids[evidence_id] = artifact_id
 
     graph = DependencyGraph(root)
     node_map = {node["node_id"]: node for node in graph.list_nodes()}
@@ -312,6 +343,17 @@ def register_manuscript_package(
     registered_reference_ids = sorted(
         item["record_id"] for item in passage_result["references"]
     )
+    for evidence_id, evidence in (
+        (item["evidence_id"], item)
+        for item in provenance["evidence_records"]
+        if item.get("evidence_type") == "literature"
+    ):
+        graph.add_edge(
+            evidence["source"]["reference_id"], evidence_id, edge_type="documents",
+            reason="The immutable literature evidence record identifies this exact bibliographic Reference and its registered source ART copy.",
+            change_request_id=change_request_id,
+        )
+        edge_count += 1
     content_hash = _hash(content_path)
 
     from smaf.project.claim_provenance import (
@@ -325,7 +367,7 @@ def register_manuscript_package(
             node_records={item["node_id"]: item for item in all_nodes},
             status_records={item["node_id"]: item for item in graph.list_status()},
             active_edges=graph.list_edges(),
-            relevant_node_ids=set(evidence_ids) | set(claim_ids) | set(passage_ids),
+            relevant_node_ids=set(evidence_ids) | set(claim_ids) | set(passage_ids) | set(reference_ids),
         )
     except ClaimEvidenceProvenanceError as exc:
         raise ManuscriptIntegrationError(

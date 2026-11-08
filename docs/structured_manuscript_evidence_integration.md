@@ -50,3 +50,6 @@ handoff and composing the DOCX.
 
 
 For cited literature, the Worker A content package also carries one `references` record per citation ID. Each item binds a stable `REF-...` ID and citation key to exact in-text forms and one exact bibliography paragraph. The Composer bookmarks bibliography paragraphs; Bridge registers immutable References and `cited_by` edges automatically. The deterministic gate verifies structural citation linkage and byte integrity only; it does not resolve DOIs or judge literature support.
+
+
+For literature-derived support, do not use a DOI string alone as an Evidence source. Register the inspected source PDF as an immutable ART copy, then create a literature EVD with `source.reference_id`, that ART ID in `path_or_identifier`, the matching ART SHA-256, a verbatim excerpt, and a page/section/figure/table/SI locator. Map the ART ID in the provenance sidecar's `evidence_sources`. Bridge adds the Reference-to-Evidence `documents` edge and validates that the REF DOI matches the source DOI when both are available. If the original or adequate source copy is not accessible, do not claim the literature EVD is verified support.

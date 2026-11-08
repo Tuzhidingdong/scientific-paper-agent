@@ -101,3 +101,18 @@ When a passage contains citations, the content package declares a top-level `ref
 The Composer writes a stable Word bookmark into each bibliography paragraph. The shared Passage registration path creates immutable records under `data/registry/manuscript_records/references/` and `cited_by` edges from each Reference to every passage that cites it; this applies to both Bridge and standalone registration. Reconciliation checks package/DOCX hashes, exact bibliography text/index/bookmark, declared in-text forms in every citing passage, and exact agreement between passage `citation_ids` and active graph edges. A changed reference or manuscript requires a new package/DOCX and new IDs; never edit a registered package or DOCX in place.
 
 `verification_status` is author-supplied metadata (`unverified`, `author_confirmed`, or `metadata_crosschecked`); registration never promotes it automatically. The optional `smaf-reference-verify` command compares supplied DOI metadata with Crossref and saves a timestamped report without changing immutable Reference records. Crossref misses do not prove an invalid DOI or absence from another registration agency, and metadata matches do not prove that a source supports the attached claim.
+
+
+### Literature Evidence must bind to a locally registered source copy
+
+A literature-type EVD is not just a DOI or bibliography item. It must carry:
+
+- `source.reference_id`: the stable REF record used by the manuscript;
+- `source.path_or_identifier`: the registered ART ID or exact project-relative path of the inspected source copy;
+- `source.sha256`: the exact ART source-file hash;
+- `source.quote`: a verbatim source excerpt of at least 15 characters;
+- at least one precise locator: page, section, figure, table or Supporting Information location.
+
+The Bridge requires the ART source to appear in the provenance sidecar's evidence-source mapping and creates a `REF -> EVD` `documents` edge. The graph therefore distinguishes a cited bibliography item from the actual local source copy used as evidence. Reconciliation verifies the REF record, DOI agreement when present, ART registration/hash, quote metadata and graph edge. A literature EVD without an accessible source copy is not accepted as evidence supporting an integrated manuscript Claim; leave the claim unresolved or record it as an author question rather than treating metadata as source evidence.
+
+The excerpt and locator are author/Worker A supplied transcription metadata. The hash proves which file was registered, not that the excerpt was transcribed correctly or that it supports the claim; Worker B performs the independent source reading and scientific assessment.

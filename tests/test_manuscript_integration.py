@@ -174,6 +174,95 @@ def test_reference_graph_edges_must_match_passage_citation_ids(tmp_path: Path):
             active_edges=graph.list_edges())
 
 
+
+def _attach_literature_evidence(root: Path, content_path: Path, sidecar: Path, docx_path: Path):
+    from smaf.manuscript.composer import compose_manuscript
+    content = json.loads(content_path.read_text(encoding="utf-8"))
+    content["document"]["components"][0]["paragraphs"][0] += " (Smith et al., 2020)."
+    bibliography = "Smith J, Doe A. Example paper. Journal of Tests. 2020;1:1-5. https://doi.org/10.1000/example"
+    content["document"]["components"].append({"slot": "references", "paragraphs": [bibliography]})
+    content["passage_bindings"][0]["citation_ids"] = ["REF-smith2020"]
+    content["references"] = [{
+        "reference_id":"REF-smith2020","citation_key":"Smith2020","in_text_forms":["(Smith et al., 2020)"],
+        "source_type":"journal_article","bibliography_text":bibliography,"bibliography_paragraph_index":0,
+        "authors":["Smith J","Doe A"],"year":"2020","title":"Example paper","container_title":"Journal of Tests",
+        "volume":"1","pages":"1-5","doi":"10.1000/example","verification_status":"unverified"
+    }]
+    content_path.write_text(json.dumps(content,ensure_ascii=False),encoding="utf-8")
+    docx_path.unlink()
+    compose_manuscript(content_path,root/"template.docx",docx_path)
+
+    source_file = root/"data"/"original_received"/"smith2020.pdf"
+    source_file.parent.mkdir(parents=True,exist_ok=True)
+    source_bytes = b"%PDF-1.4\nSMAF test-only registered source copy\n%%EOF\n"
+    source_file.write_bytes(source_bytes)
+    artifact_id = "ART-literature-smith2020"
+    artifact = {
+        "artifact_id":artifact_id,
+        "relative_path":source_file.relative_to(root).as_posix(),
+        "size_bytes":len(source_bytes),
+        "sha256":hashlib.sha256(source_bytes).hexdigest(),
+        "custody_class":"original_as_received"
+    }
+    artifact_dir=root/"data"/"registry"/"artifacts"
+    artifact_dir.mkdir(parents=True,exist_ok=True)
+    (artifact_dir/f"{artifact_id}.json").write_text(json.dumps(artifact),encoding="utf-8")
+
+    provenance=json.loads(sidecar.read_text(encoding="utf-8"))
+    literature_record={
+        "evidence_id":"EVD-literature-smith2020",
+        "evidence_type":"literature",
+        "description":"Reported electrolyte conductivity under the cited concentration condition.",
+        "source":{
+            "path_or_identifier":artifact_id,
+            "reference_id":"REF-smith2020",
+            "doi":"10.1000/example",
+            "sha256":artifact["sha256"],
+            "page":"4",
+            "section":"Results",
+            "quote":"The conductivity increased from 12 to 18 mS cm-1 under the stated condition."
+        },
+        "extraction_or_analysis_method":"Direct inspection of the registered publisher PDF.",
+        "limitations":["Only the cited result and surrounding page were assessed."],
+        "verification_status":"partially_verified"
+    }
+    provenance["evidence_records"].append(literature_record)
+    provenance["evidence_sources"].append({"evidence_id":"EVD-literature-smith2020","source_node_id":artifact_id})
+    provenance["claim_records"][0]["supporting_evidence_ids"].append("EVD-literature-smith2020")
+    provenance["content_package"]["sha256"]=hashlib.sha256(content_path.read_bytes()).hexdigest()
+    sidecar.write_text(json.dumps(provenance,ensure_ascii=False),encoding="utf-8")
+    return artifact_id
+
+
+def test_literature_evidence_links_reference_claim_and_registered_source_artifact(tmp_path: Path):
+    root, request_id, content, sidecar, _, docx = _package(tmp_path)
+    artifact_id = _attach_literature_evidence(root,content,sidecar,docx)
+    result=register_manuscript_package(root,change_request_id=request_id,content_relative_path="draft.manuscript.json",
+        provenance_relative_path="draft.provenance.json",docx_relative_path="draft.docx")
+    assert "EVD-literature-smith2020" in result["evidence_ids_registered"]
+    edges=DependencyGraph(root).list_edges()
+    assert any(e["upstream_id"]==artifact_id and e["downstream_id"]=="EVD-literature-smith2020" and e["edge_type"]=="supports" for e in edges)
+    assert any(e["upstream_id"]=="REF-smith2020" and e["downstream_id"]=="EVD-literature-smith2020" and e["edge_type"]=="documents" for e in edges)
+    assert result["persistent_record_checks"]["reference_record_ids_verified"]==["REF-smith2020"]
+    assert "ART-literature-smith2020" in result["persistent_record_checks"]["evidence_source_artifact_ids_verified"]
+
+
+def test_literature_evidence_cannot_be_registered_without_bound_reference_and_artifact(tmp_path: Path):
+    root, request_id, content, sidecar, _, docx = _package(tmp_path)
+    _attach_reference(root,content,docx,sidecar)
+    provenance=json.loads(sidecar.read_text(encoding="utf-8"))
+    provenance["evidence_records"][0]["evidence_type"]="literature"
+    provenance["evidence_records"][0]["source"].update({
+        "reference_id":"REF-missing","doi":"10.1000/example","quote":"A sufficiently long source excerpt appears here.",
+        "page":"3","sha256":"0"*64
+    })
+    sidecar.write_text(json.dumps(provenance),encoding="utf-8")
+    with pytest.raises(ManuscriptIntegrationError,match="REF ID absent"):
+        register_manuscript_package(root,change_request_id=request_id,content_relative_path="draft.manuscript.json",
+            provenance_relative_path="draft.provenance.json",docx_relative_path="draft.docx")
+    assert not (root/"data/registry/manuscript_records/evidence/EVD-integration-001.json").exists()
+
+
 def test_rejects_content_package_hash_mismatch_before_any_registration(tmp_path: Path):
     root, request_id, content, sidecar, _, docx = _package(tmp_path)
     content.write_text(content.read_text(encoding="utf-8").replace("increased", "decreased"), encoding="utf-8")
