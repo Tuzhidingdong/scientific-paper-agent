@@ -93,7 +93,7 @@ def create_structured_template(output: str | Path, *, force: bool = False) -> Pa
     doc.save(target)
     # Keep the registry adjacent to the generated template so it can be customised/versioned with it.
     paired_registry = target.with_suffix(".json")
-    if not paired_registry.exists():
+    if force or not paired_registry.exists():
         paired_registry.write_text(json.dumps(registry, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return target
 
