@@ -4,9 +4,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from smaf.project.state import _read_json, _write_json_new
@@ -53,6 +54,13 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _canonical_sha256(value: Any) -> str:
+    payload = json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
 class BlueprintManager:
     """Store immutable blueprint proposals and append-only author decisions.
 
@@ -67,16 +75,155 @@ class BlueprintManager:
         self.records_root = self.project_root / "plans" / "blueprints" / "records"
         self.events_root = self.project_root / "plans" / "blueprints" / "events"
 
-    def _registered_artifact_ids(self) -> set[str]:
+    def _artifact_registry_records(self) -> dict[str, tuple[dict[str, Any], str, str]]:
         folder = self.project_root / "data" / "registry" / "artifacts"
-        result: set[str] = set()
-        if folder.is_dir():
-            for path in folder.glob("ART-*.json"):
-                record = _read_json(path)
-                artifact_id = record.get("artifact_id")
-                if isinstance(artifact_id, str):
-                    result.add(artifact_id)
+        if folder.is_symlink():
+            raise ValueError("artifact registry directory must not be a symbolic link")
+        result: dict[str, tuple[dict[str, Any], str, str]] = {}
+        if not folder.is_dir():
+            return result
+        for path in sorted(folder.glob("ART-*.json")):
+            if path.is_symlink():
+                raise ValueError(f"artifact registry record must not be a symbolic link: {path.name}")
+            try:
+                raw = path.read_bytes()
+                record = json.loads(raw.decode("utf-8"))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise ValueError(f"cannot read artifact registry record {path.name}: {exc}") from exc
+            artifact_id = record.get("artifact_id") if isinstance(record, dict) else None
+            if not isinstance(artifact_id, str) or artifact_id != path.stem:
+                raise ValueError(f"artifact registry identity does not match its filename: {path.name}")
+            if not re.fullmatch(r"ART-[A-Za-z0-9._-]+", artifact_id):
+                raise ValueError(f"invalid artifact identifier in registry: {path.name}")
+            result[artifact_id] = (
+                record,
+                hashlib.sha256(raw).hexdigest(),
+                path.relative_to(self.project_root).as_posix(),
+            )
         return result
+
+    def _registered_artifact_ids(self) -> set[str]:
+        return set(self._artifact_registry_records())
+
+    def _safe_artifact_source(self, relative_path: Any, artifact_id: str) -> Path:
+        if (
+            not isinstance(relative_path, str)
+            or not relative_path
+            or "\\\\" in relative_path
+            or re.match(r"^[A-Za-z]:", relative_path)
+        ):
+            raise ValueError(f"ART source path is invalid: {artifact_id}")
+        pure = PurePosixPath(relative_path)
+        if pure.is_absolute() or ".." in pure.parts:
+            raise ValueError(f"ART source path is unsafe: {artifact_id}")
+        cursor = self.project_root
+        for part in pure.parts:
+            cursor = cursor / part
+            if cursor.is_symlink():
+                raise ValueError(f"ART source path contains a symbolic link: {artifact_id}")
+        candidate = self.project_root.joinpath(*pure.parts)
+        try:
+            resolved = candidate.resolve(strict=True)
+            resolved.relative_to(self.project_root)
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"ART source file is missing or outside the project: {artifact_id}") from exc
+        if not resolved.is_file():
+            raise ValueError(f"ART source path is not a regular file: {artifact_id}")
+        return resolved
+
+    def _capture_artifact_snapshot(self, selected_artifact_ids: set[str]) -> dict[str, Any]:
+        records = self._artifact_registry_records()
+        artifacts = []
+        for artifact_id, (record, registry_sha256, registry_relative_path) in sorted(records.items()):
+            relative_path = record.get("relative_path")
+            size_bytes = record.get("size_bytes")
+            source_sha256 = record.get("sha256")
+            custody_class = record.get("custody_class")
+            source_class = record.get("source_class")
+            if (
+                not isinstance(size_bytes, int)
+                or isinstance(size_bytes, bool)
+                or size_bytes < 0
+                or not isinstance(source_sha256, str)
+                or not re.fullmatch(r"[a-fA-F0-9]{64}", source_sha256)
+                or custody_class not in {"original_as_received", "smaf_generated"}
+                or source_class not in {
+                    "instrument_raw", "instrument_export", "author_processed",
+                    "computational_output", "ml_output", "published_dataset",
+                    "literature_document", "manuscript_asset", "other", "unknown",
+                }
+            ):
+                raise ValueError(f"ART registry record lacks valid identity/provenance fields: {artifact_id}")
+            source_path = self._safe_artifact_source(relative_path, artifact_id)
+            before = source_path.stat()
+            actual_sha256 = _sha256(source_path)
+            after = source_path.stat()
+            if (
+                before.st_size != after.st_size
+                or before.st_mtime_ns != after.st_mtime_ns
+                or after.st_size != size_bytes
+                or actual_sha256.lower() != source_sha256.lower()
+            ):
+                raise ValueError(
+                    f"ART source file bytes no longer match the registry record: {artifact_id}"
+                )
+            artifacts.append({
+                "artifact_id": artifact_id,
+                "relative_path": PurePosixPath(relative_path).as_posix(),
+                "size_bytes": size_bytes,
+                "sha256": source_sha256.lower(),
+                "custody_class": custody_class,
+                "source_class": source_class,
+                "selected_for_manuscript": artifact_id in selected_artifact_ids,
+                "registry_record_relative_path": registry_relative_path,
+                "registry_record_sha256": registry_sha256,
+            })
+        artifact_set_sha256 = _canonical_sha256(artifacts)
+        return {
+            "schema_version": 1,
+            "captured_at": _now(),
+            "artifact_count": len(artifacts),
+            "artifact_set_sha256": artifact_set_sha256,
+            "artifacts": artifacts,
+        }
+
+    def _verify_artifact_snapshot(self, blueprint: dict[str, Any]) -> dict[str, Any]:
+        snapshot = blueprint.get("artifact_snapshot")
+        if not isinstance(snapshot, dict) or snapshot.get("schema_version") != 1:
+            raise ValueError(
+                "manuscript writing is blocked: the approved blueprint has no supported immutable "
+                "ART snapshot; create and approve a refreshed blueprint"
+            )
+        artifacts = snapshot.get("artifacts")
+        if (
+            not isinstance(artifacts, list)
+            or snapshot.get("artifact_count") != len(artifacts)
+            or snapshot.get("artifact_set_sha256") != _canonical_sha256(artifacts)
+        ):
+            raise ValueError("approved blueprint ART snapshot is incomplete or its integrity hash is invalid")
+        artifact_ids = [item.get("artifact_id") for item in artifacts if isinstance(item, dict)]
+        if len(artifact_ids) != len(artifacts) or len(artifact_ids) != len(set(artifact_ids)):
+            raise ValueError("approved blueprint ART snapshot contains invalid or duplicate artifact IDs")
+        proposal = blueprint.get("proposal", {})
+        selected = proposal.get("author_selected_artifact_ids", [])
+        if (
+            set(artifact_ids) != set(proposal.get("registered_artifact_ids", []))
+            or any(
+                item.get("selected_for_manuscript") is not (item.get("artifact_id") in set(selected))
+                for item in artifacts
+            )
+        ):
+            raise ValueError("approved blueprint ART snapshot does not match its declared asset selection")
+        current = self._capture_artifact_snapshot(set(selected))
+        if (
+            current["artifact_set_sha256"] != snapshot["artifact_set_sha256"]
+            or current["artifacts"] != artifacts
+        ):
+            raise ValueError(
+                "manuscript writing is blocked: an ART registry record or source file changed since "
+                "the blueprint was proposed; create and approve a refreshed blueprint"
+            )
+        return snapshot
 
     def _record_paths(self) -> list[Path]:
         if not self.records_root.is_dir():
@@ -228,6 +375,9 @@ class BlueprintManager:
         self._validate_payload(payload)
         registered = self._registered_artifact_ids()
         self._validate_references(payload, registered)
+        artifact_snapshot = self._capture_artifact_snapshot(
+            set(payload["author_selected_artifact_ids"])
+        )
 
         previous = self.latest()
         version = 1 if previous is None else int(previous["blueprint_version"]) + 1
@@ -238,6 +388,7 @@ class BlueprintManager:
             "created_at": _now(),
             "approval_status_at_creation": "pending_author_approval",
             "supersedes_blueprint_id": previous["blueprint_id"] if previous else None,
+            "artifact_snapshot": artifact_snapshot,
             "proposal_source": {
                 "relative_path": path.relative_to(self.project_root).as_posix(),
                 "size_bytes": path.stat().st_size,
@@ -315,6 +466,7 @@ class BlueprintManager:
             raise ValueError(
                 f"blueprint cannot be approved from status {current['current_approval_status']}"
             )
+        self._verify_artifact_snapshot(current)
         self._append_event(
             blueprint_id,
             event_type="blueprint_approved",
@@ -375,6 +527,7 @@ class BlueprintManager:
                 f"(new artifacts={sorted(current_artifact_ids - planned_artifact_ids)}, "
                 f"no longer registered={sorted(planned_artifact_ids - current_artifact_ids)})"
             )
+        self._verify_artifact_snapshot(latest)
         return latest
 
 
