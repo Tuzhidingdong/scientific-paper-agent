@@ -58,7 +58,10 @@ class SMAFBridge(_SMAFBridge):
 
 
 
-def _write_test_manuscript_provenance(root: Path, request_id: str, package_path: Path) -> Path:
+def _write_test_manuscript_provenance(
+    root: Path, request_id: str, package_path: Path,
+    *, source_node_id: str = "ART-test-manuscript-source",
+) -> Path:
     package = json.loads(package_path.read_text(encoding="utf-8"))
     paragraphs = [
         (component["slot"], index, paragraph)
@@ -69,20 +72,19 @@ def _write_test_manuscript_provenance(root: Path, request_id: str, package_path:
     assert paragraphs, "test manuscript package must contain at least one prose paragraph"
     source_file = root / "test-fixtures" / "manuscript-source.csv"
     source_file.parent.mkdir(parents=True, exist_ok=True)
-    source_file.write_text("x,y\\n1,2\\n", encoding="utf-8")
-    source_node_id = "ART-test-manuscript-source"
     artifact_registry = root / "data" / "registry" / "artifacts"
     artifact_registry.mkdir(parents=True, exist_ok=True)
-    artifact_record = {
-        "artifact_id": source_node_id,
-        "relative_path": source_file.relative_to(root).as_posix(),
-        "size_bytes": source_file.stat().st_size,
-        "sha256": hashlib.sha256(source_file.read_bytes()).hexdigest(),
-        "custody_class": "original_as_received",
-    }
-    (artifact_registry / f"{source_node_id}.json").write_text(
-        json.dumps(artifact_record), encoding="utf-8"
-    )
+    artifact_path = artifact_registry / f"{source_node_id}.json"
+    if not artifact_path.is_file():
+        source_file.write_text("x,y\\n1,2\\n", encoding="utf-8")
+        artifact_record = {
+            "artifact_id": source_node_id,
+            "relative_path": source_file.relative_to(root).as_posix(),
+            "size_bytes": source_file.stat().st_size,
+            "sha256": hashlib.sha256(source_file.read_bytes()).hexdigest(),
+            "custody_class": "original_as_received",
+        }
+        artifact_path.write_text(json.dumps(artifact_record), encoding="utf-8")
     evidence_id = "EVD-test-manuscript"
     claim_id = "CLM-test-manuscript"
     provenance = {
@@ -814,8 +816,18 @@ def test_worker_a_writing_handoff_requires_and_pins_current_approved_blueprint(t
     artifact_id = "ART-PLAN-001"
     artifact_dir = root / "data" / "registry" / "artifacts"
     artifact_dir.mkdir(parents=True, exist_ok=True)
+    source_file = root / "test-fixtures" / "manuscript-source.csv"
+    source_file.parent.mkdir(parents=True, exist_ok=True)
+    source_file.write_text("x,y\\n1,2\\n", encoding="utf-8")
+    artifact_record = {
+        "artifact_id": artifact_id,
+        "relative_path": source_file.relative_to(root).as_posix(),
+        "size_bytes": source_file.stat().st_size,
+        "sha256": hashlib.sha256(source_file.read_bytes()).hexdigest(),
+        "custody_class": "original_as_received",
+    }
     (artifact_dir / f"{artifact_id}.json").write_text(
-        json.dumps({"artifact_id": artifact_id}), encoding="utf-8"
+        json.dumps(artifact_record), encoding="utf-8"
     )
     proposal = {
         "working_title": "A candidate ML paper",
@@ -881,7 +893,9 @@ def test_worker_a_writing_handoff_requires_and_pins_current_approved_blueprint(t
             "components": [{"slot": "results", "paragraphs": ["Approved-scope draft."]}]
         }
     }), encoding="utf-8")
-    sidecar = _write_test_manuscript_provenance(root, request["request_id"], output)
+    sidecar = _write_test_manuscript_provenance(
+        root, request["request_id"], output, source_node_id=artifact_id
+    )
     bridge.complete(
         handoff_id=receipt["handoff_id"],
         status="completed",
