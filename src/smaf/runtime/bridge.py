@@ -282,6 +282,72 @@ def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]
 
 
 
+
+def _compose_structured_manuscript_outputs(
+    project_root: Path, outputs: list[dict[str, Any]], target: str,
+    content_contract: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    """Turn Worker A's structured content JSON into a template-based DOCX."""
+    if target != "worker_a":
+        return outputs
+    packages = [
+        item for item in outputs
+        if item["kind"] == "manuscript_content"
+        and Path(item["relative_path"]).name.endswith(".manuscript.json")
+    ]
+    if not packages:
+        return outputs
+    contract = content_contract or {}
+    journal_profile = contract.get("journal_profile")
+    if journal_profile not in (None, "", "GENERAL_BASELINE"):
+        raise PermissionError(
+            f"JOURNAL_DOCX_PROFILE_GATE: structured Composer v1 only supports "
+            f"GENERAL_BASELINE; received {journal_profile!r}."
+        )
+    from smaf.manuscript.composer import (
+        TEMPLATE_ID, compose_manuscript, create_structured_template,
+    )
+    template = _safe_file(
+        project_root,
+        "templates/manuscript_templates/general_original_research_v1.docx",
+    )
+    if not template.exists():
+        template.parent.mkdir(parents=True, exist_ok=True)
+        create_structured_template(template)
+    result = list(outputs)
+    known = {item["relative_path"] for item in result}
+    for item in packages:
+        package_path = _safe_file(project_root, item["relative_path"])
+        package = json.loads(package_path.read_text(encoding="utf-8"))
+        document = package.get("document", {})
+        if document.get("template_id") != TEMPLATE_ID:
+            raise ValueError("MANUSCRIPT_COMPOSER_GATE: content package template_id is not registered.")
+        if document.get("document_class") != contract.get("document_class"):
+            raise ValueError("MANUSCRIPT_COMPOSER_GATE: package document_class differs from its Change Request.")
+        if document.get("article_type", "unknown") != contract.get("article_type", "unknown"):
+            raise ValueError("MANUSCRIPT_COMPOSER_GATE: package article_type differs from its Change Request.")
+        package_slots = [entry.get("slot") for entry in document.get("components", [])]
+        if set(package_slots) != set(contract.get("requested_components", [])):
+            raise ValueError(
+                "MANUSCRIPT_COMPOSER_GATE: package slots must exactly match the Change Request's "
+                "requested_components."
+            )
+        relative_output = str(Path(item["relative_path"]).with_suffix(".docx")).replace("\\", "/")
+        if relative_output in known:
+            raise FileExistsError(f"MANUSCRIPT_COMPOSER_GATE: output already exists in handoff: {relative_output}")
+        output_path = _safe_file(project_root, relative_output)
+        compose_manuscript(package_path, template, output_path)
+        result.append({
+            "kind": "manuscript_content",
+            "relative_path": relative_output,
+            "file_name": output_path.name,
+            "size_bytes": output_path.stat().st_size,
+            "sha256": _sha256(output_path),
+        })
+        known.add(relative_output)
+    return result
+
+
 def _validate_manuscript_content_outputs(
     project_root: Path, outputs: list[dict[str, Any]], target: str,
     content_contract: dict[str, Any] | None = None,
@@ -678,6 +744,11 @@ class SMAFBridge:
                 "sha256": _sha256(path),
             })
 
+        if status == "completed":
+            outputs = _compose_structured_manuscript_outputs(
+                self.project_root, outputs, packet["target"],
+                packet.get("manuscript_content_contract"),
+            )
         figure_qc_reports = (
             _validate_figure_qc_outputs(self.project_root, outputs) if status == "completed" else []
         )
