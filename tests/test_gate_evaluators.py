@@ -6,8 +6,11 @@ from pathlib import Path
 
 import jsonschema
 import pytest
+import yaml
 
 from smaf.project.state import ProjectState
+from smaf.project.registry import DataRegistry
+from smaf.ingestion.inventory import inventory_directory, write_jsonl
 from smaf.runtime.gates import GateEvaluationError, GateEvaluatorRegistry
 from smaf.runtime.workflow import WorkflowManager
 
