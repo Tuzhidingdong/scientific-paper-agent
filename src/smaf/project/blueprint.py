@@ -131,6 +131,25 @@ class BlueprintManager:
             raise ValueError(f"ART source path is not a regular file: {artifact_id}")
         return resolved
 
+    @staticmethod
+    def _validate_artifact_snapshot_schema(snapshot: Any) -> None:
+        try:
+            import jsonschema
+            from smaf.project.records import _schema_root
+
+            schema_path = _schema_root() / "blueprint_artifact_snapshot.schema.json"
+            schema = json.loads(schema_path.read_text(encoding="utf-8"))
+            jsonschema.Draft202012Validator(
+                schema, format_checker=jsonschema.FormatChecker()
+            ).validate(snapshot)
+        except jsonschema.ValidationError as exc:
+            location = ".".join(str(item) for item in exc.absolute_path) or "<root>"
+            raise ValueError(
+                f"Blueprint ART snapshot violates its schema at {location}: {exc.message}"
+            ) from exc
+        except (OSError, json.JSONDecodeError, jsonschema.SchemaError) as exc:
+            raise ValueError(f"cannot validate Blueprint ART snapshot schema: {exc}") from exc
+
     def _capture_artifact_snapshot(self, selected_artifact_ids: set[str]) -> dict[str, Any]:
         records = self._artifact_registry_records()
         artifacts = []
@@ -179,13 +198,15 @@ class BlueprintManager:
                 "registry_record_sha256": registry_sha256,
             })
         artifact_set_sha256 = _canonical_sha256(artifacts)
-        return {
+        snapshot = {
             "schema_version": 1,
             "captured_at": _now(),
             "artifact_count": len(artifacts),
             "artifact_set_sha256": artifact_set_sha256,
             "artifacts": artifacts,
         }
+        self._validate_artifact_snapshot_schema(snapshot)
+        return snapshot
 
     def _verify_artifact_snapshot(self, blueprint: dict[str, Any]) -> dict[str, Any]:
         snapshot = blueprint.get("artifact_snapshot")
@@ -194,6 +215,7 @@ class BlueprintManager:
                 "manuscript writing is blocked: the approved blueprint has no supported immutable "
                 "ART snapshot; create and approve a refreshed blueprint"
             )
+        self._validate_artifact_snapshot_schema(snapshot)
         artifacts = snapshot.get("artifacts")
         if (
             not isinstance(artifacts, list)
