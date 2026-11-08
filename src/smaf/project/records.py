@@ -59,6 +59,13 @@ RECORDS = {
         "node_type": "bibliographic_reference",
         "id_field": "reference_id",
     },
+    "review": {
+        "prefix": "REV",
+        "schema": "review_record.schema.json",
+        "directory": "reviews",
+        "node_type": "review_report",
+        "id_field": "review_id",
+    },
 }
 
 
@@ -239,6 +246,9 @@ class ManuscriptRecordRegistry:
     def register_reference(self, record: dict[str, Any], *, change_request_id: str) -> dict[str, Any]:
         return self.register("reference", record, change_request_id=change_request_id)
 
+    def register_review(self, record: dict[str, Any], *, change_request_id: str) -> dict[str, Any]:
+        return self.register("review", record, change_request_id=change_request_id)
+
 
 
 def _verify_project_file(project_root: Path, item: dict[str, Any], *, label: str) -> None:
@@ -399,6 +409,115 @@ def _verify_reference_files_and_binding(project_root: Path, record: dict[str, An
         or bookmark!=_reference_bookmark_name(record["reference_id"])
         or bookmark not in docx[docx_idx]["bookmarks"] or docx[docx_idx]["text"]!=record["bibliography_text"]):
         raise ManuscriptRecordError(f"reference bookmark/text does not resolve uniquely in DOCX: {record['reference_id']}")
+
+
+
+
+def _verify_review_files_and_binding(project_root: Path, record: dict[str, Any]) -> None:
+    _verify_project_file(project_root, record["review_report_file"], label=f"review {record['review_id']} JSON report")
+    _verify_project_file(project_root, record["validation_report_file"], label=f"review {record['review_id']} validation report")
+    report_path = project_root / record["review_report_file"]["relative_path"]
+    validation_path = project_root / record["validation_report_file"]["relative_path"]
+    try:
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        validation = json.loads(validation_path.read_text(encoding="utf-8"))
+        report_schema = json.loads((_schema_root() / "review_report.schema.json").read_text(encoding="utf-8"))
+        validation_schema = json.loads((_schema_root() / "review_validation_report.schema.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ManuscriptRecordError(f"Review report or validation schema is unreadable: {record['review_id']}") from exc
+    try:
+        jsonschema.Draft202012Validator(
+            report_schema, format_checker=jsonschema.FormatChecker()
+        ).validate(report)
+        jsonschema.Draft202012Validator(
+            validation_schema, format_checker=jsonschema.FormatChecker()
+        ).validate(validation)
+    except jsonschema.ValidationError as exc:
+        raise ManuscriptRecordError(
+            f"Review report/validation report violates its schema: {record['review_id']}: {exc.message}"
+        ) from exc
+
+    if (
+        report.get("review_id") != record["review_id"]
+        or report.get("reviewer_role") != record["reviewer_role"]
+        or report.get("recommendation") != record["recommendation"]
+        or report.get("manuscript_version") != record.get("manuscript_version")
+        or sorted(report.get("reviewed_claim_ids", [])) != record["reviewed_claim_ids"]
+    ):
+        raise ManuscriptRecordError(f"Review record metadata differs from Worker B report: {record['review_id']}")
+
+    report_meta = record["review_report_file"]
+    if validation.get("review_report_file") != report_meta:
+        raise ManuscriptRecordError(
+            f"Review validation report does not bind the exact Worker B report bytes: {record['review_id']}"
+        )
+    if (
+        validation.get("review_id") != record["review_id"]
+        or validation.get("reviewer_role") != record["reviewer_role"]
+        or validation.get("reviewed_claim_ids") != record["reviewed_claim_ids"]
+        or validation.get("reviewed_evidence_ids") != record["reviewed_evidence_ids"]
+        or validation.get("validated_reference_ids") != record["reference_ids"]
+        or validation.get("validated_source_artifact_ids") != record["source_artifact_ids"]
+        or validation.get("validation_status") != record["validation_status"]
+        or validation.get("scientific_verdict") != "not_assessed"
+        or validation.get("unverifiable_pairs") != record["unverifiable_pairs"]
+        or validation.get("unresolved_reference_update_ids") != record["unresolved_reference_update_ids"]
+    ):
+        raise ManuscriptRecordError(
+            f"Review record metadata differs from deterministic validation report: {record['review_id']}"
+        )
+
+    expected_pairs = {
+        (item["claim_id"], item["evidence_id"])
+        for item in report["literature_assessments"]
+    }
+    if len(expected_pairs) != len(report["literature_assessments"]):
+        raise ManuscriptRecordError(f"Review report contains duplicate Claim/Evidence pairs: {record['review_id']}")
+    if (
+        len(report["literature_assessments"]) != record["literature_assessment_count"]
+        or len(report["reference_update_reviews"]) != record["reference_update_review_count"]
+        or sorted({item["crossref_audit_sha256"] for item in report["reference_update_reviews"]
+                   if item.get("crossref_audit_sha256")}) != record["crossref_audit_sha256s"]
+    ):
+        raise ManuscriptRecordError(f"Review count or Crossref audit bindings differ from report: {record['review_id']}")
+
+    derived_evidence_ids: set[str] = set()
+    derived_reference_ids: set[str] = set()
+    derived_artifact_ids: set[str] = set()
+    for claim_id in record["reviewed_claim_ids"]:
+        claim_path = project_root / "data" / "registry" / "manuscript_records" / "claims" / f"{claim_id}.json"
+        if claim_path.is_symlink() or not claim_path.is_file():
+            raise ManuscriptRecordError(f"Review references a missing Claim record: {claim_id}")
+        try:
+            claim = json.loads(claim_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ManuscriptRecordError(f"cannot read Review Claim record: {claim_id}") from exc
+        _validate_record("claim", claim)
+        derived_evidence_ids.update(claim.get("supporting_evidence_ids", []))
+        derived_evidence_ids.update(claim.get("contradictory_evidence_ids", []))
+    for evidence_id in sorted(derived_evidence_ids):
+        evidence_path = project_root / "data" / "registry" / "manuscript_records" / "evidence" / f"{evidence_id}.json"
+        if evidence_path.is_symlink() or not evidence_path.is_file():
+            raise ManuscriptRecordError(f"Review references a missing Evidence record: {evidence_id}")
+        try:
+            evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ManuscriptRecordError(f"cannot read Review Evidence record: {evidence_id}") from exc
+        _validate_record("evidence", evidence)
+        if evidence.get("evidence_type") != "literature":
+            continue
+        reference_id = evidence["source"].get("reference_id")
+        artifact_id = _verify_evidence_artifact_source(project_root, evidence)
+        if not reference_id or not artifact_id:
+            raise ManuscriptRecordError(f"Review Literature Evidence lacks its REF/ART binding: {evidence_id}")
+        derived_reference_ids.add(reference_id)
+        derived_artifact_ids.add(artifact_id)
+    if (
+        sorted(derived_evidence_ids) != record["reviewed_evidence_ids"]
+        or sorted(derived_reference_ids) != record["reference_ids"]
+        or sorted(derived_artifact_ids) != record["source_artifact_ids"]
+    ):
+        raise ManuscriptRecordError(f"Review source scope differs from immutable Claim/Evidence records: {record['review_id']}")
 
 
 def register_passages_from_manuscript(
@@ -656,7 +775,7 @@ def verify_registered_manuscript_records(
                     )
                 events.append(item)
 
-    verified: dict[str, list[str]] = {"claim": [], "evidence": [], "figure": [], "passage": [], "reference": []}
+    verified: dict[str, list[str]] = {"claim": [], "evidence": [], "figure": [], "passage": [], "reference": [], "review": []}
     verified_source_artifacts: set[str] = set()
     incoming_supports: dict[str, set[str]] = {}
     linked_evidence_ids: set[str] = set()
@@ -692,18 +811,32 @@ def verify_registered_manuscript_records(
         and node_records.get(edge.get("upstream_id"), {}).get("node_type") == "bibliographic_reference"
         and node_records.get(edge.get("downstream_id"), {}).get("node_type") == "evidence"
     }
+    linked_review_parents = {
+        edge.get("upstream_id") for edge in (active_edges or [])
+        if edge.get("downstream_id") in set(relevant_node_ids)
+        and edge.get("edge_type") == "reviewed_by"
+        and node_records.get(edge.get("downstream_id"), {}).get("node_type") == "review_report"
+    }
+    linked_review_reports = {
+        edge.get("downstream_id") for edge in (active_edges or [])
+        if edge.get("upstream_id") in set(relevant_node_ids)
+        and edge.get("edge_type") == "reviewed_by"
+        and node_records.get(edge.get("downstream_id"), {}).get("node_type") == "review_report"
+    }
     target_ids = (
         set(relevant_node_ids) | linked_evidence_ids | linked_passage_parents
         | linked_reference_passages | linked_literature_references
+        | linked_review_parents | linked_review_reports
     )
     for node_id in sorted(target_ids):
         node = node_records.get(node_id)
-        if node is None or node.get("node_type") not in {"claim", "evidence", "figure_table", "manuscript_passage", "bibliographic_reference"}:
+        if node is None or node.get("node_type") not in {"claim", "evidence", "figure_table", "manuscript_passage", "bibliographic_reference", "review_report"}:
             continue
         record_type = (
             "figure" if node["node_type"] == "figure_table"
             else "passage" if node["node_type"] == "manuscript_passage"
             else "reference" if node["node_type"] == "bibliographic_reference"
+            else "review" if node["node_type"] == "review_report"
             else node["node_type"]
         )
         spec = RECORDS[record_type]
@@ -825,6 +958,39 @@ def verify_registered_manuscript_records(
                 )
         if record_type == "reference":
             _verify_reference_files_and_binding(root, record)
+        if record_type == "review":
+            _verify_review_files_and_binding(root, record)
+            if active_edges is None:
+                raise ManuscriptRecordError("Review reconciliation requires active graph edges")
+            expected_reviewed = (
+                set(record["reviewed_claim_ids"]) | set(record["reviewed_evidence_ids"])
+                | set(record["reference_ids"]) | set(record["source_artifact_ids"])
+            )
+            actual_reviewed = {
+                edge.get("upstream_id") for edge in active_edges
+                if edge.get("downstream_id") == node_id and edge.get("edge_type") == "reviewed_by"
+            }
+            if actual_reviewed != expected_reviewed:
+                raise ManuscriptRecordError(
+                    f"Review scope must match every and only incoming reviewed_by links: {node_id}"
+                )
+            expected_types = {}
+            expected_types.update({item: "claim" for item in record["reviewed_claim_ids"]})
+            expected_types.update({item: "evidence" for item in record["reviewed_evidence_ids"]})
+            expected_types.update({item: "bibliographic_reference" for item in record["reference_ids"]})
+            expected_types.update({
+                item: node_records.get(item, {}).get("node_type")
+                for item in record["source_artifact_ids"]
+            })
+            for upstream_id, expected_type in expected_types.items():
+                actual_type = node_records.get(upstream_id, {}).get("node_type")
+                if actual_type != expected_type or (
+                    upstream_id in record["source_artifact_ids"]
+                    and actual_type not in {"source_artifact", "derived_artifact"}
+                ):
+                    raise ManuscriptRecordError(
+                        f"Review reviewed_by parent has the wrong registered node type: {upstream_id}"
+                    )
         if record_type == "passage":
             _verify_passage_files_and_binding(root, record)
             if active_edges is not None:
@@ -937,6 +1103,7 @@ def verify_registered_manuscript_records(
         "figure_record_ids_verified": verified["figure"],
         "passage_record_ids_verified": verified["passage"],
         "reference_record_ids_verified": verified["reference"],
+        "review_record_ids_verified": verified["review"],
         "record_schemas_verified": True,
         "registration_events_verified": True,
         "evidence_source_artifact_ids_verified": sorted(verified_source_artifacts),
@@ -952,7 +1119,7 @@ def main() -> int:
     parser.add_argument("--change-request-id", required=True)
     sub = parser.add_subparsers(dest="record_type", required=True)
     for record_type in RECORDS:
-        if record_type == "passage":
+        if record_type in {"passage", "review"}:
             continue
         command = sub.add_parser(f"register-{record_type}")
         command.add_argument("--record-json", required=True, type=Path)

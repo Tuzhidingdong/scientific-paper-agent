@@ -357,6 +357,7 @@ def audit_review_report(project_root: str | Path, report: dict[str, Any]) -> dic
         "review_id": report["review_id"],
         "reviewer_role": report["reviewer_role"],
         "reviewed_claim_ids": sorted(reviewed_claim_ids),
+        "reviewed_evidence_ids": sorted(evidence_by_id),
         "literature_assessments_expected": len(expected_pairs),
         "literature_assessments_validated": len(seen_pairs),
         "assessment_counts": dict(sorted(assessment_counts.items())),

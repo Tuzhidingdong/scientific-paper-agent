@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/review_record.schema.json",
+  "title": "SMAF Immutable Worker B Scientific Review Record",
+  "type": "object",
+  "required": [
+    "review_id",
+    "reviewer_role",
+    "recommendation",
+    "reviewed_claim_ids",
+    "reviewed_evidence_ids",
+    "reference_ids",
+    "source_artifact_ids",
+    "literature_assessment_count",
+    "reference_update_review_count",
+    "crossref_audit_sha256s",
+    "validation_status",
+    "scientific_verdict",
+    "unverifiable_pairs",
+    "unresolved_reference_update_ids",
+    "review_report_file",
+    "validation_report_file",
+    "created_at"
+  ],
+  "properties": {
+    "review_id": {
+      "type": "string",
+      "pattern": "^REV-[A-Za-z0-9._-]+$"
+    },
+    "reviewer_role": {
+      "const": "worker_b_critical_reviewer"
+    },
+    "recommendation": {
+      "enum": [
+        "major_revision",
+        "minor_revision",
+        "no_major_scientific_issues_identified"
+      ]
+    },
+    "manuscript_version": {
+      "type": "string"
+    },
+    "reviewed_claim_ids": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^CLM-[A-Za-z0-9._-]+$"
+      }
+    },
+    "reviewed_evidence_ids": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^EVD-[A-Za-z0-9._-]+$"
+      }
+    },
+    "reference_ids": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^REF-[A-Za-z0-9_]{1,24}$"
+      }
+    },
+    "source_artifact_ids": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^ART-[A-Za-z0-9._-]+$"
+      }
+    },
+    "literature_assessment_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "reference_update_review_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "crossref_audit_sha256s": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-fA-F0-9]{64}$"
+      }
+    },
+    "validation_status": {
+      "enum": [
+        "STRUCTURALLY_VALID",
+        "VALID_WITH_UNVERIFIABLE_SOURCES",
+        "VALID_WITH_UNRESOLVED_UPDATES",
+        "VALID_WITH_UNVERIFIABLE_SOURCES_AND_UNRESOLVED_UPDATES"
+      ]
+    },
+    "scientific_verdict": {
+      "const": "not_assessed"
+    },
+    "unverifiable_pairs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "claim_id",
+          "evidence_id"
+        ],
+        "properties": {
+          "claim_id": {
+            "type": "string"
+          },
+          "evidence_id": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "unresolved_reference_update_ids": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^REF-[A-Za-z0-9_]{1,24}$"
+      }
+    },
+    "review_report_file": {
+      "$ref": "#/$defs/project_file"
+    },
+    "validation_report_file": {
+      "$ref": "#/$defs/project_file"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "$defs": {
+    "project_file": {
+      "type": "object",
+      "required": [
+        "relative_path",
+        "sha256",
+        "size_bytes"
+      ],
+      "properties": {
+        "relative_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
