@@ -366,7 +366,17 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
         if not dpi_info or min(dpi_info) < dpi * 0.98:
             raise ValueError(f"TIFF_DPI_CHECK_FAILED: found {dpi_info}, expected {dpi}")
         if image_file.mode != "RGB":
+            rgb_image = image_file.convert("RGB")
+            rgb_image.save(paths["tif"], format="TIFF", dpi=(dpi, dpi))
+            rgb_image.close()
+    with Image.open(paths["tif"]) as image_file:
+        if image_file.mode != "RGB":
             raise ValueError(f"TIFF_COLOUR_MODE_FAILED: {image_file.mode}; expected RGB")
+        if image_file.size != expected_px:
+            raise ValueError(f"TIFF_PIXEL_DIMENSIONS_FAILED after RGB conversion: {image_file.size}, expected {expected_px}")
+        dpi_info = image_file.info.get("dpi", (0, 0))
+        if not dpi_info or min(dpi_info) < dpi * 0.98:
+            raise ValueError(f"TIFF_DPI_CHECK_FAILED after RGB conversion: found {dpi_info}, expected {dpi}")
 
     output_hashes: dict[str, dict[str, Any]] = {}
     for extension, file_path in paths.items():
