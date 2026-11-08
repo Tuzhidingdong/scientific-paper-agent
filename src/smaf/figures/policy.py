@@ -282,16 +282,28 @@ def _verify_worker_c_compliance_evidence(
         )
 
     sources = report["sources"]
-    source_urls = {item["url"] for item in sources}
-    if override["source_url"] not in source_urls:
+    source_by_url = {item["url"]: item for item in sources}
+    verified_primary_source = source_by_url.get(override["source_url"])
+    if verified_primary_source is None:
         raise FigurePolicyError(
             "journal figure override source URL is absent from the Worker C compliance report source register"
+        )
+    if verified_primary_source["retrieved_at"] != override["retrieved_at"]:
+        raise FigurePolicyError(
+            "journal figure override retrieval timestamp differs from the Worker C source register"
         )
     for rule_name, rule_value in override["rules"].items():
         matching_checks = [
             check for check in report["checks"]
             if check.get("status") == "pass"
-            and check.get("official_source_url") in source_urls
+            and check.get("requirement_class") in {"mandatory", "conditional"}
+            and (
+                check.get("requirement_class") != "conditional"
+                or check.get("condition_applies") is True
+            )
+            and isinstance(check.get("official_source_location"), str)
+            and bool(check["official_source_location"].strip())
+            and check.get("official_source_url") in source_by_url
             and check.get("verified_figure_rules", {}).get(rule_name, object()) == rule_value
         ]
         if not matching_checks:
