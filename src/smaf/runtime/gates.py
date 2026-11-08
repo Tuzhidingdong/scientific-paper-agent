@@ -44,6 +44,17 @@ def _registry_path() -> Path:
     )
 
 
+IMPLEMENTATION_KINDS = {
+    "evaluate_worker_evidence": "structured_worker_evidence",
+    "evaluate_control_attestation": "control_attestation",
+    "evaluate_author_decision": "author_decision",
+    "evaluate_blueprint_approval": "machine",
+    "evaluate_docx_qc": "machine",
+    "evaluate_figure_qc": "machine",
+    "evaluate_figure_delivery": "machine",
+}
+
+
 class GateEvaluatorRegistry:
     """Load, validate and execute the fixed gate-to-evaluator mapping."""
 
@@ -83,6 +94,10 @@ class GateEvaluatorRegistry:
                 raise GateEvaluationError(f"gate {item['gate_id']!r} has no evaluator implementation")
             if not isinstance(profile.get("kind"), str) or not profile["kind"]:
                 raise GateEvaluationError(f"gate {item['gate_id']!r} has no evaluator kind")
+            if IMPLEMENTATION_KINDS.get(profile["implementation"]) != profile["kind"]:
+                raise GateEvaluationError(
+                    f"gate {item['gate_id']!r} references an unknown or incompatible evaluator implementation"
+                )
 
     def validate_workflow_registry(self, workflows: list[dict[str, Any]]) -> None:
         workflow_gates: dict[str, tuple[str, str, str]] = {}

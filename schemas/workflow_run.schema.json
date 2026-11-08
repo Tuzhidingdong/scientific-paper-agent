@@ -82,6 +82,13 @@
         },
         "additionalProperties": false
       }
+    },
+    "gate_evaluator_registry_version": {
+      "type": "string"
+    },
+    "gate_evaluator_registry_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
     }
   },
   "additionalProperties": false

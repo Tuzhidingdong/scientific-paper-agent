@@ -147,6 +147,12 @@
         }
       },
       "additionalProperties": false
+    },
+    "gate_evidence": {
+      "type": "object"
+    },
+    "gate_evaluation": {
+      "type": "object"
     }
   },
   "additionalProperties": true

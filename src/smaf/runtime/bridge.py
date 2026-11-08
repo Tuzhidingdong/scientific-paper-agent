@@ -22,8 +22,10 @@ from smaf.project.blueprint import BlueprintManager, WRITING_TASK_TYPES
 from smaf.project.state import ProjectState, _read_json, _write_json_new
 from smaf.runtime.workflow import WorkflowError, WorkflowManager
 
-PROTOCOL_VERSION = "1.1"
+PROTOCOL_VERSION = "1.2"
+PREVIOUS_WORKFLOW_PROTOCOL_VERSION = "1.1"
 LEGACY_PROTOCOL_VERSION = "1.0"
+WORKFLOW_PROTOCOLS = {PREVIOUS_WORKFLOW_PROTOCOL_VERSION, PROTOCOL_VERSION}
 TARGETS = {"opencode", "worker_a", "worker_b", "worker_c"}
 OUTPUT_KINDS = {
     "data", "analysis", "figure", "table", "blueprint", "manuscript_content",
@@ -587,6 +589,17 @@ class SMAFBridge:
         workflow_context = workflow_manager.authorize_handoff(
             request_id, target=target, execution_lane=execution_lane
         )
+        workflow_context["gate_evaluator_registry_version"] = workflow_state.get(
+            "gate_evaluator_registry_version"
+        )
+        workflow_context["gate_evaluator_registry_sha256"] = workflow_state.get(
+            "gate_evaluator_registry_sha256"
+        )
+        packet_protocol_version = (
+            PROTOCOL_VERSION
+            if workflow_state.get("gate_evaluator_registry_sha256")
+            else PREVIOUS_WORKFLOW_PROTOCOL_VERSION
+        )
 
         refs: list[dict[str, Any]] = []
         seen: set[str] = set()
@@ -630,7 +643,7 @@ class SMAFBridge:
         else:
             scheduler_owner = "existing_worker_manager"
         packet: dict[str, Any] = {
-            "protocol_version": PROTOCOL_VERSION,
+            "protocol_version": packet_protocol_version,
             "handoff_id": handoff_id,
             "created_at": _now(),
             "request_id": request_id,
@@ -808,9 +821,10 @@ class SMAFBridge:
         cache_write_tokens: int | None = None,
         duration_ms: int | None = None,
         files_processed: int | None = None,
+        gate_evidence_file: str | Path | None = None,
     ) -> dict[str, Any]:
         packet = self._load_handoff(handoff_id)
-        if packet.get("protocol_version") == PROTOCOL_VERSION:
+        if packet.get("protocol_version") in WORKFLOW_PROTOCOLS:
             workflow_context = packet.get("workflow")
             if not isinstance(workflow_context, dict):
                 raise PermissionError("WORKFLOW_GATE: protocol 1.1 handoff has no workflow stage binding")
@@ -821,6 +835,29 @@ class SMAFBridge:
             )
         elif packet.get("protocol_version") != LEGACY_PROTOCOL_VERSION:
             raise ValueError("unsupported handoff protocol version")
+        protocol_version = packet.get("protocol_version", LEGACY_PROTOCOL_VERSION)
+        if protocol_version == PROTOCOL_VERSION and status == "completed" and gate_evidence_file is None:
+            raise PermissionError(
+                "GATE_EVIDENCE_REQUIRED: protocol 1.2 completed handoffs must provide --gate-evidence-file"
+            )
+        gate_evidence = None
+        gate_evidence_meta = None
+        if gate_evidence_file is not None:
+            evidence_path = _safe_file(self.project_root, gate_evidence_file)
+            try:
+                gate_evidence = _read_json(evidence_path)
+            except (OSError, ValueError) as exc:
+                raise ValueError(f"cannot read gate evidence JSON: {exc}") from exc
+            if not isinstance(gate_evidence, dict):
+                raise ValueError("gate evidence JSON must contain an object")
+            workflow_context = packet.get("workflow") or {}
+            if gate_evidence.get("gate_id") != workflow_context.get("gate"):
+                raise PermissionError("GATE_EVIDENCE_MISMATCH: evidence gate_id does not match the handoff stage")
+            gate_evidence_meta = {
+                "relative_path": _relative(self.project_root, evidence_path),
+                "size_bytes": evidence_path.stat().st_size,
+                "sha256": _sha256(evidence_path),
+            }
         if status not in {"completed", "blocked", "failed"}:
             raise ValueError(f"unsupported result status: {status}")
         if not summary or not summary.strip():
@@ -920,6 +957,9 @@ class SMAFBridge:
             usage["cache_read_tokens"] = cache_read_tokens
         if cache_write_tokens is not None:
             usage["cache_write_tokens"] = cache_write_tokens
+        if gate_evidence is not None:
+            result["gate_evidence"] = gate_evidence
+            result["gate_evidence_file"] = gate_evidence_meta
         if usage:
             result["model_usage"] = usage
         metrics = {}
@@ -972,7 +1012,7 @@ class SMAFBridge:
         if len(result.get("summary", "")) > MAX_SUMMARY_CHARS:
             raise ValueError("worker result summary exceeds the protocol limit")
 
-        if packet.get("protocol_version") == PROTOCOL_VERSION:
+        if packet.get("protocol_version") in WORKFLOW_PROTOCOLS:
             workflow_context = packet.get("workflow")
             if not isinstance(workflow_context, dict):
                 raise PermissionError("WORKFLOW_GATE: protocol 1.1 result has no workflow binding")
@@ -1022,7 +1062,21 @@ class SMAFBridge:
             if result.get("status") == "completed" else []
         )
         workflow_status = None
-        if packet.get("protocol_version") == PROTOCOL_VERSION:
+        gate_evidence_for_evaluation = None
+        if packet.get("protocol_version") == PROTOCOL_VERSION and result["status"] == "completed":
+            evidence_meta = result.get("gate_evidence_file")
+            if not isinstance(evidence_meta, dict):
+                raise PermissionError("GATE_EVIDENCE_REQUIRED: completed protocol 1.2 result has no evidence-file record")
+            evidence_path = _safe_file(self.project_root, evidence_meta.get("relative_path", ""))
+            if (
+                evidence_path.stat().st_size != evidence_meta.get("size_bytes")
+                or _sha256(evidence_path) != evidence_meta.get("sha256")
+            ):
+                raise IOError("gate evidence file changed after handoff completion")
+            gate_evidence_for_evaluation = _read_json(evidence_path)
+            if gate_evidence_for_evaluation != result.get("gate_evidence"):
+                raise IOError("gate evidence file content differs from the immutable handoff result")
+        if packet.get("protocol_version") in WORKFLOW_PROTOCOLS:
             workflow_manager = WorkflowManager(self.project_root)
             workflow_status = workflow_manager.complete_handoff_stage(
                 packet["request_id"],
@@ -1032,6 +1086,9 @@ class SMAFBridge:
                 result_status=result["status"],
                 result_path=_relative(self.project_root, result_path),
                 result_sha256=_sha256(result_path),
+                gate_evidence=gate_evidence_for_evaluation,
+                verified_outputs=result.get("output_files", []),
+                enforce_gate_evidence=packet.get("protocol_version") == PROTOCOL_VERSION,
             )
             if result["status"] == "completed":
                 # These stages are completed only by deterministic checks which
@@ -1073,7 +1130,8 @@ class SMAFBridge:
                 "verified_output_paths": verified_outputs,
                 "figure_qc_reports_verified": figure_qc_reports,
                 "manuscript_content_docx_verified": manuscript_content_docs,
-                "ready_for_antigravity_integration": result["status"] == "completed",
+                "gate_evaluation": next((item.get("gate_evaluation") for item in workflow_status.get("stages", []) if item.get("id") == packet.get("workflow", {}).get("stage_id")), None) if workflow_status else None,
+                "ready_for_antigravity_integration": result["status"] == "completed" and (workflow_status is None or workflow_status.get("current_stage", {}).get("id") != packet.get("workflow", {}).get("stage_id")),
                 "workflow_status": workflow_status["status"] if workflow_status else None,
                 "workflow_current_stage": workflow_status["current_stage"] if workflow_status else None,
             },
@@ -1130,6 +1188,7 @@ def main() -> int:
     complete.add_argument("--cache-write-tokens", type=int)
     complete.add_argument("--duration-ms", type=int)
     complete.add_argument("--files-processed", type=int)
+    complete.add_argument("--gate-evidence-file", help="Structured gate evidence JSON; required for completed protocol 1.2 handoffs.")
 
     collect = sub.add_parser("collect", help="Verify and collect the worker result.")
     collect.add_argument("--project-root", required=True, type=Path)
@@ -1175,6 +1234,7 @@ def main() -> int:
             cache_write_tokens=args.cache_write_tokens,
             duration_ms=args.duration_ms,
             files_processed=args.files_processed,
+            gate_evidence_file=args.gate_evidence_file,
         )
     else:
         result = bridge.collect(args.handoff_id)
