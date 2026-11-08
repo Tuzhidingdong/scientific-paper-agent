@@ -38,16 +38,18 @@ The bridge itself is deterministic Python code and does not call an LLM. The det
 
 ## 4. Workflow Gateway and state machine
 
-Every new Bridge handoff uses protocol 1.1 and is bound to the current stage of one immutable Workflow Run. The canonical route is loaded from `architecture/task_workflow_registry.yaml`; the run stores a copy of its stages and the registry version/hash so a task cannot silently change routes halfway through execution.
+Every new Bridge handoff uses protocol 1.2 and is bound to the current stage of one immutable Workflow Run. Protocol 1.1 and 1.0 handoffs remain readable for compatibility. The canonical route is loaded from `architecture/task_workflow_registry.yaml`; the run stores its stages and both workflow/evaluator registry versions and hashes so a task cannot silently change route or gate meaning halfway through execution. Every gate is mapped exactly once in `architecture/gate_evaluator_registry.yaml`.
 
 The gateway enforces:
 
 - A Change Request is mapped to the registered workflow for its `task_type`.
 - Only the current pending stage may be dispatched. Its registered actor and mode must match the Bridge target and execution lane.
 - Only one handoff may reserve a stage at a time. Concurrent or duplicate dispatch is rejected.
-- A worker stage is completed only after `smaf-bridge collect` verifies result correlation, role, output paths, sizes, hashes and the applicable output QC.
-- `python` and `runtime_bridge` stages are completed only by internal code with the corresponding machine-verifiable QC evidence.
-- Antigravity/control and author stages require an explicit stage-completion event. An author stage may be recorded only after the author has actually made the stated decision.
+- A worker stage advances only after `smaf-bridge collect` verifies result correlation, role, output paths, sizes, hashes, applicable output QC and the gate-specific evidence contract.
+- Every completed 1.2 handoff supplies `--gate-evidence-file` matching `schemas/gate_evidence.schema.json`; the `gate_id` must match the current stage and each evidence reference must point to a submitted output with the matching SHA-256.
+- Worker evaluation can record `EVIDENCE_RECORDED`, `NEEDS_AUTHOR`, `UNVERIFIABLE` or `FAIL`. Only `EVIDENCE_RECORDED` advances a worker stage; it confirms a structured evidence record, not scientific correctness. `NEEDS_AUTHOR`, `UNVERIFIABLE` and `FAIL` block/fail the stage.
+- Only registered Python/Bridge evaluators may emit machine `PASS`; they validate only their declared deterministic inputs. These passes do not establish scientific validity.
+- Antigravity/control and author stages require structured manual evidence via `smaf-workflow complete-stage --evidence-file`. An author stage may be recorded only after the author has actually made the stated decision; the runtime does not authenticate chat-user identity.
 - A conditional stage may be skipped only when it is registered with `required: false` and a `when` condition, and Antigravity submits a structured condition-evidence JSON file matching `schemas/workflow_condition_evidence.schema.json`. It must identify the exact registered condition, record a false result and a non-empty basis; optional source references are re-hashed. A reason string or `--condition-false` flag alone is insufficient. Required stages cannot be skipped.
 - Blocked/failed stages require an explicit resume event. An in-flight handoff can be abandoned only with `--abandon-inflight`; this does not terminate a Worker Manager job, so confirm the job is no longer active first.
 
@@ -55,8 +57,34 @@ The gateway enforces:
 
     smaf-workflow start --project-root "E:\Research\Paper1" --request-id CR-...
     smaf-workflow status --project-root "E:\Research\Paper1" --request-id CR-...
-    smaf-workflow complete-stage --project-root "E:\Research\Paper1" --request-id CR-... --stage-id resume_and_scope --actor antigravity --reason "Project state and request scope have been recorded."
+    smaf-workflow complete-stage --project-root "E:\Research\Paper1" --request-id CR-... --stage-id resume_and_scope --actor antigravity --reason "Project state and request scope have been recorded." --evidence-file decisions\project_scope_gate.json
     smaf-workflow skip-stage --project-root "E:\\Research\\Paper1" --request-id CR-... --stage-id scientific_interpretation --condition-false --reason "The request is limited to deterministic numerical output." --evidence-file "decisions\\skip_scientific_interpretation.json"
+
+For a control or author stage, the manual gate evidence file uses the same schema. A control attestation example:
+
+    {
+      "gate_id": "project_identity_and_request_scope_are_recorded",
+      "kind": "control_attestation",
+      "outcome": "RECORDED",
+      "basis": "The project identity, request scope and current snapshot were inspected.",
+      "evidence_refs": []
+    }
+
+For a worker handoff, include a file that is also listed in `--output`:
+
+    {
+      "gate_id": "source_ids_fields_units_and_known_conditions_are_registered",
+      "kind": "worker_evidence",
+      "outcome": "EVIDENCE_RECORDED",
+      "basis": "The source IDs, units and supported conditions are documented in the report.",
+      "evidence_refs": [
+        {"relative_path": "analysis/source_conditions.json", "sha256": "<64-character SHA-256>"}
+      ],
+      "limitations": [],
+      "author_questions": []
+    }
+
+The evidence file is separately hashed into the immutable result. Each evidence reference must appear in the result output manifest with the identical hash. A worker evidence record is not a scientific-validity PASS. The gate's exact profile and allowed outcomes are in the evaluator registry.
 
 The evidence file must use this shape (the condition ID must exactly match the current registry stage):
 
@@ -117,7 +145,7 @@ The command prints a short receipt with handoff_id, handoff_path, file count and
 
 OpenCode performs the bounded local operations in one batch and writes its output files under the project root. It returns one result:
 
-    smaf-bridge complete --project-root "E:\Research\Paper1" --handoff-id HND-... --status completed --summary "Two XRD exports inventoried; one summary JSON was created." --output analysis=analysis\xrd_batch_summary.json --output log=logs\xrd_batch_inventory.log --files-processed 2
+    smaf-bridge complete --project-root "E:\Research\Paper1" --handoff-id HND-... --status completed --summary "Two XRD exports inventoried; one summary JSON was created." --output analysis=analysis\xrd_batch_summary.json --output log=logs\xrd_batch_inventory.log --files-processed 2 --gate-evidence-file decisions\gate_source_conditions.json
 
 Antigravity collects and verifies it:
 
@@ -133,7 +161,7 @@ If local deterministic code cannot decide the right parser strategy or needs bou
 
 This lane uses OpenCode's direct agent capability and does not create a Worker Manager job. It still returns one concise result packet. When actual token use is exposed by the local runtime, record it:
 
-    smaf-bridge complete --project-root "E:\Research\Paper1" --handoff-id HND-... --status completed --summary "Reader selection and bounded parser plan are ready." --output script=scripts\vendor_parser.py --model-name "actual-model-id" --input-tokens 2100 --output-tokens 650 --cache-read-tokens 1500 --cache-write-tokens 100
+    smaf-bridge complete --project-root "E:\Research\Paper1" --handoff-id HND-... --status completed --summary "Reader selection and bounded parser plan are ready." --output script=scripts\vendor_parser.py --gate-evidence-file decisions\gate_reader_recommendation.json --model-name "actual-model-id" --input-tokens 2100 --output-tokens 650 --cache-read-tokens 1500 --cache-write-tokens 100
 
 Do not fill token fields with estimates. Omit them when the runtime does not expose actual values.
 
@@ -149,7 +177,7 @@ For writing task types (`draft_section`, `revise_section`, `update_figure_table`
 
 Worker A reads the contract and returns:
 
-    smaf-bridge complete --project-root "E:\Research\Paper1" --handoff-id HND-... --status completed --summary "Results paragraph 2 revised against the current XRD analysis." --output manuscript_content=manuscript\main_v0.4.md --changed-node-id TXT-RESULTS-02 --model-name "actual-model-id" --input-tokens 12000 --output-tokens 2400
+    smaf-bridge complete --project-root "E:\Research\Paper1" --handoff-id HND-... --status completed --summary "Results paragraph 2 revised against the current XRD analysis." --output manuscript_content=manuscript\main_v0.4.md --gate-evidence-file decisions\gate_content_package.json --changed-node-id TXT-RESULTS-02 --model-name "actual-model-id" --input-tokens 12000 --output-tokens 2400
 
 Worker B may return review_report or other outputs only. Worker C may return compliance_report or other outputs only. Neither can return manuscript_content. OpenCode cannot return manuscript content either; Worker A remains the only manuscript writer.
 

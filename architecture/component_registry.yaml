@@ -82,16 +82,25 @@ components:
   - id: workflow_state_machine
     layer: workflow_control
     type: deterministic_gateway
-    sources: [src/smaf/runtime/workflow.py, architecture/task_workflow_registry.yaml, schemas/workflow_run.schema.json, schemas/workflow_event.schema.json, schemas/workflow_condition_evidence.schema.json]
+    sources: [src/smaf/runtime/workflow.py, architecture/task_workflow_registry.yaml, src/smaf/runtime/gates.py, architecture/gate_evaluator_registry.yaml, schemas/gate_evidence.schema.json, schemas/workflow_run.schema.json, schemas/workflow_event.schema.json, schemas/workflow_condition_evidence.schema.json]
     status: active
     owner: python
     decision_authority: deterministic_code
     owns: [immutable_workflow_runs, stage_order_enforcement, actor_and_lane_gates, append_only_stage_events, conditional_skip_and_retry_controls]
     must_not: [launch_model_workers, infer_scientific_conditions, authenticate_chat_user_identity]
+  - id: gate_evaluator_registry
+    layer: workflow_control
+    type: machine_registry
+    sources: [architecture/gate_evaluator_registry.yaml, src/smaf/runtime/gates.py, schemas/gate_evidence.schema.json]
+    status: active
+    owner: human_maintainers
+    decision_authority: system_design
+    owns: [workflow_gate_to_evaluator_mapping, evaluator_input_contracts, allowed_outcomes, evidence_hash_verification]
+    must_not: [claim_scientific_validity_from_worker_evidence, authenticate_author_identity, invent_runtime_gate_definitions]
   - id: runtime_bridge
     layer: workflow_control
     type: deterministic_gateway
-    sources: [src/smaf/runtime/bridge.py, docs/runtime_bridge.md, schemas/handoff_request.schema.json, schemas/handoff_result.schema.json]
+    sources: [src/smaf/runtime/bridge.py, docs/runtime_bridge.md, schemas/handoff_request.schema.json, schemas/handoff_result.schema.json, schemas/gate_evidence.schema.json]
     status: partial
     owner: python
     decision_authority: deterministic_code

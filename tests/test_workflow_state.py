@@ -34,7 +34,7 @@ def _complete_opencode_stage(root: Path, request_id: str) -> None:
     )
     output = root / "analysis" / f"{receipt['workflow']['stage_id']}.json"
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text('{"fixture": true}\\n', encoding="utf-8")
+    output.write_text(json.dumps({"fixture": True}), encoding="utf-8")
     evidence = {
         "gate_id": receipt["workflow"]["gate"],
         "kind": "worker_evidence",

@@ -9,6 +9,9 @@ SMAF responsibilities and task routes are designed by human maintainers before r
 
 Agents must not reassign components, invent routes, create task types, omit required workflow stages, or weaken hard rules. Antigravity may map user intent only to a registered Change Request type. A request that does not fit a registered route must be mapped safely or blocked for author input; `other` is not a wildcard dispatch route. The registry's implementation-status fields are authoritative: a design target must never be described as an implemented runtime gate.
 
+For every workflow stage, use `architecture/gate_evaluator_registry.yaml` as the only gate-to-evaluator mapping. New protocol 1.2 completed handoffs require structured `--gate-evidence-file` data conforming to `schemas/gate_evidence.schema.json`. Worker evidence may only be reported as `EVIDENCE_RECORDED`; it is not a scientific-validity pass. `NEEDS_AUTHOR`, `UNVERIFIABLE` and `FAIL` do not advance a stage. Only registered Python/Bridge evaluators may emit machine `PASS`. Do not write ad hoc gate logic or reinterpret evaluator outcomes.
+
+
 ## Mission boundary
 
 SMAF reports and explains research that the human researcher has already performed. It can analyse supplied results, maintain a living manuscript project and prepare journal-specific files when asked. It is not an autonomous discovery or research-execution system. Do not independently design or perform experiments, launch DFT/MD calculations, train models or manufacture scientific results.
