@@ -65,7 +65,7 @@ def create_structured_template(output: str | Path, *, force: bool = False) -> Pa
     with bundled_docx.open("rb") as source:
         target.write_bytes(source.read())
     paired_registry = target.with_suffix(".json")
-    if not paired_registry.exists():
+    if force or not paired_registry.exists():
         with bundled_registry.open("r", encoding="utf-8") as source:
             paired_registry.write_text(source.read(), encoding="utf-8")
     return target
