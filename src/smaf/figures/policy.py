@@ -383,13 +383,53 @@ class FigurePolicyResolver:
         baseline_hash = _sha256_bytes(baseline_raw)
 
         panel_ids = [item["panel_id"] for item in figure_spec["panels"]]
-        if len(panel_ids) != len(set(panel_ids)):
-            raise FigurePolicyError("FigureSpec panel_id values must be unique")
+        expected_panel_ids = list("abcdef")[:len(figure_spec["panels"])]
+        if panel_ids != expected_panel_ids:
+            raise FigurePolicyError(
+                "FigureSpec panels must be ordered and labelled consecutively a, b, c, ..."
+            )
+        declared_sources = set(figure_spec["source_artifact_ids"])
+        declared_claims = set(figure_spec["claim_ids"])
+        panel_sources = {
+            source_id
+            for panel in figure_spec["panels"]
+            for source_id in panel["source_artifact_ids"]
+        }
+        panel_claims = {
+            claim_id
+            for panel in figure_spec["panels"]
+            for claim_id in panel["claim_ids"]
+        }
+        if panel_sources != declared_sources:
+            raise FigurePolicyError(
+                "FigureSpec source_artifact_ids must exactly match the union of panel source ART IDs"
+            )
+        if panel_claims != declared_claims:
+            raise FigurePolicyError(
+                "FigureSpec claim_ids must exactly match the union of panel Claim IDs"
+            )
         for panel in figure_spec["panels"]:
             if panel["plot_type"] not in baseline["supported_plot_types"]:
                 raise FigurePolicyError(
                     f"plot type {panel['plot_type']!r} is not supported by the canonical renderer registry"
                 )
+            series_ids = [item["series_id"] for item in panel.get("series", [])]
+            if len(series_ids) != len(set(series_ids)):
+                raise FigurePolicyError(f"panel {panel['panel_id']} contains duplicate series IDs")
+            panel_claim_ids = set(panel["claim_ids"])
+            for series in panel.get("series", []):
+                if not set(series["claim_ids"]).issubset(panel_claim_ids):
+                    raise FigurePolicyError(
+                        f"panel {panel['panel_id']} series {series['series_id']} declares claims not bound to the panel"
+                    )
+                if panel["plot_type"] in {"heatmap", "contour"} and not series.get("value_field"):
+                    raise FigurePolicyError(
+                        f"panel {panel['panel_id']} {panel['plot_type']} series must declare value_field"
+                    )
+                if panel["plot_type"] == "errorbar" and not series.get("error_field"):
+                    raise FigurePolicyError(
+                        f"panel {panel['panel_id']} errorbar series must declare error_field"
+                    )
             for axis_name in ("x_axis", "y_axis"):
                 axis = panel.get(axis_name)
                 if axis is None:
