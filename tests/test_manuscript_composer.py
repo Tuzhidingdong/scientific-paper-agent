@@ -81,3 +81,16 @@ def test_composer_never_overwrites_existing_output_or_inputs(tmp_path: Path):
         compose_manuscript(package, template, output)
     assert output.read_text(encoding="utf-8") == "keep"
     assert package.is_file() and template.is_file()
+
+
+def test_bundled_word_template_is_available_and_passes_format_qc():
+    from importlib.resources import files
+    from smaf.manuscript.formatting import audit_document, audit_docx_typography
+
+    template = files("smaf.manuscript").joinpath(
+        "templates/general_original_research_v1.docx"
+    )
+    assert template.is_file()
+    assert audit_docx_typography(template)["status"] == "PASS"
+    report = audit_document(template, "manuscript_fragment", [])
+    assert report["status"] == "PASS_WITH_VISUAL_REVIEW", report
