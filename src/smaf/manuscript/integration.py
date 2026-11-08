@@ -297,7 +297,8 @@ def register_manuscript_package(
     from smaf.project.records import register_passages_from_manuscript
     try:
         passage_result = register_passages_from_manuscript(
-            root, content_path, docx_path, change_request_id=change_request_id
+            root, content_path, docx_path, change_request_id=change_request_id,
+            prepared_reference_records=prepared_references,
         )
     except ManuscriptRecordError as exc:
         raise ManuscriptIntegrationError(
@@ -308,21 +309,9 @@ def register_manuscript_package(
     ]
     edge_count += sum(len(item["edge_ids"]) for item in passage_result["passages"])
 
-    from smaf.project.references import register_prepared_reference_records
-    try:
-        register_prepared_reference_records(root, prepared_references, change_request_id=change_request_id)
-    except ManuscriptRecordError as exc:
-        raise ManuscriptIntegrationError(f"persistent Reference registration failed: {exc}") from exc
-    for reference in prepared_references:
-        for binding in content_passages:
-            if reference["reference_id"] in binding.get("citation_ids", []):
-                graph.add_edge(
-                    reference["reference_id"], binding["passage_id"], edge_type="cited_by",
-                    reason="The registered manuscript passage contains an author-declared in-text citation to this Reference.",
-                    change_request_id=change_request_id,
-                )
-                edge_count += 1
-    registered_reference_ids = sorted(reference_ids)
+    registered_reference_ids = sorted(
+        item["record_id"] for item in passage_result["references"]
+    )
     content_hash = _hash(content_path)
 
     from smaf.project.claim_provenance import (

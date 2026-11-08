@@ -378,6 +378,70 @@ def _register_passage_fixture(tmp_path: Path):
     return project, request_id, result, package_path, docx_path
 
 
+
+def test_standalone_passage_registration_also_persists_references(tmp_path: Path):
+    from smaf.manuscript.composer import TEMPLATE_ID, compose_manuscript, create_structured_template
+
+    project, request_id, registry, _, claim, _ = _records(tmp_path)
+    registry.register_claim(dict(claim, supporting_evidence_ids=[]), change_request_id=request_id)
+    paragraph = "The treatment changes the signal (Smith et al., 2020)."
+    bibliography = "Smith J, Doe A. Example paper. Journal of Tests. 2020;1:1-5."
+    package = {
+        "schema_version": "1.0",
+        "document": {
+            "document_class": "manuscript_fragment",
+            "article_type": "original_research",
+            "template_id": TEMPLATE_ID,
+            "components": [
+                {"slot": "introduction", "paragraphs": [paragraph]},
+                {"slot": "references", "paragraphs": [bibliography]},
+            ],
+        },
+        "passage_bindings": [{
+            "passage_id": "TXT-cited_paragraph",
+            "slot": "introduction",
+            "paragraph_index": 0,
+            "claim_ids": ["CLM-test-001"],
+            "figure_ids": [],
+            "citation_ids": ["REF-smith2020"],
+        }],
+        "references": [{
+            "reference_id": "REF-smith2020",
+            "citation_key": "Smith2020",
+            "in_text_forms": ["(Smith et al., 2020)"],
+            "source_type": "journal_article",
+            "bibliography_text": bibliography,
+            "bibliography_paragraph_index": 0,
+            "verification_status": "unverified",
+        }],
+    }
+    package_path = project / "cited.manuscript.json"
+    package_path.write_text(json.dumps(package), encoding="utf-8")
+    template = create_structured_template(project / "template.docx")
+    docx_path = compose_manuscript(package_path, template, project / "cited.docx")
+
+    result = register_passages_from_manuscript(
+        project, package_path, docx_path, change_request_id=request_id
+    )
+    assert result["registered_reference_count"] == 1
+    assert result["references"][0]["record_id"] == "REF-smith2020"
+    graph = DependencyGraph(project)
+    edges = graph.list_edges()
+    assert any(
+        edge["upstream_id"] == "REF-smith2020"
+        and edge["downstream_id"] == "TXT-cited_paragraph"
+        and edge["edge_type"] == "cited_by"
+        for edge in edges
+    )
+    checks = verify_registered_manuscript_records(
+        project,
+        node_records={item["node_id"]: item for item in graph.list_nodes()},
+        relevant_node_ids={"TXT-cited_paragraph"},
+        active_edges=edges,
+    )
+    assert checks["reference_record_ids_verified"] == ["REF-smith2020"]
+
+
 def test_passage_registration_binds_content_docx_claim_and_graph(tmp_path: Path):
     project, request_id, result, package_path, docx_path = _register_passage_fixture(tmp_path)
     assert result["registered_passage_count"] == 1

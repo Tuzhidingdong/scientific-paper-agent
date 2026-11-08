@@ -391,9 +391,11 @@ def _verify_reference_files_and_binding(project_root: Path, record: dict[str, An
 
 
 def register_passages_from_manuscript(
-    project_root: str | Path, content_package_path: str | Path, docx_path: str | Path, *, change_request_id: str
+    project_root: str | Path, content_package_path: str | Path, docx_path: str | Path, *,
+    change_request_id: str,
+    prepared_reference_records: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Create immutable passage records and Claim/Figure graph edges from a composed DOCX."""
+    """Create immutable Passage/Reference records and all declared manuscript graph links."""
     root = Path(project_root).expanduser().resolve()
     package_input = Path(content_package_path).expanduser()
     docx_input = Path(docx_path).expanduser()
@@ -417,6 +419,29 @@ def register_passages_from_manuscript(
     docx_paragraphs = _docx_paragraph_records(docx_file)
     graph = DependencyGraph(root)
     node_types = {item["node_id"]: item["node_type"] for item in graph.list_nodes()}
+    if prepared_reference_records is None:
+        from smaf.project.references import prepare_reference_records
+        reference_records = prepare_reference_records(
+            root, package_path, docx_file, content=package
+        )
+    else:
+        reference_records = prepared_reference_records
+    used_reference_ids = {
+        reference_id for binding in bindings
+        for reference_id in binding.get("citation_ids", [])
+    }
+    declared_reference_ids = {
+        record.get("reference_id") for record in reference_records
+        if isinstance(record, dict)
+    }
+    if used_reference_ids != declared_reference_ids:
+        raise ManuscriptRecordError(
+            "Reference records must match every and only Passage citation_ids; "
+            f"missing={sorted(used_reference_ids-declared_reference_ids)}, "
+            f"unused={sorted(declared_reference_ids-used_reference_ids)}"
+        )
+    if len(declared_reference_ids) != len(reference_records):
+        raise ManuscriptRecordError("Reference records contain invalid or duplicate reference IDs")
     records: list[dict[str, Any]] = []
     seen: set[str] = set()
     for binding in bindings:
@@ -459,6 +484,18 @@ def register_passages_from_manuscript(
         ProjectState(root).get_change_request(change_request_id)
     except (OSError, ValueError) as exc:
         raise ManuscriptRecordError(f"change_request_id is not registered in this project: {change_request_id}") from exc
+    for record in reference_records:
+        _validate_record("reference", record)
+        reference_id = record["reference_id"]
+        path = registry._record_path("reference", reference_id)
+        if path.exists() or path.is_symlink() or reference_id in node_types:
+            raise ManuscriptRecordError(
+                f"reference record/node ID already exists; immutable records cannot be replaced: {reference_id}"
+            )
+        if record.get("content_package") != package_meta or record.get("docx_file") != docx_meta:
+            raise ManuscriptRecordError(
+                f"Reference files do not match the package and DOCX being registered: {reference_id}"
+            )
     for record in records:
         _validate_record("passage", record)
         path = registry._record_path("passage", record["passage_id"])
@@ -466,6 +503,10 @@ def register_passages_from_manuscript(
             raise ManuscriptRecordError(
                 f"passage record/node ID already exists; immutable records cannot be replaced: {record['passage_id']}"
             )
+    registered_references = [
+        registry.register_reference(record, change_request_id=change_request_id)
+        for record in reference_records
+    ]
     results = []
     for record in records:
         registered = registry.register_passage(record, change_request_id=change_request_id)
@@ -476,8 +517,17 @@ def register_passages_from_manuscript(
         for figure_id in record["figure_ids"]:
             edges.append(graph.add_edge(figure_id, record["passage_id"], edge_type="described_by",
                 reason="The registered manuscript paragraph cites this Figure/Table.", change_request_id=change_request_id))
+        for reference_id in record["citation_ids"]:
+            edges.append(graph.add_edge(reference_id, record["passage_id"], edge_type="cited_by",
+                reason="The registered manuscript paragraph contains an author-declared in-text citation to this Reference.",
+                change_request_id=change_request_id))
         results.append({"record": registered, "edge_ids": [edge["edge_id"] for edge in edges]})
-    return {"registered_passage_count": len(results), "passages": results}
+    return {
+        "registered_passage_count": len(results),
+        "passages": results,
+        "registered_reference_count": len(registered_references),
+        "references": registered_references,
+    }
 
 def _verify_evidence_artifact_source(
     project_root: Path, record: dict[str, Any]
