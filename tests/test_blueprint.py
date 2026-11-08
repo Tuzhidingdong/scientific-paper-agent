@@ -212,6 +212,12 @@ def test_non_selected_registered_artifacts_remain_unassigned(tmp_path: Path) -> 
     manager = BlueprintManager(root)
     proposed = manager.propose(proposal_path)
     assert proposed["proposal"]["author_selected_artifact_ids"] == [selected_id]
+    snapshot_by_id = {
+        item["artifact_id"]: item
+        for item in proposed["artifact_snapshot"]["artifacts"]
+    }
+    assert snapshot_by_id[selected_id]["selected_for_manuscript"] is True
+    assert snapshot_by_id[other_id]["selected_for_manuscript"] is False
 
     payload["artifact_assignments"][-1]["proposed_role"] = "figure_candidate"
     payload["unassigned_artifact_ids"].remove(other_id)
