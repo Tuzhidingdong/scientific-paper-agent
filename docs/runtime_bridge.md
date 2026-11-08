@@ -274,3 +274,6 @@ Do not optimise communication so aggressively that a Worker loses the evidence n
 It does not launch OpenCode or Worker Manager processes, infer scientific task scope, discover file dependencies, rerun analyses, edit manuscript content, transition Change Requests or automatically resolve author decisions. It provides a small, verifiable interchange format so Antigravity and OpenCode can communicate without copying large context or adding another scheduler.
 
 The existing Worker Manager remains the sole scheduler for Worker A/B/C.
+
+## Claim/evidence record persistence
+Claim and evidence nodes participating in final dependency reconciliation must have immutable JSON records under `data/registry/manuscript_records/`. Register them with `smaf-manuscript-record`; the final gate revalidates canonical schemas and append-only event hashes. See `docs/manuscript_claim_evidence_registry.md`.

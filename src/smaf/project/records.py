@@ -1,0 +1,304 @@
+"""Append-only persistence for manuscript claims and evidence records.
+
+Records are validated against the repository's canonical JSON Schemas and are
+never overwritten. Dependency-graph nodes and registration events provide the
+separate lineage/control layer; this module does not judge scientific validity.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import sys
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import jsonschema
+
+from smaf.project.dependencies import DependencyGraph
+
+RECORDS = {
+    "claim": {
+        "prefix": "CLM",
+        "schema": "claim_record.schema.json",
+        "directory": "claims",
+        "node_type": "claim",
+        "id_field": "claim_id",
+    },
+    "evidence": {
+        "prefix": "EVD",
+        "schema": "evidence_record.schema.json",
+        "directory": "evidence",
+        "node_type": "evidence",
+        "id_field": "evidence_id",
+    },
+}
+
+
+class ManuscriptRecordError(ValueError):
+    """A claim/evidence record or its append-only registration is invalid."""
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _new_id() -> str:
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    return f"EVT-{stamp}-{uuid.uuid4().hex[:8]}"
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _write_new(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("x", encoding="utf-8", newline="\n") as stream:
+        json.dump(payload, stream, ensure_ascii=False, sort_keys=True, indent=2)
+        stream.write("\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def _schema_root() -> Path:
+    # In a source checkout, src/smaf/project/ is three levels below the repo root.
+    source_root = Path(__file__).resolve().parents[3] / "schemas"
+    installed_root = Path(sys.prefix) / "share" / "smaf" / "schemas"
+    for candidate in (source_root, installed_root):
+        if candidate.is_dir():
+            return candidate
+    raise ManuscriptRecordError(
+        "canonical SMAF schemas are unavailable; install the project with its schema data"
+    )
+
+
+def _validate_record(record_type: str, record: Any) -> dict[str, Any]:
+    if record_type not in RECORDS:
+        raise ManuscriptRecordError(f"unsupported manuscript record type: {record_type}")
+    if not isinstance(record, dict):
+        raise ManuscriptRecordError(f"{record_type} record must be a JSON object")
+    spec = RECORDS[record_type]
+    identifier = record.get(spec["id_field"])
+    if not isinstance(identifier, str) or not re.fullmatch(
+        rf"{spec['prefix']}-[A-Za-z0-9._-]+", identifier
+    ):
+        raise ManuscriptRecordError(
+            f"{spec['id_field']} must match {spec['prefix']}-<identifier>"
+        )
+    schema_path = _schema_root() / spec["schema"]
+    try:
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        jsonschema.Draft202012Validator(
+            schema, format_checker=jsonschema.FormatChecker()
+        ).validate(record)
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ManuscriptRecordError(f"cannot load canonical {record_type} schema: {exc}") from exc
+    except jsonschema.ValidationError as exc:
+        location = ".".join(str(item) for item in exc.absolute_path) or "<root>"
+        raise ManuscriptRecordError(
+            f"{record_type} record violates {spec['schema']} at {location}: {exc.message}"
+        ) from exc
+    return record
+
+
+class ManuscriptRecordRegistry:
+    """Append-only claim/evidence record store bound to dependency graph events."""
+
+    def __init__(self, project_root: str | Path):
+        self.project_root = Path(project_root).expanduser().resolve()
+        if not self.project_root.is_dir():
+            raise NotADirectoryError(self.project_root)
+        self.root = self.project_root / "data" / "registry"
+        self.records_root = self.root / "manuscript_records"
+        self.events_root = self.records_root / "events"
+        for directory in (self.root, self.records_root, self.events_root):
+            if directory.is_symlink():
+                raise ManuscriptRecordError(
+                    f"manuscript registry directory must not be a symlink: {directory}"
+                )
+            directory.mkdir(parents=True, exist_ok=True)
+
+    def _record_path(self, record_type: str, record_id: str) -> Path:
+        spec = RECORDS[record_type]
+        return self.root / "manuscript_records" / spec["directory"] / f"{record_id}.json"
+
+    def register(
+        self,
+        record_type: str,
+        record: dict[str, Any],
+        *,
+        change_request_id: str,
+    ) -> dict[str, Any]:
+        record = _validate_record(record_type, record)
+        if not isinstance(change_request_id, str) or not re.fullmatch(
+            r"CR-[A-Za-z0-9._-]+", change_request_id
+        ):
+            raise ManuscriptRecordError("change_request_id must be a valid CR-... identifier")
+        from smaf.project.state import ProjectState
+        try:
+            ProjectState(self.project_root).get_change_request(change_request_id)
+        except (OSError, ValueError) as exc:
+            raise ManuscriptRecordError(
+                f"change_request_id is not registered in this project: {change_request_id}"
+            ) from exc
+
+        spec = RECORDS[record_type]
+        record_id = record[spec["id_field"]]
+        record_path = self._record_path(record_type, record_id)
+        for directory in (self.root, self.records_root, record_path.parent):
+            if directory.is_symlink():
+                raise ManuscriptRecordError(
+                    f"manuscript record directory must not be a symlink: {directory}"
+                )
+            directory.mkdir(parents=True, exist_ok=True)
+        if record_path.exists() or record_path.is_symlink():
+            raise ManuscriptRecordError(
+                f"{record_type} record ID already exists; immutable records cannot be replaced: {record_id}"
+            )
+
+        _write_new(record_path, record)
+        record_hash = _sha256(record_path)
+        event = {
+            "event_id": _new_id(),
+            "event_type": f"{record_type}_record_registered",
+            "record_type": record_type,
+            "record_id": record_id,
+            "record_relative_path": record_path.relative_to(self.project_root).as_posix(),
+            "record_sha256": record_hash,
+            "change_request_id": change_request_id,
+            "recorded_at": _now(),
+        }
+        _write_new(self.events_root / f"{event['event_id']}.json", event)
+        DependencyGraph(self.project_root).register_node(
+            record_id, spec["node_type"], change_request_id=change_request_id
+        )
+        return {
+            "record_id": record_id,
+            "record_type": record_type,
+            "relative_path": event["record_relative_path"],
+            "sha256": record_hash,
+            "change_request_id": change_request_id,
+            "event_id": event["event_id"],
+        }
+
+    def register_claim(self, record: dict[str, Any], *, change_request_id: str) -> dict[str, Any]:
+        return self.register("claim", record, change_request_id=change_request_id)
+
+    def register_evidence(self, record: dict[str, Any], *, change_request_id: str) -> dict[str, Any]:
+        return self.register("evidence", record, change_request_id=change_request_id)
+
+
+def verify_registered_manuscript_records(
+    project_root: str | Path,
+    *,
+    node_records: dict[str, dict[str, Any]],
+    relevant_node_ids: set[str] | list[str],
+) -> dict[str, Any]:
+    """Revalidate touched CLM/EVD JSON records, schemas, hashes and unique events."""
+    root = Path(project_root).expanduser().resolve()
+    registry_root = root / "data" / "registry" / "manuscript_records"
+    event_root = registry_root / "events"
+    events: list[dict[str, Any]] = []
+    if event_root.exists():
+        for path in sorted(event_root.glob("EVT-*.json")):
+            if path.is_symlink():
+                raise ManuscriptRecordError(f"manuscript registration event is a symlink: {path.name}")
+            try:
+                item = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise ManuscriptRecordError(f"cannot read manuscript registration event {path.name}: {exc}") from exc
+            if isinstance(item, dict):
+                if item.get("event_id") != path.stem:
+                    raise ManuscriptRecordError(
+                        f"manuscript registration event ID mismatch: {path.name}"
+                    )
+                events.append(item)
+
+    verified: dict[str, list[str]] = {"claim": [], "evidence": []}
+    for node_id in sorted(set(relevant_node_ids)):
+        node = node_records.get(node_id)
+        if node is None or node.get("node_type") not in {"claim", "evidence"}:
+            continue
+        record_type = node["node_type"]
+        spec = RECORDS[record_type]
+        record_path = registry_root / spec["directory"] / f"{node_id}.json"
+        if any(
+            path.is_symlink()
+            for path in (root / "data", root / "data" / "registry", registry_root,
+                         record_path.parent, record_path)
+        ) or not record_path.is_file():
+            raise ManuscriptRecordError(
+                f"dependency node has no regular immutable {record_type} record: {node_id}"
+            )
+        try:
+            record = json.loads(record_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ManuscriptRecordError(f"cannot read {record_type} record {node_id}: {exc}") from exc
+        _validate_record(record_type, record)
+        if record.get(spec["id_field"]) != node_id:
+            raise ManuscriptRecordError(f"{record_type} record identity mismatch: {node_id}")
+        matches = [
+            item for item in events
+            if item.get("event_type") == f"{record_type}_record_registered"
+            and item.get("record_id") == node_id
+        ]
+        if len(matches) != 1:
+            raise ManuscriptRecordError(
+                f"{record_type} record must have exactly one append-only registration event: {node_id}"
+            )
+        event = matches[0]
+        relative = record_path.relative_to(root).as_posix()
+        if (
+            event.get("record_type") != record_type
+            or event.get("record_relative_path") != relative
+            or event.get("record_sha256") != _sha256(record_path)
+            or not isinstance(event.get("change_request_id"), str)
+            or not re.fullmatch(r"CR-[A-Za-z0-9._-]+", event["change_request_id"])
+        ):
+            raise ManuscriptRecordError(
+                f"{record_type} registration event does not match immutable record bytes: {node_id}"
+            )
+        verified[record_type].append(node_id)
+
+    return {
+        "claim_record_ids_verified": verified["claim"],
+        "evidence_record_ids_verified": verified["evidence"],
+        "record_schemas_verified": True,
+        "registration_events_verified": True,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Register immutable SMAF claim/evidence records against canonical schemas."
+    )
+    parser.add_argument("--project-root", required=True, type=Path)
+    parser.add_argument("--change-request-id", required=True)
+    sub = parser.add_subparsers(dest="record_type", required=True)
+    for record_type in RECORDS:
+        command = sub.add_parser(f"register-{record_type}")
+        command.add_argument("--record-json", required=True, type=Path)
+    args = parser.parse_args()
+    try:
+        payload = json.loads(args.record_json.read_text(encoding="utf-8"))
+        result = ManuscriptRecordRegistry(args.project_root).register(
+            args.record_type.removeprefix("register-"), payload,
+            change_request_id=args.change_request_id
+        )
+    except (OSError, json.JSONDecodeError, ManuscriptRecordError, ValueError) as exc:
+        parser.exit(2, f"error: {exc}\n")
+    print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

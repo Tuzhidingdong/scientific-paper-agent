@@ -163,3 +163,6 @@ The Manuscript Formatting Standard v1.1 adds a strict Times New Roman 12 pt blac
 ## License
 
 No license has been selected. Until a license is added, default copyright rules apply; do not assume the contents may be reused or redistributed.
+
+### Persistent manuscript claim/evidence records
+See [Append-only manuscript claim and evidence records](docs/manuscript_claim_evidence_registry.md) for Schema-validated immutable CLM/EVD records and final-gate verification.

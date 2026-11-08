@@ -45,6 +45,7 @@ smaf-manuscript-insert-figure = "smaf.manuscript.formatting:insert_figure_main"
 
 [tool.setuptools.data-files]
 "share/smaf/architecture" = ["architecture/task_workflow_registry.yaml", "architecture/gate_evaluator_registry.yaml"]
+"share/smaf/schemas" = ["schemas/claim_record.schema.json", "schemas/evidence_record.schema.json"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

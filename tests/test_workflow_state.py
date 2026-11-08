@@ -87,8 +87,34 @@ def _complete_opencode_stage(
 
             graph = DependencyGraph(root)
             output_artifact_id = run["output_artifact_ids"][0]
-            graph.register_node("EVD-dependency-fixture", "evidence", change_request_id=request_id)
-            graph.register_node("CLM-dependency-fixture", "claim", change_request_id=request_id)
+            from smaf.project.records import ManuscriptRecordRegistry
+
+            records = ManuscriptRecordRegistry(root)
+            records.register_evidence(
+                {
+                    "evidence_id": "EVD-dependency-fixture",
+                    "evidence_type": "computational_output",
+                    "description": "Computed output registered for dependency reconciliation testing.",
+                    "source": {"path_or_identifier": output_artifact_id},
+                    "verification_status": "verified",
+                    "verified_by": "fixture",
+                    "verified_at": "2026-11-08T08:00:00Z",
+                },
+                change_request_id=request_id,
+            )
+            records.register_claim(
+                {
+                    "claim_id": "CLM-dependency-fixture",
+                    "statement": "The computed result changes under the test condition.",
+                    "claim_type": "derived_finding",
+                    "status": "supported",
+                    "supporting_evidence_ids": ["EVD-dependency-fixture"],
+                    "contradictory_evidence_ids": [],
+                    "analysis_or_reasoning": "Fixture claim linked to its computed evidence.",
+                    "limitations": ["Test fixture only."],
+                },
+                change_request_id=request_id,
+            )
             graph.register_node("FIG-dependency-fixture", "figure_table", change_request_id=request_id)
             graph.register_node("TXT-dependency-fixture", "manuscript_passage", change_request_id=request_id)
             graph.add_edge(
@@ -478,6 +504,8 @@ def test_dependency_reconciliation_updates_change_request_only_after_graph_match
     assert provenance["figure_table_ids_verified"] == ["FIG-dependency-fixture"]
     assert provenance["manuscript_passage_ids_verified"] == ["TXT-dependency-fixture"]
     assert provenance["evidence_ids_verified"] == ["EVD-dependency-fixture"]
+    assert provenance["persistent_record_checks"]["claim_record_ids_verified"] == ["CLM-dependency-fixture"]
+    assert provenance["persistent_record_checks"]["evidence_record_ids_verified"] == ["EVD-dependency-fixture"]
     assert request_record_path.read_bytes() == original_request_bytes
     request = ProjectState(root).get_change_request(request_id)
     assert len(request["registered_run_ids"]) == 1

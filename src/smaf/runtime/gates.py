@@ -1085,14 +1085,25 @@ class GateEvaluatorRegistry:
                 ClaimEvidenceProvenanceError,
                 evaluate_claim_evidence_figure_provenance,
             )
+            from smaf.project.records import (
+                ManuscriptRecordError,
+                verify_registered_manuscript_records,
+            )
+            relevant_provenance_nodes = dependency_impact | claimed_changed
             claim_provenance_checks = evaluate_claim_evidence_figure_provenance(
                 self.project_root,
                 node_records=node_records,
                 status_records=status_records,
                 active_edges=graph.list_edges(),
-                relevant_node_ids=dependency_impact | claimed_changed,
+                relevant_node_ids=relevant_provenance_nodes,
             )
-        except ClaimEvidenceProvenanceError as exc:
+            manuscript_record_checks = verify_registered_manuscript_records(
+                self.project_root,
+                node_records=node_records,
+                relevant_node_ids=relevant_provenance_nodes,
+            )
+            claim_provenance_checks["persistent_record_checks"] = manuscript_record_checks
+        except (ClaimEvidenceProvenanceError, ManuscriptRecordError) as exc:
             raise GateEvaluationError(
                 f"claim/evidence/figure provenance reconciliation failed: {exc}"
             ) from exc
