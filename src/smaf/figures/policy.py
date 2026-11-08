@@ -499,15 +499,24 @@ class FigurePolicyResolver:
             rules = journal_override["rules"]
             source_verification_state = "VERIFIED"
             if "max_height_mm" in rules:
-                max_height_mm = float(rules["max_height_mm"])
+                max_height_mm = min(max_height_mm, float(rules["max_height_mm"]))
             if "minimum_raster_dpi" in rules:
                 raster_dpi = max(raster_dpi, int(rules["minimum_raster_dpi"]))
-            if "font_family" in rules:
-                font_family = rules["font_family"]
-            if "text_pt" in rules:
-                text_pt = float(rules["text_pt"])
-            if "panel_label_pt" in rules:
-                panel_label_pt = float(rules["panel_label_pt"])
+            if "font_family" in rules and rules["font_family"].casefold() != font_family.casefold():
+                raise FigurePolicyError(
+                    "UNSATISFIABLE_CONSTRAINTS: the verified journal font conflicts with the "
+                    f"current deterministic renderer baseline ({font_family})"
+                )
+            if "text_pt" in rules and float(rules["text_pt"]) != text_pt:
+                raise FigurePolicyError(
+                    "UNSATISFIABLE_CONSTRAINTS: the verified journal text size conflicts with "
+                    f"the current deterministic renderer baseline ({text_pt:g} pt)"
+                )
+            if "panel_label_pt" in rules and float(rules["panel_label_pt"]) != panel_label_pt:
+                raise FigurePolicyError(
+                    "UNSATISFIABLE_CONSTRAINTS: the verified journal panel-label size conflicts with "
+                    f"the current deterministic renderer baseline ({panel_label_pt:g} pt)"
+                )
             if "allowed_output_formats" in rules:
                 output_formats = [
                     item for item in output_formats if item in rules["allowed_output_formats"]
