@@ -141,14 +141,23 @@ def _verify_project_artifacts(project_root: Path, figure_spec: dict[str, Any]) -
     from smaf.project.blueprint import BlueprintManager
 
     try:
-        snapshot = BlueprintManager(project_root)._capture_artifact_snapshot(set())
+        approved = BlueprintManager(project_root).require_approved()
     except (OSError, ValueError) as exc:
-        raise FigurePolicyError(f"registered ART source integrity check failed: {exc}") from exc
-    registered = {item["artifact_id"] for item in snapshot["artifacts"]}
+        raise FigurePolicyError(
+            f"FigureSpec resolution requires a current author-approved Blueprint ART snapshot: {exc}"
+        ) from exc
+    snapshot = approved.get("artifact_snapshot", {})
+    registered = {item["artifact_id"] for item in snapshot.get("artifacts", [])}
+    selected = set(approved["proposal"].get("author_selected_artifact_ids", []))
     declared = set(figure_spec["source_artifact_ids"])
     missing = sorted(declared - registered)
     if missing:
         raise FigurePolicyError(f"FigureSpec references unregistered or invalid ART IDs: {missing}")
+    unselected = sorted(declared - selected)
+    if unselected:
+        raise FigurePolicyError(
+            f"FigureSpec references ART IDs not selected by the author for this manuscript: {unselected}"
+        )
     for panel in figure_spec["panels"]:
         panel_sources = set(panel["source_artifact_ids"])
         unknown = sorted(panel_sources - declared)
@@ -372,7 +381,25 @@ class FigurePolicyResolver:
                 self.project_root / "plans" / "figure_policies" / "records"
                 / f"{record['policy_id']}.json"
             )
-            _write_new_json(target, record)
+            if target.exists():
+                try:
+                    existing = json.loads(target.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    raise FigurePolicyError(f"cannot read existing immutable figure policy: {exc}") from exc
+                if any(
+                    existing.get(key) != record.get(key)
+                    for key in (
+                        "policy_id", "status", "resolution_outcomes", "figure_id",
+                        "resolved_values", "source_verification_state",
+                        "canonical_input_hashes", "source_register",
+                    )
+                ):
+                    raise FigurePolicyError(
+                        f"immutable figure policy ID already exists with conflicting inputs: {record['policy_id']}"
+                    )
+                record = existing
+            else:
+                _write_new_json(target, record)
             record["record_relative_path"] = target.relative_to(self.project_root).as_posix()
         return record
 
