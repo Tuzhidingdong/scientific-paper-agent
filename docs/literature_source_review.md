@@ -40,3 +40,16 @@ The command verifies schema, identity, complete and unique assessment coverage, 
 ## Worker B correction/retraction assessment
 
 The reference_update_reviews array must cover every distinct REF used by reviewed Literature EVDs and match the latest local Crossref audit's file hash, outcome, update_status and notice DOI list. The deterministic validator rejects omitted or changed notice metadata. A no-known-update disposition requires an inspected publisher update page; if a linked notice cannot be assessed, retain unresolved.
+
+
+## Immutable Review registration
+
+The report-only command `smaf-review-validate` is useful for re-checks, but the normal Worker B completion handoff should use:
+
+~~~powershell
+smaf-review-register --project-root "E:\Research\Paper1" --change-request-id CR-... --report "data\reviews\worker_b_review.json"
+~~~
+
+This runs the deterministic audit and persists an immutable `REV-...` record under `data/registry/manuscript_records/reviews/`. The record binds both the Worker B report and the validation JSON by project-relative path, SHA-256 and file size; records the reviewed Claim/EVD/REF/ART IDs, recommendation and unresolved source/update items; and adds a `reviewed_by` edge from each reviewed source node. Reconciliation re-hashes both files and requires the active incoming `reviewed_by` parents to match the Review record exactly.
+
+A registered Review is an immutable snapshot of what was reviewed. A later review pass must use a new Review ID and new report/validation files. Do not replace or edit files belonging to an earlier Review. `smaf-review-validate` remains the non-registering re-audit command.

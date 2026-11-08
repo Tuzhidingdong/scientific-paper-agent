@@ -52,3 +52,14 @@ This audit verifies complete Claim/EVD assessment coverage, REF and ART identity
 ## Required correction/retraction assessment
 
 Every review report must include one reference_update_reviews item for each REF used by reviewed Literature EVDs. Repeat the latest Crossref audit SHA-256, outcome, update_status and exact notice_dois list. Record whether the publisher notice page was checked and the effect on the Claim. A Crossref no_update_recorded result is not clearance; a no_known_update disposition requires an inspected publisher page. If a linked notice cannot be assessed, mark the disposition unresolved and record the limitation.
+
+
+## Immutable review registration
+
+Save the completed JSON report inside the project, for example `data/reviews/worker_b_review.json`. The deterministic OpenCode stage then runs:
+
+~~~powershell
+smaf-review-register --project-root <project> --change-request-id <CR-ID> --report data/reviews/worker_b_review.json
+~~~
+
+A successful result creates one immutable `REV-...` record under `data/registry/manuscript_records/reviews/`, binds the Worker B report and deterministic validation report by relative path/SHA-256/size, and adds `reviewed_by` edges from every reviewed Claim, Evidence, Reference and source ART node. The registration result includes the Review ID and validation status. Do not overwrite either bound report file or reuse the same Review ID; a new review pass creates a new immutable Review. `smaf-review-validate` remains available for report-only re-audits without creating another record.

@@ -48,3 +48,14 @@ This audit verifies complete Claim/EVD assessment coverage, REF and ART identity
 
 
 For each distinct REF used by the reviewed Literature EVDs, include one reference_update_reviews item. Copy the latest Crossref audit file hash, outcome, update status and notice DOI list exactly. Record whether the publisher update page was checked and whether a notice changes Claim support. An inaccessible notice remains unresolved.
+
+
+## Persist the completed Review
+
+After producing `review_report.json` inside the project, the deterministic OpenCode stage runs:
+
+~~~powershell
+smaf-review-register --project-root <project> --change-request-id <CR-ID> --report data/reviews/review_report.json
+~~~
+
+This validates the report and creates an immutable `REV-...` record linked to every reviewed Claim, Evidence, Reference and source ART node using `reviewed_by` edges. It preserves the report and validation-report SHA-256 hashes. Never edit a registered review report or its validation report; issue a new review ID for a new review pass. Use `smaf-review-validate` only when you need a non-registering re-audit.
