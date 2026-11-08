@@ -193,6 +193,8 @@ def validate_figure(fig: Any, profile: str, *, allow_title: bool = False) -> lis
                     ("marker edge", line.get_markeredgecolor),
                 ):
                     colour = getter()
+                    if isinstance(colour, str) and colour.casefold() == "auto":
+                        colour = line.get_color()
                     if not _allowed_data_colour(colour):
                         errors.append({"code": "MARKER_COLOUR", "detail": f"{label}: {field} colour is outside the approved palette"})
 
