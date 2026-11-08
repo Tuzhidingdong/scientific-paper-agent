@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/panel_spec.schema.json",
+  "title": "SMAF Structured Panel Specification",
+  "description": "Standalone panel contract; the canonical panel definition is maintained in figure_spec.schema.json.",
+  "$ref": "figure_spec.schema.json#/$defs/panel_spec"
+}
