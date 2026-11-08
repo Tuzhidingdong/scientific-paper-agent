@@ -298,6 +298,17 @@ def _compose_structured_manuscript_outputs(
         if item["kind"] == "manuscript_content"
         and Path(item["relative_path"]).name.endswith(".manuscript.json")
     ]
+    if document_class in text_document_classes and any(
+        item["kind"] == "manuscript_content"
+        or Path(item["relative_path"]).suffix.lower() == ".docx"
+        for item in outputs
+    ):
+        journal_profile = contract.get("journal_profile")
+        if journal_profile not in (None, "", "GENERAL_BASELINE"):
+            raise PermissionError(
+                f"JOURNAL_DOCX_PROFILE_GATE: structured Composer v1 only supports "
+                f"GENERAL_BASELINE; received {journal_profile!r}."
+            )
     if document_class in text_document_classes:
         direct_docx = [
             item["relative_path"] for item in outputs
