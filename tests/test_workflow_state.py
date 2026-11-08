@@ -138,6 +138,14 @@ def _complete_opencode_stage(
                         change_request_id=request_id,
                     )
                     changed_node_ids.extend(["EVD-dependency-fixture", "CLM-dependency-fixture"])
+                elif missing_claim_evidence_link:
+                    graph.mark_current(
+                        "CLM-dependency-fixture",
+                        reason="The fixture declares this claim as edited but intentionally leaves its evidence link missing.",
+                        verified_by="fixture",
+                        change_request_id=request_id,
+                    )
+                    changed_node_ids.append("CLM-dependency-fixture")
         if not declare_changes:
             changed_node_ids = []
         if not declare_stale:
