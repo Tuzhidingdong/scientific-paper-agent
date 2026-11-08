@@ -18,7 +18,8 @@ Use this skill for scientific interpretation, data analysis, manuscript drafting
 9. For every new or revised Figure, use the mandatory `export_figure` → `smaf-figure-qc` → bridge result gate. Direct Matplotlib `savefig`/ `plt.savefig` exports are not acceptable deliverables.
 10. Insert a QC-passed Figure immediately after its first in-text citation with `smaf-manuscript-insert-figure`; keep the image and editable caption together. Do not collect figures at the end of the manuscript.
 
-## Mandatory author and front-matter standard
+## Author and front-matter data
+
 
 Before generating or revising a title page, author block, affiliation list, author footnote or declaration, read `docs/author_and_front_matter_standard.md` and use `schemas/manuscript_metadata.schema.json` with `templates/manuscript_metadata.yaml`. Keep a canonical author-confirmed metadata record; generate journal-specific layouts from it. Worker C must check current official instructions for the exact journal, article type and peer-review model. Do not apply publisher-wide assumptions as if they were universal journal rules.
 
@@ -31,7 +32,9 @@ Before generating or revising a title page, author block, affiliation list, auth
 
 ## Template-driven manuscript output
 
-For GENERAL_BASELINE text manuscripts, read `docs/structured_manuscript_generation.md` and return only the structured JSON content package required by `schemas/manuscript_content_package.schema.json`. Do not author, style or normalise the final Word file. The DOCX template is the formatting authority; the deterministic Composer maps semantic slots to template styles and creates the Word document. Do not include internal IDs, provenance, execution notes or QC data in scholarly text. Exact-journal DOCX templates are a later profile-specific extension; do not pretend the general template is journal-compliant.
+For GENERAL_BASELINE text manuscripts, return one structured content package conforming to `schemas/manuscript_content_package.schema.json`. The Bridge checks its exact component scope against the Change Request and generates the DOCX from the registered Word template. Do not create, style or normalise the final DOCX. The DOCX template is the sole formatting source; the package contains academic content and semantic slots only. See `docs/structured_manuscript_generation.md`.
+
+The Composer v1 handles text components. Figure/table insertion, panel composition and exact-journal templates are separate extensions and are not changed by this writing path.
 
 ## Mandatory figure and table appearance standard
 
