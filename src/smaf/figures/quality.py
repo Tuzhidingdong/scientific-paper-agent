@@ -220,7 +220,7 @@ def validate_figure(fig: Any, profile: str, *, allow_title: bool = False) -> lis
                 errors.extend(_colour_array_errors(collection.get_edgecolors(), label=f"{label} edge", code="COLLECTION_COLOUR"))
             widths = collection.get_linewidths()
             if len(widths) and min(float(width) for width in widths) < MIN_LINE_WIDTH_PT:
-                errors.append({"code": "LINE_TOO_THIN", "detail": f"{label}: collection line width is below 0.25 pt"})
+                errors.append({"code": "LINE_TOO_THIN", "detail": f"{label}: collection line width is below {MIN_LINE_WIDTH_PT:g} pt"})
 
         for patch_index, patch in enumerate(ax.patches):
             label = f"{ax_label}.patches[{patch_index}]"
@@ -229,7 +229,7 @@ def validate_figure(fig: Any, profile: str, *, allow_title: bool = False) -> lis
             if not _allowed_data_colour(patch.get_edgecolor()):
                 errors.append({"code": "PATCH_COLOUR", "detail": f"{label}: edge colour is outside the approved palette"})
             if patch.get_linewidth() and patch.get_linewidth() < MIN_LINE_WIDTH_PT:
-                errors.append({"code": "LINE_TOO_THIN", "detail": f"{label}: patch edge is below 0.25 pt"})
+                errors.append({"code": "LINE_TOO_THIN", "detail": f"{label}: patch edge is below {MIN_LINE_WIDTH_PT:g} pt"})
 
         for image_index, image in enumerate(ax.images):
             label = f"{ax_label}.images[{image_index}]"
@@ -367,7 +367,7 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
     if not isinstance(metadata["figure_spec"], dict) or not metadata["figure_spec"]:
         raise ValueError("figure_spec must be a non-empty object")
     if not isinstance(dpi, int) or isinstance(dpi, bool) or dpi < MIN_RASTER_DPI:
-        raise ValueError("raster DPI must be an integer of at least 600")
+        raise ValueError(f"raster DPI must be an integer of at least {MIN_RASTER_DPI}")
 
     stem = Path(output_stem)
     stem.parent.mkdir(parents=True, exist_ok=True)
@@ -385,7 +385,7 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
         dpi_info = image_file.info.get("dpi", (0, 0))
         if not dpi_info or min(dpi_info) < dpi * 0.98:
             raise ValueError(f"TIFF_DPI_CHECK_FAILED: found {dpi_info}, expected {dpi}")
-        needs_rgb_conversion = image_file.mode != "RGB"
+        needs_rgb_conversion = image_file.mode != TIFF_COLOUR_MODE
         if needs_rgb_conversion:
             rgb_image = image_file.convert("RGB")
             try:
@@ -424,10 +424,10 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
         "profile": profile,
         "width_mm": round(float(fig.get_figwidth() * MM_PER_INCH), 3),
         "height_mm": round(float(fig.get_figheight() * MM_PER_INCH), 3),
-        "font_family": "Arial",
+        "font_family": str(_BASELINE["typography"]["font_family"]),
         "text_pt": TEXT_PT,
         "panel_label_pt": PANEL_PT,
-        "text_colour": "#000000",
+        "text_colour": str(_BASELINE["typography"]["text_colour"]),
         "raster_dpi": dpi,
         "source_artifact_ids": artifact_ids,
         "source_hashes": [value.lower() for value in source_hashes],
