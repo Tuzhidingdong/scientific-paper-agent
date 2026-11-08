@@ -270,7 +270,23 @@ def _figure_record_fixture(tmp_path: Path):
         "source_script": script["relative_path"],
         "source_script_sha256": script["sha256"],
         "source_hashes": [artifact["sha256"]],
+        "pdf_font_audit": {
+            "status": "PASS",
+            "tool": "pdffonts",
+            "reason": "Fixture declares embedded Arial TrueType fonts.",
+            "fonts": [{
+                "name": "ABCDEF+Arial",
+                "type": "TrueType",
+                "embedded": True,
+                "is_arial": True,
+                "is_truetype": True,
+            }],
+        },
         "files": {key: str(project / value["relative_path"]) for key, value in outputs.items()},
+        "output_hashes": {
+            key: {"sha256": value["sha256"], "size_bytes": value["size_bytes"]}
+            for key, value in outputs.items()
+        },
     }
     qc_path = files_root / "figure.qc.json"
     qc_path.write_text(json.dumps(qc_content), encoding="utf-8")
