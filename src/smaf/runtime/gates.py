@@ -1080,6 +1080,23 @@ class GateEvaluatorRegistry:
                 f"Bridge stale-node declarations differ from the dependency graph; missing={missing}, extra={extra}"
             )
 
+        try:
+            from smaf.project.claim_provenance import (
+                ClaimEvidenceProvenanceError,
+                evaluate_claim_evidence_figure_provenance,
+            )
+            claim_provenance_checks = evaluate_claim_evidence_figure_provenance(
+                self.project_root,
+                node_records=node_records,
+                status_records=status_records,
+                active_edges=graph.list_edges(),
+                relevant_node_ids=dependency_impact | claimed_changed,
+            )
+        except ClaimEvidenceProvenanceError as exc:
+            raise GateEvaluationError(
+                f"claim/evidence/figure provenance reconciliation failed: {exc}"
+            ) from exc
+
         artifact_ids = set(output_artifact_ids)
         artifact_dir = self.project_root / "data" / "registry" / "artifacts"
         stale_artifact_ids = sorted(
@@ -1103,6 +1120,7 @@ class GateEvaluatorRegistry:
                 "dependency_impact_count": len(dependency_impact),
                 "run_records_and_edges_verified": True,
                 "change_request_binding_verified": True,
+                "claim_evidence_figure_provenance": claim_provenance_checks,
                 "scientific_validity_assessed": False,
             },
             "change_request_update": {

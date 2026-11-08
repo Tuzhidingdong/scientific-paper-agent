@@ -63,6 +63,25 @@ Register directed edges from upstream to downstream:
 
 An edge is a scientific dependency assertion, not just a file relationship. Register it only when the downstream object actually uses, derives from, supports, illustrates or describes the upstream object. The CLI requires both nodes to exist and rejects cycles. Repeated insertion of the same active edge is idempotent.
 
+### Claim-evidence-figure provenance checks
+
+At the final `register_outputs_and_dependencies` control gate, SMAF validates the declared provenance chain for claim, figure/table and manuscript-passage nodes affected by the current Change Request. The check is scoped to changed nodes and their active downstream impact; it does not reject unrelated legacy nodes elsewhere in the project.
+
+The required relationship pattern follows the graph semantics above:
+
+- An `EVD-...` evidence node must have an incoming `supports` edge from an `analysis` node or a registered artifact node. If an analysis node is used, its active `derived_from`/`depends_on` ancestry must reach a registered `ART-...` node.
+- Each claim node must have an incoming `supports` edge from at least one evidence node.
+- Each figure/table node must have an incoming `illustrates` edge from at least one evidence-backed claim.
+- Each manuscript-passage node must have an incoming `described_by` edge from a figure/table or a `described_by`/`supports` edge from a claim.
+
+For every ART node reached through an evidence path, the evaluator reopens its record under `data/registry/artifacts/`, checks the record ID and safe project-relative file path, and recomputes the file size and SHA-256. A missing record, missing file, hash mismatch, missing typed edge or wrong upstream node type blocks reconciliation.
+
+A node may be CURRENT only when the upstream semantic node it relies on is also CURRENT: CURRENT evidence cannot rely on a STALE analysis/artifact; CURRENT claims cannot rely on STALE evidence; CURRENT figures/tables cannot rely on STALE claims; and CURRENT passages cannot rely on STALE claims/figures. Recompute and mark upstream evidence current before marking dependent claims, figures or passages current.
+
+This is a deterministic structural/provenance check, not a scientific-validity judgment. It verifies the relationships that were explicitly registered; it does not infer missing relationships from manuscript prose, prove that a cited dataset actually supports the interpretation, or decide whether a claim is true. The author remains responsible for confirming the scientific meaning and completeness of the evidence map.
+
+**Persistence boundary:** the repository currently defines `claim_record.schema.json` and `evidence_record.schema.json`, but does not yet provide a canonical append-only registry/API for those JSON record payloads. This evaluator therefore verifies EVD graph-node identity/type/edges and the registered ART record plus file bytes; it does not claim to validate a separate claim/evidence record payload against those two schemas. Adding that record registry is a distinct follow-up and should use the existing schemas rather than inventing parallel fields.
+
 ### Mark descendants STALE
 
 When an existing upstream input/result is replaced or corrected, run:

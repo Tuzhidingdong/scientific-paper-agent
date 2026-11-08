@@ -30,6 +30,7 @@ def _complete_opencode_stage(
     add_downstream: bool = False, declare_stale: bool = True,
     extra_changed_node_id: str | None = None, extra_changed_node_bound: bool = False,
     recompute_claim_after_stale: bool = False,
+    missing_claim_evidence_link: bool = False,
 ) -> None:
     import sys
 
@@ -86,16 +87,29 @@ def _complete_opencode_stage(
 
             graph = DependencyGraph(root)
             output_artifact_id = run["output_artifact_ids"][0]
+            graph.register_node("EVD-dependency-fixture", "evidence", change_request_id=request_id)
             graph.register_node("CLM-dependency-fixture", "claim", change_request_id=request_id)
+            graph.register_node("FIG-dependency-fixture", "figure_table", change_request_id=request_id)
             graph.register_node("TXT-dependency-fixture", "manuscript_passage", change_request_id=request_id)
             graph.add_edge(
-                output_artifact_id, "CLM-dependency-fixture",
-                edge_type="supports", reason="Fixture claim relies on this computed output.",
+                output_artifact_id, "EVD-dependency-fixture",
+                edge_type="supports", reason="Fixture evidence is grounded in this computed artifact.",
+                change_request_id=request_id,
+            )
+            if not missing_claim_evidence_link:
+                graph.add_edge(
+                    "EVD-dependency-fixture", "CLM-dependency-fixture",
+                    edge_type="supports", reason="Fixture evidence supports the manuscript claim.",
+                    change_request_id=request_id,
+                )
+            graph.add_edge(
+                "CLM-dependency-fixture", "FIG-dependency-fixture",
+                edge_type="illustrates", reason="Fixture figure illustrates the claim.",
                 change_request_id=request_id,
             )
             graph.add_edge(
-                "CLM-dependency-fixture", "TXT-dependency-fixture",
-                edge_type="supports", reason="Fixture manuscript passage relies on this claim.",
+                "FIG-dependency-fixture", "TXT-dependency-fixture",
+                edge_type="described_by", reason="Fixture passage describes the figure.",
                 change_request_id=request_id,
             )
             if declare_stale:
@@ -107,12 +121,18 @@ def _complete_opencode_stage(
                 stale_node_ids = [item["node_id"] for item in impacted]
                 if recompute_claim_after_stale:
                     graph.mark_current(
-                        "CLM-dependency-fixture",
-                        reason="The claim was recomputed after the upstream output changed.",
+                        "EVD-dependency-fixture",
+                        reason="The evidence was regenerated after the upstream output changed.",
                         verified_by="fixture",
                         change_request_id=request_id,
                     )
-                    changed_node_ids.append("CLM-dependency-fixture")
+                    graph.mark_current(
+                        "CLM-dependency-fixture",
+                        reason="The claim was recomputed from the refreshed evidence.",
+                        verified_by="fixture",
+                        change_request_id=request_id,
+                    )
+                    changed_node_ids.extend(["EVD-dependency-fixture", "CLM-dependency-fixture"])
         if not declare_changes:
             changed_node_ids = []
         if not declare_stale:
@@ -440,6 +460,11 @@ def test_dependency_reconciliation_updates_change_request_only_after_graph_match
     completed = next(item for item in status["stages"] if item["id"] == stage["id"])
     assert completed["gate_evaluation"]["evaluator_id"] == "evaluate_dependency_reconciliation"
     assert completed["gate_evaluation"]["outcome"] == "RECORDED"
+    provenance = completed["gate_evaluation"]["machine_checks"]["claim_evidence_figure_provenance"]
+    assert provenance["claim_ids_verified"] == ["CLM-dependency-fixture"]
+    assert provenance["figure_table_ids_verified"] == ["FIG-dependency-fixture"]
+    assert provenance["manuscript_passage_ids_verified"] == ["TXT-dependency-fixture"]
+    assert provenance["evidence_ids_verified"] == ["EVD-dependency-fixture"]
     assert request_record_path.read_bytes() == original_request_bytes
     request = ProjectState(root).get_change_request(request_id)
     assert len(request["registered_run_ids"]) == 1
@@ -452,9 +477,15 @@ def test_dependency_reconciliation_updates_change_request_only_after_graph_match
         request["registered_run_ids"][0],
         request["changed_artifact_ids"][0],
     ])
-    assert request["stale_node_ids"] == ["CLM-dependency-fixture", "TXT-dependency-fixture"]
+    assert request["stale_node_ids"] == [
+        "CLM-dependency-fixture", "EVD-dependency-fixture",
+        "FIG-dependency-fixture", "TXT-dependency-fixture",
+    ]
     assert request["stale_artifact_ids"] == []
-    assert request["dependency_impact"] == ["CLM-dependency-fixture", "TXT-dependency-fixture"]
+    assert request["dependency_impact"] == [
+        "CLM-dependency-fixture", "EVD-dependency-fixture",
+        "FIG-dependency-fixture", "TXT-dependency-fixture",
+    ]
 
 
 def test_dependency_reconciliation_accepts_node_recomputed_after_initial_stale_propagation(tmp_path: Path) -> None:
@@ -485,10 +516,39 @@ def test_dependency_reconciliation_accepts_node_recomputed_after_initial_stale_p
     assert request["changed_node_ids"] == sorted([
         request["registered_run_ids"][0],
         request["changed_artifact_ids"][0],
+        "EVD-dependency-fixture",
         "CLM-dependency-fixture",
     ])
-    assert request["stale_node_ids"] == ["TXT-dependency-fixture"]
-    assert request["dependency_impact"] == ["CLM-dependency-fixture", "TXT-dependency-fixture"]
+    assert request["stale_node_ids"] == ["FIG-dependency-fixture", "TXT-dependency-fixture"]
+    assert request["dependency_impact"] == [
+        "CLM-dependency-fixture", "EVD-dependency-fixture",
+        "FIG-dependency-fixture", "TXT-dependency-fixture",
+    ]
+
+
+def test_dependency_reconciliation_rejects_claim_without_evidence_support(tmp_path: Path) -> None:
+    root, request_id = _request(tmp_path)
+    manager = WorkflowManager(root)
+    manager.start(request_id)
+    _complete_opencode_stage(root, request_id)
+    _complete_opencode_stage(
+        root, request_id, add_downstream=True, missing_claim_evidence_link=True
+    )
+    _skip_interpretation_stage(root, request_id, manager)
+
+    stage = manager.status(request_id)["current_stage"]
+    evidence = _dependency_reconciliation_evidence(root, request_id)
+    with pytest.raises(WorkflowError, match="claim node has no incoming supports edge from an EVD evidence node"):
+        manager.complete_manual_stage(
+            request_id, stage_id=stage["id"], actor="antigravity",
+            reason="The fixture deliberately omits the claim evidence edge.",
+            evidence_file=evidence,
+        )
+    assert manager.status(request_id)["current_stage"]["status"] == "pending"
+    assert not any(
+        event.get("event_type") == "change_request_dependency_reconciliation_recorded"
+        for event in ProjectState(root).get_change_request(request_id)["event_history"]
+    )
 
 
 def test_dependency_reconciliation_blocks_when_worker_omits_computed_changed_nodes(tmp_path: Path) -> None:
