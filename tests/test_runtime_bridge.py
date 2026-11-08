@@ -70,6 +70,17 @@ def _write_test_manuscript_provenance(
         if paragraph.strip()
     ]
     assert paragraphs, "test manuscript package must contain at least one prose paragraph"
+    if "passage_bindings" not in package:
+        package["passage_bindings"] = [{
+            "passage_id": "TXT-" + hashlib.sha256(
+                f"{request_id}:{slot}:{index}".encode("utf-8")
+            ).hexdigest()[:20],
+            "slot": slot,
+            "paragraph_index": index,
+            "claim_ids": ["CLM-test-manuscript"],
+            "figure_ids": [],
+        } for slot, index, _ in paragraphs]
+        package_path.write_text(json.dumps(package), encoding="utf-8")
     source_file = root / "test-fixtures" / "manuscript-source.csv"
     source_file.parent.mkdir(parents=True, exist_ok=True)
     artifact_registry = root / "data" / "registry" / "artifacts"
@@ -97,7 +108,10 @@ def _write_test_manuscript_provenance(
             "evidence_id": evidence_id,
             "evidence_type": "derived_analysis",
             "description": "Test evidence linked to a registered source artifact.",
-            "source": {"path_or_identifier": source_node_id},
+            "source": {
+                "path_or_identifier": source_node_id,
+                "sha256": json.loads(artifact_path.read_text(encoding="utf-8"))["sha256"],
+            },
             "verification_status": "verified",
         }],
         "claim_records": [{
@@ -340,6 +354,8 @@ def test_worker_a_structured_content_package_is_composed_to_docx(tmp_path: Path)
     docx_record = next(item for item in composed if item["relative_path"].endswith(".docx"))
     assert docx_record["kind"] == "manuscript_content"
     assert docx_record["sha256"] != "0" * 64
+    passage_records = list((root / "data/registry/manuscript_records/passages").glob("TXT-*.json"))
+    assert passage_records, "Bridge must register persistent passage records for composed DOCX paragraphs"
     assert (root / docx_record["relative_path"]).is_file()
     assert (root / "templates/manuscript_templates/general_original_research_v1.docx").is_file()
 

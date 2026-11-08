@@ -86,3 +86,9 @@ smaf-manuscript-record --project-root <project> --change-request-id <CR-ID> regi
 The command creates the immutable passage records and `described_by` edges from each declared Claim/Figure to its passage. Each record stores the exact text and text hash, content-package and DOCX paths/hashes/sizes, bookmark, paragraph coordinates and declared links. Reconciliation re-hashes the package and DOCX, verifies the bookmark resolves to exactly one paragraph with the same text, and requires `claim_ids` and `figure_ids` to match every and only active incoming graph links. The passage's parent Claim/Figure records are also revalidated. A document edit requires a new DOCX/package version and new passage IDs; never overwrite registered records.
 
 `citation_ids` are preserved as author-supplied reference keys, not treated as verified DOI/reference records. This mechanism checks structural traceability and byte integrity, not citation authenticity, whether the citation supports the sentence, or scientific truth.
+
+### Bridge registration and standalone registration
+
+For a Worker A structured manuscript handoff, the Bridge registers the content/provenance pair after it composes the DOCX and completes deterministic content, formatting and template QC. The content package's `passage_bindings` must match the provenance sidecar's `paragraph_bindings` for every bound paragraph. The Bridge then creates immutable Passage records bound to the final DOCX and adds the graph links. Do not manually register the same Bridge-generated package a second time.
+
+For standalone/manual integration, `smaf-manuscript-register` also requires the final DOCX path (`--docx`) so Passage records are tied to the actual document. For a DOCX composed without the provenance sidecar workflow, use `smaf-manuscript-record register-passages`.

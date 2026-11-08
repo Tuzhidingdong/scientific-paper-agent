@@ -72,12 +72,14 @@ Example:
 ]
 ```
 
-The Composer inserts a stable Word bookmark into each bound paragraph. After the final DOCX has passed formatting/content QC, register all bound paragraphs in one operation:
+The Composer inserts a stable Word bookmark into each bound paragraph. In the normal Worker A Bridge workflow, the provenance sidecar's `paragraph_bindings` must match the content package's `passage_bindings` by slot, paragraph index and Claim IDs. The Bridge composes the DOCX, runs content/format/template QC, then automatically creates immutable `TXT-...` records and Change Request-owned `described_by` graph edges from the declared Claims and Figure/Tables before accepting the writing handoff. Do not run a second registration command for the same Bridge handoff.
+
+For a standalone DOCX composed outside the Bridge, register all bound paragraphs after QC:
 
 ```powershell
 smaf-manuscript-record --project-root <project> --change-request-id <CR-ID> register-passages --content-package <project-relative-package.json> --docx <project-relative-final.docx>
 ```
 
-This command creates immutable `TXT-...` records and `described_by` graph edges from every declared Claim and Figure/Table to the passage. Each record binds the exact paragraph text and SHA-256, package file and SHA-256, final DOCX file and SHA-256, stable bookmark, slot and paragraph coordinates. The final reconciliation gate rechecks all three files/locations and requires the record IDs to match every and only incoming graph links. Any later package or DOCX edit invalidates the record; compose and QC the revised document, then register new passage IDs rather than overwriting old records.
+Each record binds the exact paragraph text and SHA-256, package file and SHA-256, final DOCX file and SHA-256, stable bookmark, slot and paragraph coordinates. The final reconciliation gate rechecks all files/locations and requires the record IDs to match every and only incoming graph links. Any later package or DOCX edit invalidates the record; compose and QC the revised document, then register new passage IDs rather than overwriting old records.
 
 `citation_ids` preserve author-supplied reference keys as trace metadata. This structural layer does not resolve those keys against a publisher bibliography or judge whether a citation supports the sentence; reference authenticity and scientific adequacy remain separate checks.

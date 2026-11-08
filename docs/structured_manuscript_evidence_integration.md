@@ -7,8 +7,10 @@ contains canonical Claim and Evidence records and explicit graph bindings.
 ## Registration
 
 ```powershell
-smaf-manuscript-register --project-root <project> --change-request-id <CR-ID> --content-package <relative-path-to-file.manuscript.json> --provenance-package <relative-path-to-file.provenance.json>
+smaf-manuscript-register --project-root <project> --change-request-id <CR-ID> --content-package <relative-path-to-file.manuscript.json> --provenance-package <relative-path-to-file.provenance.json> --docx <relative-path-to-final.docx>
 ```
+
+The content package also contains `passage_bindings`: stable Passage IDs, slot/index, Claim IDs, Figure/Table IDs and optional citation keys. The sidecar's `paragraph_bindings` must match those slot/index/Claim ID relationships exactly.
 
 The sidecar contains:
 - `content_package`: exact project-relative package path and SHA-256;
@@ -19,11 +21,12 @@ The sidecar contains:
 The Bridge calls the same deterministic registration API after the structured DOCX
 has been composed and before it accepts the completed writing handoff. It checks
 package hashes, schemas, ID references, source-node types and paragraph bindings,
-then registers EVD records, CLM records, typed `supports` edges and deterministic
-manuscript-passage nodes. The content JSON is not modified, so the existing DOCX
-Composer contract remains stable. The CLI above is reserved for offline/manual
-registration outside a Bridge writing handoff; do not run it before the Bridge for the
-same package, because record IDs are immutable.
+then registers EVD/CLM records, typed `supports` edges and immutable TXT Passage
+records bound to the composed DOCX paragraph bookmarks, exact text, content-package
+hash and final DOCX hash. Claim/Figure-to-Passage edges are Change Request-owned
+`described_by` relationships. The content JSON is not modified during registration. The CLI above is reserved for offline/manual
+registration outside a Bridge writing handoff; do not run it for a package already
+registered by the Bridge, because record IDs are immutable.
 
 This first integration profile only accepts `supported` or `partially_supported`
 claims and requires supporting EVD records. Those EVD records must trace to registered

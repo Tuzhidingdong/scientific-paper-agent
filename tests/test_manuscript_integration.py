@@ -43,9 +43,19 @@ def _package(tmp_path: Path):
                 "The integrated signal increased after treatment."
             ]}],
         },
+        "passage_bindings": [{
+            "passage_id": "TXT-integration_001",
+            "slot": "results",
+            "paragraph_index": 0,
+            "claim_ids": ["CLM-integration-001"],
+            "figure_ids": [],
+        }],
     }
     content_path = root / "draft.manuscript.json"
     content_path.write_text(json.dumps(content), encoding="utf-8")
+    from smaf.manuscript.composer import compose_manuscript, create_structured_template
+    template = create_structured_template(root / "template.docx")
+    docx_path = compose_manuscript(content_path, template, root / "draft.docx")
     content_hash = hashlib.sha256(content_path.read_bytes()).hexdigest()
     provenance = {
         "schema_version": "1.0",
@@ -54,7 +64,7 @@ def _package(tmp_path: Path):
             "evidence_id": "EVD-integration-001",
             "evidence_type": "derived_analysis",
             "description": "Integrated signal area from the supplied source data.",
-            "source": {"path_or_identifier": source_node_id},
+            "source": {"path_or_identifier": source_node_id, "sha256": artifact_record["sha256"]},
             "extraction_or_analysis_method": "Trapezoidal integration",
             "units": "a.u.",
             "verification_status": "verified",
@@ -74,16 +84,17 @@ def _package(tmp_path: Path):
     }
     sidecar = root / "draft.provenance.json"
     sidecar.write_text(json.dumps(provenance), encoding="utf-8")
-    return root, request["request_id"], content_path, sidecar, provenance
+    return root, request["request_id"], content_path, sidecar, provenance, docx_path
 
 
 def test_registers_manuscript_package_and_links_source_evidence_claim_and_passage(tmp_path: Path):
-    root, request_id, content, sidecar, provenance = _package(tmp_path)
+    root, request_id, content, sidecar, provenance, docx = _package(tmp_path)
     source_node_id = provenance["evidence_sources"][0]["source_node_id"]
     result = register_manuscript_package(
         root, change_request_id=request_id,
         content_relative_path="draft.manuscript.json",
         provenance_relative_path="draft.provenance.json",
+        docx_relative_path="draft.docx",
     )
     assert result["claim_ids_registered"] == ["CLM-integration-001"]
     assert result["evidence_ids_registered"] == ["EVD-integration-001"]
@@ -92,25 +103,27 @@ def test_registers_manuscript_package_and_links_source_evidence_claim_and_passag
     edges = graph.list_edges()
     assert any(e["upstream_id"] == source_node_id and e["downstream_id"] == "EVD-integration-001" and e["edge_type"] == "supports" for e in edges)
     assert any(e["upstream_id"] == "EVD-integration-001" and e["downstream_id"] == "CLM-integration-001" and e["edge_type"] == "supports" for e in edges)
-    assert any(e["upstream_id"] == "CLM-integration-001" and e["downstream_id"] == result["passage_ids_registered"][0] and e["edge_type"] == "supports" for e in edges)
+    assert any(e["upstream_id"] == "CLM-integration-001" and e["downstream_id"] == result["passage_ids_registered"][0] and e["edge_type"] == "described_by" for e in edges)
+    assert (root / "data/registry/manuscript_records/passages/TXT-integration_001.json").is_file()
     event = root / "data/registry/manuscript_records/package_events" / f"{result['package_event_id']}.json"
     assert event.is_file()
 
 
 def test_rejects_content_package_hash_mismatch_before_any_registration(tmp_path: Path):
-    root, request_id, content, sidecar, _ = _package(tmp_path)
+    root, request_id, content, sidecar, _, docx = _package(tmp_path)
     content.write_text(content.read_text(encoding="utf-8").replace("increased", "decreased"), encoding="utf-8")
     with pytest.raises(ManuscriptIntegrationError, match="exact manuscript content package path/hash"):
         register_manuscript_package(
             root, change_request_id=request_id,
             content_relative_path="draft.manuscript.json",
             provenance_relative_path="draft.provenance.json",
+            docx_relative_path="draft.docx",
         )
     assert not (root / "data/registry/manuscript_records/claims/CLM-integration-001.json").exists()
 
 
 def test_rejects_unregistered_or_wrong_type_evidence_sources_before_any_registration(tmp_path: Path):
-    root, request_id, content, sidecar, provenance = _package(tmp_path)
+    root, request_id, content, sidecar, provenance, docx = _package(tmp_path)
     provenance["evidence_sources"][0]["source_node_id"] = "NOT-REGISTERED"
     sidecar.write_text(json.dumps(provenance), encoding="utf-8")
     with pytest.raises(ManuscriptIntegrationError, match="existing registered ART/analysis"):
@@ -118,12 +131,13 @@ def test_rejects_unregistered_or_wrong_type_evidence_sources_before_any_registra
             root, change_request_id=request_id,
             content_relative_path="draft.manuscript.json",
             provenance_relative_path="draft.provenance.json",
+            docx_relative_path="draft.docx",
         )
     assert not (root / "data/registry/manuscript_records/evidence/EVD-integration-001.json").exists()
 
 
 def test_rejects_claim_with_missing_evidence_reference(tmp_path: Path):
-    root, request_id, content, sidecar, provenance = _package(tmp_path)
+    root, request_id, content, sidecar, provenance, docx = _package(tmp_path)
     provenance["claim_records"][0]["supporting_evidence_ids"] = ["EVD-missing"]
     sidecar.write_text(json.dumps(provenance), encoding="utf-8")
     with pytest.raises(ManuscriptIntegrationError, match="evidence absent"):
@@ -131,11 +145,12 @@ def test_rejects_claim_with_missing_evidence_reference(tmp_path: Path):
             root, change_request_id=request_id,
             content_relative_path="draft.manuscript.json",
             provenance_relative_path="draft.provenance.json",
+            docx_relative_path="draft.docx",
         )
 
 
 def test_rejects_paragraph_binding_to_unknown_claim(tmp_path: Path):
-    root, request_id, content, sidecar, provenance = _package(tmp_path)
+    root, request_id, content, sidecar, provenance, docx = _package(tmp_path)
     provenance["paragraph_bindings"][0]["claim_ids"] = ["CLM-missing"]
     sidecar.write_text(json.dumps(provenance), encoding="utf-8")
     with pytest.raises(ManuscriptIntegrationError, match="unknown claims"):
@@ -143,4 +158,24 @@ def test_rejects_paragraph_binding_to_unknown_claim(tmp_path: Path):
             root, change_request_id=request_id,
             content_relative_path="draft.manuscript.json",
             provenance_relative_path="draft.provenance.json",
+            docx_relative_path="draft.docx",
         )
+
+
+
+def test_rejects_content_passage_claim_mapping_that_differs_from_sidecar(tmp_path: Path):
+    root, request_id, content, sidecar, provenance, docx = _package(tmp_path)
+    package = json.loads(content.read_text(encoding="utf-8"))
+    package["passage_bindings"][0]["claim_ids"] = ["CLM-other"]
+    content.write_text(json.dumps(package), encoding="utf-8")
+    provenance["content_package"]["sha256"] = hashlib.sha256(content.read_bytes()).hexdigest()
+    sidecar.write_text(json.dumps(provenance), encoding="utf-8")
+    with pytest.raises(ManuscriptIntegrationError, match="content passage Claim IDs differ"):
+        register_manuscript_package(
+            root,
+            change_request_id=request_id,
+            content_relative_path="draft.manuscript.json",
+            provenance_relative_path="draft.provenance.json",
+            docx_relative_path="draft.docx",
+        )
+    assert not (root / "data/registry/manuscript_records/claims/CLM-integration-001.json").exists()

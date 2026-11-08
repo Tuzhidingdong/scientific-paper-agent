@@ -81,8 +81,9 @@ def register_manuscript_package(
     change_request_id: str,
     content_relative_path: str,
     provenance_relative_path: str,
+    docx_relative_path: str,
 ) -> dict[str, Any]:
-    """Validate and register one manuscript JSON + provenance sidecar pair."""
+    """Validate and register one content/provenance/DOCX package with immutable passage lineage."""
     root = Path(project_root).expanduser().resolve()
     if not root.is_dir():
         raise NotADirectoryError(root)
@@ -95,6 +96,7 @@ def register_manuscript_package(
 
     content_path = _project_file(root, content_relative_path)
     provenance_path = _project_file(root, provenance_relative_path)
+    docx_path = _project_file(root, docx_relative_path)
     try:
         content = json.loads(content_path.read_text(encoding="utf-8"))
         provenance = json.loads(provenance_path.read_text(encoding="utf-8"))
@@ -176,9 +178,46 @@ def register_manuscript_package(
             f"every registered claim must be bound to manuscript text; unbound claims: {sorted(claim_ids - bound_claim_ids)}"
         )
 
+    content_passages = content.get("passage_bindings", [])
+    if not isinstance(content_passages, list) or not content_passages:
+        raise ManuscriptIntegrationError(
+            "content package must declare passage_bindings for every provenance-bound paragraph"
+        )
+    passage_map: dict[tuple[str, int], dict[str, Any]] = {}
+    for binding in content_passages:
+        key = (binding["slot"], binding["paragraph_index"])
+        if key in passage_map:
+            raise ManuscriptIntegrationError(f"duplicate content passage binding: {key}")
+        if set(binding["claim_ids"]) != claims_by_paragraph.get(key, set()):
+            raise ManuscriptIntegrationError(
+                f"content passage Claim IDs differ from provenance paragraph binding: {key}"
+            )
+        passage_map[key] = binding
+    if set(passage_map) != set(claims_by_paragraph):
+        raise ManuscriptIntegrationError(
+            "content passage_bindings must match every and only provenance paragraph binding"
+        )
+
     graph = DependencyGraph(root)
     node_map = {node["node_id"]: node for node in graph.list_nodes()}
     allowed_sources = {"source_artifact", "derived_artifact", "analysis"}
+    passage_registry = root / "data" / "registry" / "manuscript_records" / "passages"
+    for binding in content_passages:
+        passage_id = binding["passage_id"]
+        if (
+            passage_id in node_map
+            or (passage_registry / f"{passage_id}.json").exists()
+            or (passage_registry / f"{passage_id}.json").is_symlink()
+        ):
+            raise ManuscriptIntegrationError(
+                f"immutable Passage ID already exists; use a new ID: {passage_id}"
+            )
+        for figure_id in binding["figure_ids"]:
+            node = node_map.get(figure_id)
+            if node is None or node.get("node_type") != "figure_table":
+                raise ManuscriptIntegrationError(
+                    f"paragraph binding references an unregistered Figure/Table node: {figure_id}"
+                )
     for evidence_id, source_ids in sources.items():
         for source_id in source_ids:
             node = node_map.get(source_id)
@@ -243,26 +282,20 @@ def register_manuscript_package(
             )
             edge_count += 1
 
-    passage_ids = []
-    content_hash = _hash(content_path)
-    for (slot, paragraph_index), linked_claims in sorted(claims_by_paragraph.items()):
-        token = hashlib.sha256(
-            f"{content_hash}:{slot}:{paragraph_index}".encode("utf-8")
-        ).hexdigest()[:20]
-        passage_id = f"TXT-{token}"
-        graph.register_node(
-            passage_id, "manuscript_passage",
-            label=f"{slot} paragraph {paragraph_index + 1}",
-            change_request_id=change_request_id,
+    from smaf.project.records import register_passages_from_manuscript
+    try:
+        passage_result = register_passages_from_manuscript(
+            root, content_path, docx_path, change_request_id=change_request_id
         )
-        for claim_id in sorted(linked_claims):
-            graph.add_edge(
-                claim_id, passage_id, edge_type="supports",
-                reason="Paragraph binding declared by manuscript provenance package.",
-                change_request_id=change_request_id,
-            )
-            edge_count += 1
-        passage_ids.append(passage_id)
+    except ManuscriptRecordError as exc:
+        raise ManuscriptIntegrationError(
+            f"persistent manuscript passage registration failed: {exc}"
+        ) from exc
+    passage_ids = [
+        item["record"]["record_id"] for item in passage_result["passages"]
+    ]
+    edge_count += sum(len(item["edge_ids"]) for item in passage_result["passages"])
+    content_hash = _hash(content_path)
 
     from smaf.project.claim_provenance import (
         ClaimEvidenceProvenanceError,
@@ -280,6 +313,20 @@ def register_manuscript_package(
     except ClaimEvidenceProvenanceError as exc:
         raise ManuscriptIntegrationError(
             f"registered manuscript provenance failed graph/source verification: {exc}"
+        ) from exc
+    try:
+        from smaf.project.records import verify_registered_manuscript_records
+
+        persistent_record_checks = verify_registered_manuscript_records(
+            root,
+            node_records={item["node_id"]: item for item in all_nodes},
+            relevant_node_ids=set(evidence_ids) | set(claim_ids) | set(passage_ids)
+            | {figure_id for binding in content_passages for figure_id in binding["figure_ids"]},
+            active_edges=graph.list_edges(),
+        )
+    except ManuscriptRecordError as exc:
+        raise ManuscriptIntegrationError(
+            f"persistent claim/evidence/figure/passage record verification failed: {exc}"
         ) from exc
 
     event_root = root / "data" / "registry" / "manuscript_records" / "package_events"
@@ -317,6 +364,7 @@ def register_manuscript_package(
         "evidence_ids_registered": sorted(evidence_ids),
         "passage_ids_registered": sorted(passage_ids),
         "dependency_edges_added_or_reused": edge_count,
+        "persistent_record_checks": persistent_record_checks,
         "package_event_id": event_id,
     }
 
@@ -327,6 +375,7 @@ def main() -> int:
     parser.add_argument("--change-request-id", required=True)
     parser.add_argument("--content-package", required=True)
     parser.add_argument("--provenance-package", required=True)
+    parser.add_argument("--docx", required=True)
     args = parser.parse_args()
     try:
         result = register_manuscript_package(
@@ -334,6 +383,7 @@ def main() -> int:
             change_request_id=args.change_request_id,
             content_relative_path=args.content_package,
             provenance_relative_path=args.provenance_package,
+            docx_relative_path=args.docx,
         )
     except (OSError, ValueError, ManuscriptRecordError) as exc:
         parser.exit(2, f"error: {exc}\n")

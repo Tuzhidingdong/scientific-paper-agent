@@ -404,11 +404,38 @@ def _compose_structured_manuscript_outputs(
         if output_path.exists():
             raise FileExistsError(f"MANUSCRIPT_COMPOSER_GATE: refusing to overwrite {relative_output}")
         compose_manuscript(package_path, template, output_path)
+        from smaf.manuscript.formatting import audit_document, audit_manuscript_content
+        from smaf.manuscript.composer import audit_docx_template_conformance
+
+        content_report = audit_manuscript_content(
+            output_path, document["document_class"],
+            contract.get("requested_components", []), document.get("article_type", "unknown"),
+        )
+        formatting_report = audit_document(
+            output_path, document["document_class"], contract.get("requested_components", [])
+        )
+        template_report = audit_docx_template_conformance(output_path, template)
+        if (
+            content_report.get("status") != "PASS"
+            or formatting_report.get("status") != "PASS_WITH_VISUAL_REVIEW"
+            or template_report.get("status") != "PASS"
+        ):
+            output_path.unlink(missing_ok=True)
+            details = (
+                content_report.get("errors", [])
+                + [item.get("detail", "") for item in formatting_report.get("checks", []) if item.get("status") == "FAIL"]
+                + template_report.get("errors", [])
+            )
+            raise PermissionError(
+                "MANUSCRIPT_COMPOSER_GATE: DOCX failed deterministic QC before provenance registration: "
+                + "; ".join(item for item in details if item)
+            )
         register_manuscript_package(
             project_root,
             change_request_id=request_id,
             content_relative_path=item["relative_path"],
             provenance_relative_path=provenance_relative,
+            docx_relative_path=relative_output,
         )
         result.append({
             "kind": "manuscript_content",
