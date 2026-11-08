@@ -99,13 +99,22 @@ components:
     must_not: [claim_scientific_validity_from_worker_evidence, authenticate_author_identity, invent_runtime_gate_definitions]
   - id: computational_provenance_registry
     layer: deterministic_execution
-    type: machine_registry
-    sources: [src/smaf/project/computational_provenance.py, schemas/computational_run.schema.json, schemas/computational_run_manifest.schema.json, src/smaf/project/registry.py, src/smaf/project/dependencies.py, src/smaf/runtime/gates.py]
+    type: execution_runtime
+    sources: [src/smaf/project/computational_provenance.py, schemas/computational_run.schema.json, schemas/computational_run_manifest.schema.json, src/smaf/project/registry.py, src/smaf/project/dependencies.py, src/smaf/project/state.py, src/smaf/runtime/gates.py]
     status: active
     owner: opencode_and_python
     decision_authority: deterministic_code
-    owns: [completed_run_metadata, script_and_input_output_hashes, immutable_derived_output_copies, computational_dependency_edges]
+    owns: [completed_run_metadata, script_and_input_output_hashes, immutable_derived_output_copies, computational_dependency_edges, change_request_binding]
     must_not: [execute_scientific_commands, claim_computational_execution_authenticity, determine_scientific_validity]
+  - id: dependency_reconciliation
+    layer: workflow_control
+    type: deterministic_gateway
+    sources: [src/smaf/runtime/gates.py, src/smaf/runtime/workflow.py, src/smaf/project/state.py, src/smaf/project/dependencies.py, architecture/gate_evaluator_registry.yaml, schemas/change_request.schema.json]
+    status: active
+    owner: python
+    decision_authority: deterministic_code
+    owns: [reconcile_collected_worker_node_claims, verify_current_changed_nodes, verify_stale_descendant_propagation, append_change_request_dependency_summary]
+    must_not: [infer_scientific_dependencies, claim_scientific_validity, silently_create_missing_dependency_edges]
   - id: runtime_bridge
     layer: workflow_control
     type: deterministic_gateway

@@ -199,6 +199,7 @@
       "type": "object",
       "required": [
         "computational_run_id",
+        "change_request_id",
         "script_relative_path",
         "script_sha256",
         "command_argv",
@@ -246,6 +247,10 @@
             "type": "string",
             "pattern": "^ART-[A-Za-z0-9._-]+$"
           }
+        },
+        "change_request_id": {
+          "type": "string",
+          "pattern": "^CR-[A-Za-z0-9._-]+$"
         }
       },
       "additionalProperties": false

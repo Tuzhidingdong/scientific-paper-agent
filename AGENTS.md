@@ -9,7 +9,7 @@ SMAF responsibilities and task routes are designed by human maintainers before r
 
 Agents must not reassign components, invent routes, create task types, omit required workflow stages, or weaken hard rules. Antigravity may map user intent only to a registered Change Request type. A request that does not fit a registered route must be mapped safely or blocked for author input; `other` is not a wildcard dispatch route. The registry's implementation-status fields are authoritative: a design target must never be described as an implemented runtime gate.
 
-For every workflow stage, use `architecture/gate_evaluator_registry.yaml` as the only gate-to-evaluator mapping. New protocol 1.2 completed handoffs require structured `--gate-evidence-file` data conforming to `schemas/gate_evidence.schema.json`. Worker evidence may only be reported as `EVIDENCE_RECORDED`; it is not a scientific-validity pass. `NEEDS_AUTHOR`, `UNVERIFIABLE` and `FAIL` do not advance a stage. Only registered Python/Bridge evaluators may emit machine `PASS`. The project workspace, Data Registry integrity and inventory-completeness gate checks read local project files/records during collection; Worker claims cannot override these evaluators. Do not write ad hoc gate logic or reinterpret evaluator outcomes.
+For every workflow stage, use `architecture/gate_evaluator_registry.yaml` as the only gate-to-evaluator mapping. New protocol 1.2 completed handoffs require structured `--gate-evidence-file` data conforming to `schemas/gate_evidence.schema.json`. Worker evidence may only be reported as `EVIDENCE_RECORDED`; it is not a scientific-validity pass. `NEEDS_AUTHOR`, `UNVERIFIABLE` and `FAIL` do not advance a stage. Only registered Python/Bridge evaluators may emit machine `PASS`. The project workspace, Data Registry integrity, inventory-completeness and computational-provenance gate checks read local project files/records during collection; Worker claims cannot override these evaluators. The final dependency-reconciliation control gate reopens collected Bridge results, verifies the Change Request-bound run/artifact nodes and actual dependency graph, checks CURRENT/STALE propagation, and appends the accepted reconciliation to Change Request history. Do not write ad hoc gate logic or reinterpret evaluator outcomes.
 
 
 ## Mission boundary
@@ -53,9 +53,9 @@ Every Change Request follows `architecture/task_workflow_registry.yaml`. Before 
 ## Orchestration
 - Read manuscript-project-management before acting on a project request.
 - Use smaf-change create to capture a scoped request and base metadata snapshot; use smaf-change show/list to resume; use smaf-change transition to append task results.
-- Use smaf-dependency to register stable graph nodes and explicit upstream/downstream edges. Run smaf-impact after an existing upstream dependency changes.
+- Use smaf-dependency to register stable graph nodes and explicit upstream/downstream edges. For every node/edge/current-state event created by a Change Request, pass `--request-id CR-...`; run `smaf-impact --change-request-id CR-...` after an existing upstream dependency changes so STALE events are tied to the same request.
 - Only mark a stale output CURRENT after it has actually been recomputed/revised and checked against current inputs. Record the reason and verifier.
-- The graph is explicit, not inferred. Report incomplete impact when dependencies are missing or uncertain.
+- The graph is explicit, not inferred. Report incomplete impact when dependencies are missing or uncertain. Before completing `register_outputs_and_dependencies`, make collected Bridge results declare all changed node IDs and the exact downstream stale IDs; the final control gate verifies these claims against graph state and records them in the Change Request.
 - Reuse current outputs unaffected by the request; re-compute only affected dependencies.
 - Worker A alone writes manuscript content. B and C write reports only. Never let multiple workers edit the same artifact concurrently.
 - Use the existing Worker Manager as the execution backend for Worker A/B/C; do not create a parallel job/session database in SMAF.
@@ -70,7 +70,7 @@ Every Change Request follows `architecture/task_workflow_registry.yaml`. Before 
 - Give workers artifact IDs, file paths and concise task contracts, not entire chat histories or huge arrays.
 - Before building a parser/converter, inspect integrations/tool_registry.json and docs/third_party_tools_audit.md; prefer REUSE/WRAP over BUILD.
 - Record tool/model versions, task inputs/outputs, decisions and dependency changes.
-- After an already-completed script-based computation, register its script, command arguments, registered input artifact IDs, parameters, software versions and output paths with `smaf-computation register`; include the returned run-record JSON in the Bridge output manifest. This command does not execute the recorded command: it hashes inputs/scripts/outputs, creates immutable `data/derived/` copies and dependency edges. The machine gate verifies persisted records and bytes, not that execution genuinely occurred or that results are scientifically correct.
+- After an already-completed script-based computation, register the active `change_request_id`, script, command arguments, registered input artifact IDs, parameters, software versions and output paths with `smaf-computation register`; include the returned run-record JSON in the Bridge output manifest. This command does not execute the recorded command: it hashes inputs/scripts/outputs, creates immutable `data/derived/` copies and dependency edges. The machine gate verifies persisted records and bytes, not that execution genuinely occurred or that results are scientifically correct.
 - Preserve Worker C's explicit exclusion of AI-use/disclosure assessment; do not reintroduce it indirectly through academic-baseline checks.
 
 ## Academic baseline

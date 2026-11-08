@@ -25,7 +25,12 @@ def _request(tmp_path: Path, task_type: str = "data_analysis") -> tuple[Path, st
     return root, request["request_id"]
 
 
-def _complete_opencode_stage(root: Path, request_id: str) -> None:
+def _complete_opencode_stage(
+    root: Path, request_id: str, *, declare_changes: bool = True,
+    add_downstream: bool = False, declare_stale: bool = True,
+    extra_changed_node_id: str | None = None, extra_changed_node_bound: bool = False,
+    recompute_claim_after_stale: bool = False,
+) -> None:
     import sys
 
     from smaf.project.computational_provenance import ComputationalRunRegistry
@@ -41,6 +46,8 @@ def _complete_opencode_stage(root: Path, request_id: str) -> None:
     stage_gate = receipt["workflow"]["stage_gate"]
     output = root / "analysis" / f"{stage_id}.json"
     output.parent.mkdir(parents=True, exist_ok=True)
+    changed_node_ids: list[str] = []
+    stale_node_ids: list[str] = []
 
     if stage_gate == "script_parameters_software_version_and_output_hashes_are_recorded":
         registry = DataRegistry(root)
@@ -56,6 +63,7 @@ def _complete_opencode_stage(root: Path, request_id: str) -> None:
         source_output = root / "analysis" / "workflow_fixture_computation.csv"
         source_output.write_text("x,y\\n1,2\\n", encoding="utf-8")
         run = ComputationalRunRegistry(root).register({
+            "change_request_id": request_id,
             "script_relative_path": "scripts/workflow_fixture_computation.py",
             "command_argv": ["python", "scripts/workflow_fixture_computation.py"],
             "input_artifact_ids": [artifacts[0]["artifact_id"]],
@@ -63,6 +71,52 @@ def _complete_opencode_stage(root: Path, request_id: str) -> None:
             "software_versions": {"python": sys.version.split()[0]},
             "output_paths": ["analysis/workflow_fixture_computation.csv"],
         })
+        changed_node_ids = [run["run_id"], *run["output_artifact_ids"]]
+        if extra_changed_node_id is not None:
+            from smaf.project.dependencies import DependencyGraph
+
+            DependencyGraph(root).register_node(
+                extra_changed_node_id,
+                "claim",
+                change_request_id=request_id if extra_changed_node_bound else None,
+            )
+            changed_node_ids.append(extra_changed_node_id)
+        if add_downstream:
+            from smaf.project.dependencies import DependencyGraph
+
+            graph = DependencyGraph(root)
+            output_artifact_id = run["output_artifact_ids"][0]
+            graph.register_node("CLM-dependency-fixture", "claim", change_request_id=request_id)
+            graph.register_node("TXT-dependency-fixture", "manuscript_passage", change_request_id=request_id)
+            graph.add_edge(
+                output_artifact_id, "CLM-dependency-fixture",
+                edge_type="supports", reason="Fixture claim relies on this computed output.",
+                change_request_id=request_id,
+            )
+            graph.add_edge(
+                "CLM-dependency-fixture", "TXT-dependency-fixture",
+                edge_type="supports", reason="Fixture manuscript passage relies on this claim.",
+                change_request_id=request_id,
+            )
+            if declare_stale:
+                impacted = graph.propagate_stale(
+                    output_artifact_id,
+                    reason="Fixture recomputation changed an upstream result.",
+                    change_request_id=request_id,
+                )
+                stale_node_ids = [item["node_id"] for item in impacted]
+                if recompute_claim_after_stale:
+                    graph.mark_current(
+                        "CLM-dependency-fixture",
+                        reason="The claim was recomputed after the upstream output changed.",
+                        verified_by="fixture",
+                        change_request_id=request_id,
+                    )
+                    changed_node_ids.append("CLM-dependency-fixture")
+        if not declare_changes:
+            changed_node_ids = []
+        if not declare_stale:
+            stale_node_ids = []
         output = root / run["relative_path"]
         output_kind = "other"
     else:
@@ -89,9 +143,58 @@ def _complete_opencode_stage(root: Path, request_id: str) -> None:
         status="completed",
         summary="Deterministic stage completed.",
         output_files=[f"{output_kind}={output.relative_to(root).as_posix()}"],
+        changed_node_ids=changed_node_ids,
+        stale_node_ids=stale_node_ids,
         gate_evidence_file=evidence_path,
     )
     bridge.collect(receipt["handoff_id"])
+
+
+def _skip_interpretation_stage(root: Path, request_id: str, manager: WorkflowManager) -> None:
+    status = manager.status(request_id)
+    stage = status["current_stage"]
+    assert stage["id"] == "scientific_interpretation"
+    request_path = root / "tasks" / "change_requests" / "records" / f"{request_id}.json"
+    evidence_path = root / "decisions" / "skip_scientific_interpretation.json"
+    evidence_path.parent.mkdir(parents=True, exist_ok=True)
+    evidence_path.write_text(json.dumps({
+        "condition_id": stage["when"],
+        "condition_result": False,
+        "evaluated_by": "antigravity",
+        "basis": "The fixture tests deterministic computation and dependency reconciliation only.",
+        "source_refs": [{
+            "relative_path": request_path.relative_to(root).as_posix(),
+            "sha256": hashlib.sha256(request_path.read_bytes()).hexdigest(),
+        }],
+    }), encoding="utf-8")
+    manager.skip_optional_stage(
+        request_id,
+        stage_id=stage["id"],
+        reason="The fixture does not request scientific interpretation.",
+        condition_false=True,
+        evidence_file=evidence_path,
+    )
+
+
+def _dependency_reconciliation_evidence(root: Path, request_id: str, *, include_refs: bool = True) -> Path:
+    run_paths = sorted((root / "data/registry/computations/runs").glob("RUN-*.json"))
+    refs = []
+    if include_refs:
+        for path in run_paths:
+            refs.append({
+                "relative_path": path.relative_to(root).as_posix(),
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            })
+    evidence_path = root / "decisions" / "dependency_reconciliation.json"
+    evidence_path.parent.mkdir(parents=True, exist_ok=True)
+    evidence_path.write_text(json.dumps({
+        "gate_id": "derived_artifacts_and_real_dependency_edges_are_registered",
+        "kind": "control_attestation",
+        "outcome": "RECORDED",
+        "basis": "The collected computation, registered outputs, graph edges and stale propagation were inspected.",
+        "evidence_refs": refs,
+    }), encoding="utf-8")
+    return evidence_path
 
 
 def test_workflow_run_is_a_frozen_snapshot_and_events_are_append_only(tmp_path: Path) -> None:
@@ -310,3 +413,162 @@ def test_runtime_registry_rejects_invalid_actor_mode_and_optional_condition():
             manager._validate_registry()
     finally:
         manager.registry = original
+
+
+def test_dependency_reconciliation_updates_change_request_only_after_graph_matches(tmp_path: Path) -> None:
+    root, request_id = _request(tmp_path)
+    manager = WorkflowManager(root)
+    manager.start(request_id)
+    _complete_opencode_stage(root, request_id)
+    _complete_opencode_stage(root, request_id, add_downstream=True)
+    _skip_interpretation_stage(root, request_id, manager)
+
+    request_record_path = root / "tasks/change_requests/records" / f"{request_id}.json"
+    original_request_bytes = request_record_path.read_bytes()
+    stage = manager.status(request_id)["current_stage"]
+    assert stage["id"] == "register_outputs_and_dependencies"
+    evidence = _dependency_reconciliation_evidence(root, request_id)
+    status = manager.complete_manual_stage(
+        request_id,
+        stage_id=stage["id"],
+        actor="antigravity",
+        reason="The computed artifact lineage and downstream stale state were reconciled.",
+        evidence_file=evidence,
+    )
+
+    assert status["current_stage"] is None
+    completed = next(item for item in status["stages"] if item["id"] == stage["id"])
+    assert completed["gate_evaluation"]["evaluator_id"] == "evaluate_dependency_reconciliation"
+    assert completed["gate_evaluation"]["outcome"] == "RECORDED"
+    assert request_record_path.read_bytes() == original_request_bytes
+    request = ProjectState(root).get_change_request(request_id)
+    assert len(request["registered_run_ids"]) == 1
+    assert any(
+        event.get("event_type") == "change_request_dependency_reconciliation_recorded"
+        for event in request["event_history"]
+    )
+    assert len(request["changed_artifact_ids"]) == 1
+    assert request["changed_node_ids"] == sorted([
+        request["registered_run_ids"][0],
+        request["changed_artifact_ids"][0],
+    ])
+    assert request["stale_node_ids"] == ["CLM-dependency-fixture", "TXT-dependency-fixture"]
+    assert request["stale_artifact_ids"] == []
+    assert request["dependency_impact"] == ["CLM-dependency-fixture", "TXT-dependency-fixture"]
+
+
+def test_dependency_reconciliation_accepts_node_recomputed_after_initial_stale_propagation(tmp_path: Path) -> None:
+    root, request_id = _request(tmp_path)
+    manager = WorkflowManager(root)
+    manager.start(request_id)
+    _complete_opencode_stage(root, request_id)
+    _complete_opencode_stage(
+        root,
+        request_id,
+        add_downstream=True,
+        recompute_claim_after_stale=True,
+    )
+    _skip_interpretation_stage(root, request_id, manager)
+
+    stage = manager.status(request_id)["current_stage"]
+    evidence = _dependency_reconciliation_evidence(root, request_id)
+    status = manager.complete_manual_stage(
+        request_id,
+        stage_id=stage["id"],
+        actor="antigravity",
+        reason="The downstream claim was recomputed after the original stale propagation.",
+        evidence_file=evidence,
+    )
+    request = ProjectState(root).get_change_request(request_id)
+
+    assert status["current_stage"] is None
+    assert request["changed_node_ids"] == sorted([
+        request["registered_run_ids"][0],
+        request["changed_artifact_ids"][0],
+        "CLM-dependency-fixture",
+    ])
+    assert request["stale_node_ids"] == ["TXT-dependency-fixture"]
+    assert request["dependency_impact"] == ["CLM-dependency-fixture", "TXT-dependency-fixture"]
+
+
+def test_dependency_reconciliation_blocks_when_worker_omits_computed_changed_nodes(tmp_path: Path) -> None:
+    root, request_id = _request(tmp_path)
+    manager = WorkflowManager(root)
+    manager.start(request_id)
+    _complete_opencode_stage(root, request_id)
+    _complete_opencode_stage(root, request_id, declare_changes=False)
+    _skip_interpretation_stage(root, request_id, manager)
+
+    stage = manager.status(request_id)["current_stage"]
+    evidence = _dependency_reconciliation_evidence(root, request_id)
+    with pytest.raises(WorkflowError, match="do not declare all computed run/output nodes"):
+        manager.complete_manual_stage(
+            request_id, stage_id=stage["id"], actor="antigravity",
+            reason="A deliberately incomplete changed-node declaration.",
+            evidence_file=evidence,
+        )
+    assert manager.status(request_id)["current_stage"]["status"] == "pending"
+    assert ProjectState(root).get_change_request(request_id)["registered_run_ids"] == []
+
+
+def test_dependency_reconciliation_blocks_when_downstream_nodes_are_not_stale(tmp_path: Path) -> None:
+    root, request_id = _request(tmp_path)
+    manager = WorkflowManager(root)
+    manager.start(request_id)
+    _complete_opencode_stage(root, request_id)
+    _complete_opencode_stage(root, request_id, add_downstream=True, declare_stale=False)
+    _skip_interpretation_stage(root, request_id, manager)
+
+    stage = manager.status(request_id)["current_stage"]
+    evidence = _dependency_reconciliation_evidence(root, request_id)
+    with pytest.raises(WorkflowError, match="was not marked STALE"):
+        manager.complete_manual_stage(
+            request_id, stage_id=stage["id"], actor="antigravity",
+            reason="A deliberately incomplete stale propagation.",
+            evidence_file=evidence,
+        )
+
+
+
+def test_dependency_reconciliation_rejects_changed_nodes_unbound_to_current_request(tmp_path: Path) -> None:
+    root, request_id = _request(tmp_path)
+    manager = WorkflowManager(root)
+    manager.start(request_id)
+    _complete_opencode_stage(root, request_id)
+    _complete_opencode_stage(
+        root,
+        request_id,
+        extra_changed_node_id="CLM-unbound-to-request",
+        extra_changed_node_bound=False,
+    )
+    _skip_interpretation_stage(root, request_id, manager)
+
+    stage = manager.status(request_id)["current_stage"]
+    evidence = _dependency_reconciliation_evidence(root, request_id)
+    with pytest.raises(WorkflowError, match="no registration/CURRENT event bound"):
+        manager.complete_manual_stage(
+            request_id,
+            stage_id=stage["id"],
+            actor="antigravity",
+            reason="A deliberately unbound changed-node declaration.",
+            evidence_file=evidence,
+        )
+    assert ProjectState(root).get_change_request(request_id)["registered_run_ids"] == []
+
+
+def test_dependency_reconciliation_requires_all_run_record_references(tmp_path: Path) -> None:
+    root, request_id = _request(tmp_path)
+    manager = WorkflowManager(root)
+    manager.start(request_id)
+    _complete_opencode_stage(root, request_id)
+    _complete_opencode_stage(root, request_id)
+    _skip_interpretation_stage(root, request_id, manager)
+
+    stage = manager.status(request_id)["current_stage"]
+    evidence = _dependency_reconciliation_evidence(root, request_id, include_refs=False)
+    with pytest.raises(WorkflowError, match="must reference every run record"):
+        manager.complete_manual_stage(
+            request_id, stage_id=stage["id"], actor="antigravity",
+            reason="A deliberately unlinked reconciliation.",
+            evidence_file=evidence,
+        )

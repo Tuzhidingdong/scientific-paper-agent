@@ -57,6 +57,7 @@ IMPLEMENTATION_KINDS = {
     "evaluate_data_registry_integrity": "machine",
     "evaluate_inventory_completeness": "machine",
     "evaluate_computational_provenance": "machine",
+    "evaluate_dependency_reconciliation": "control_attestation",
 }
 
 
@@ -247,7 +248,9 @@ class GateEvaluatorRegistry:
             "registry_sha256": self.registry_sha256,
         }
 
-    def evaluate_manual(self, stage: dict[str, Any], evidence: Any) -> dict[str, Any]:
+    def evaluate_manual(
+        self, stage: dict[str, Any], evidence: Any, *, context: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         gate_id = stage["gate"]
         entry, profile = self.definition(gate_id)
         kind = profile["kind"]
@@ -257,6 +260,10 @@ class GateEvaluatorRegistry:
             gate_id, evidence, "control_attestation" if kind == "control_attestation" else "author_decision"
         )
         verified_refs = [self._verify_reference(ref) for ref in fields["refs"]]
+        if profile["implementation"] == "evaluate_dependency_reconciliation":
+            return self._evaluate_dependency_reconciliation(
+                stage, evidence, fields, verified_refs, context
+            )
         if kind == "control_attestation":
             outcome = evidence.get("outcome")
             if outcome not in {"RECORDED", "NEEDS_AUTHOR", "UNVERIFIABLE"}:
@@ -488,6 +495,7 @@ class GateEvaluatorRegistry:
                 or output.get("sha256") != artifact.get("sha256")
                 or output.get("size_bytes") != artifact.get("size_bytes")
                 or run_record.get("run_id") != run_id
+                or derivation.get("change_request_id") != run_record.get("change_request_id")
                 or derivation.get("parent_artifact_ids") != parents
             ):
                 raise GateEvaluationError(f"generated artifact differs from its computational run record: {artifact_id}")
@@ -731,8 +739,11 @@ class GateEvaluatorRegistry:
             if not isinstance(run_record, dict):
                 raise GateEvaluationError(f"computational run record is not an object: {relative}")
             run_id = run_record.get("run_id")
-            if run_id != run_path.stem or run_record.get("schema_version") != "1.0" or run_record.get("status") != "completed":
+            if run_id != run_path.stem or run_record.get("schema_version") != "1.1" or run_record.get("status") != "completed":
                 raise GateEvaluationError(f"computational run identity/schema/status is invalid: {relative}")
+            change_request_id = run_record.get("change_request_id")
+            if not isinstance(change_request_id, str) or not re.fullmatch(r"CR-[A-Za-z0-9._-]+", change_request_id):
+                raise GateEvaluationError(f"computational run has no valid Change Request binding: {run_id}")
             script = run_record.get("script")
             if not isinstance(script, dict):
                 raise GateEvaluationError(f"computational run has no script reference: {run_id}")
@@ -804,6 +815,7 @@ class GateEvaluatorRegistry:
                     or _sha256(source) != item.get("sha256")
                     or source.stat().st_size != item.get("size_bytes")
                     or derivation.get("computational_run_id") != run_id
+                    or derivation.get("change_request_id") != run_record.get("change_request_id")
                     or derivation.get("script_relative_path") != script.get("relative_path")
                     or derivation.get("script_sha256") != script.get("sha256")
                     or derivation.get("command_argv") != command
@@ -826,6 +838,7 @@ class GateEvaluatorRegistry:
             event = matching_events[0]
             if (
                 event.get("run_record_sha256") != actual_run_hash
+                or event.get("change_request_id") != run_record.get("change_request_id")
                 or event.get("input_artifact_ids") != input_ids
                 or event.get("output_artifact_ids") != output_ids
             ):
@@ -848,6 +861,257 @@ class GateEvaluatorRegistry:
             "input_manifest_completeness_assessed": False,
             "execution_authenticity_assessed": False,
             "scientific_validity_assessed": False,
+        }
+
+    def _evaluate_dependency_reconciliation(
+        self,
+        stage: dict[str, Any],
+        evidence: dict[str, Any],
+        fields: dict[str, Any],
+        verified_refs: list[dict[str, Any]],
+        context: Any,
+    ) -> dict[str, Any]:
+        if not isinstance(context, dict):
+            raise GateEvaluationError("dependency reconciliation requires workflow context")
+        request_id = context.get("request_id")
+        events = context.get("workflow_events")
+        if not isinstance(request_id, str) or not re.fullmatch(r"CR-[A-Za-z0-9._-]+", request_id):
+            raise GateEvaluationError("dependency reconciliation has no valid Change Request ID")
+        if not isinstance(events, list):
+            raise GateEvaluationError("dependency reconciliation requires collected workflow events")
+        if evidence.get("outcome") != "RECORDED":
+            raise GateEvaluationError("dependency reconciliation control evidence must record RECORDED")
+        if not fields["refs"]:
+            raise GateEvaluationError("dependency reconciliation must reference every registered run record")
+
+        result_outputs: dict[str, dict[str, Any]] = {}
+        claimed_changed: set[str] = set()
+        claimed_stale: set[str] = set()
+        completed_result_count = 0
+        computation_gate_seen = False
+        for event in events:
+            if event.get("event_type") != "stage_completed" or not event.get("handoff_id"):
+                continue
+            relative_result = event.get("result_path")
+            result_path = self._safe_project_path(relative_result, "collected handoff result")
+            actual_hash = _sha256(result_path)
+            if actual_hash != event.get("result_sha256"):
+                raise GateEvaluationError(f"collected handoff result hash mismatch: {relative_result}")
+            try:
+                result = json.loads(result_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise GateEvaluationError(f"cannot read collected handoff result {relative_result}: {exc}") from exc
+            if not isinstance(result, dict) or result.get("request_id") != request_id:
+                raise GateEvaluationError(f"collected handoff result is not bound to {request_id}: {relative_result}")
+            if result.get("handoff_id") != event.get("handoff_id") or result.get("status") != "completed":
+                raise GateEvaluationError(f"workflow result/event identity or status mismatch: {relative_result}")
+            if not isinstance(result.get("changed_node_ids"), list) or not isinstance(result.get("stale_node_ids"), list):
+                raise GateEvaluationError(f"handoff result has invalid changed/stale node declarations: {relative_result}")
+            for key, values, destination in (
+                ("changed_node_ids", result["changed_node_ids"], claimed_changed),
+                ("stale_node_ids", result["stale_node_ids"], claimed_stale),
+            ):
+                if any(not isinstance(value, str) or not value for value in values):
+                    raise GateEvaluationError(f"{key} contains an invalid node ID: {relative_result}")
+                if len(values) != len(set(values)):
+                    raise GateEvaluationError(f"{key} contains duplicate node IDs: {relative_result}")
+                destination.update(values)
+            outputs = result.get("output_files")
+            if not isinstance(outputs, list):
+                raise GateEvaluationError(f"handoff output_files is not an array: {relative_result}")
+            for output in outputs:
+                if not isinstance(output, dict) or not isinstance(output.get("relative_path"), str):
+                    raise GateEvaluationError(f"handoff contains an invalid output manifest item: {relative_result}")
+                result_outputs[output["relative_path"]] = output
+            gate_evaluation = event.get("gate_evaluation")
+            if isinstance(gate_evaluation, dict) and gate_evaluation.get("evaluator_id") == "evaluate_computational_provenance":
+                if gate_evaluation.get("outcome") != "PASS":
+                    raise GateEvaluationError("computational provenance gate was not passed in the collected workflow event")
+                computation_gate_seen = True
+            completed_result_count += 1
+
+        if completed_result_count == 0 or not computation_gate_seen:
+            raise GateEvaluationError("no successfully collected computational handoff exists for this Change Request")
+
+        runs_root = self.project_root / "data" / "registry" / "computations" / "runs"
+        run_events_root = self.project_root / "data" / "registry" / "computations" / "events"
+        if not runs_root.is_dir() or runs_root.is_symlink() or not run_events_root.is_dir() or run_events_root.is_symlink():
+            raise GateEvaluationError("computational run registry directories are missing or unsafe")
+
+        runs: dict[str, tuple[Path, dict[str, Any]]] = {}
+        run_refs: list[dict[str, Any]] = []
+        expected_changed: set[str] = set()
+        output_artifact_ids: set[str] = set()
+        output_paths: set[str] = set()
+        for path in sorted(runs_root.glob("RUN-*.json")):
+            if path.is_symlink():
+                raise GateEvaluationError(f"computational run record must not be a symlink: {path.name}")
+            try:
+                record = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise GateEvaluationError(f"cannot read computational run record {path.name}: {exc}") from exc
+            if not isinstance(record, dict) or record.get("run_id") != path.stem:
+                raise GateEvaluationError(f"computational run ID does not match filename: {path.name}")
+            if record.get("change_request_id") != request_id:
+                continue
+            relative = path.relative_to(self.project_root).as_posix()
+            digest = _sha256(path)
+            size = path.stat().st_size
+            handed_off = result_outputs.get(relative)
+            if (
+                not isinstance(handed_off, dict)
+                or handed_off.get("sha256") != digest
+                or handed_off.get("size_bytes") != size
+            ):
+                raise GateEvaluationError(f"registered run record was not included in a collected Bridge result: {relative}")
+            runs[path.stem] = (path, record)
+            run_refs.append({"relative_path": relative, "sha256": digest, "size_bytes": size})
+            expected_changed.add(path.stem)
+            outputs = record.get("outputs")
+            if not isinstance(outputs, list) or not outputs:
+                raise GateEvaluationError(f"computational run has no output artifacts: {path.stem}")
+            for output in outputs:
+                if not isinstance(output, dict) or not isinstance(output.get("artifact_id"), str):
+                    raise GateEvaluationError(f"computational run has an invalid output record: {path.stem}")
+                artifact_id = output["artifact_id"]
+                output_artifact_ids.add(artifact_id)
+                expected_changed.add(artifact_id)
+                output_paths.add(output.get("relative_path", ""))
+
+        if not runs:
+            raise GateEvaluationError(f"no computational run is registered to {request_id}")
+        expected_ref_set = {
+            (item["relative_path"], item["sha256"]) for item in run_refs
+        }
+        supplied_ref_set = {
+            (item["relative_path"], item["sha256"]) for item in verified_refs
+        }
+        if len(verified_refs) != len(expected_ref_set) or supplied_ref_set != expected_ref_set:
+            raise GateEvaluationError("control evidence references must match every and only registered run record for this Change Request")
+
+        run_event_index: dict[str, list[dict[str, Any]]] = {}
+        for event_path in sorted(run_events_root.glob("EVT-*.json")):
+            if event_path.is_symlink():
+                raise GateEvaluationError(f"computational run event must not be a symlink: {event_path.name}")
+            try:
+                item = json.loads(event_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise GateEvaluationError(f"cannot read computational run event {event_path.name}: {exc}") from exc
+            if not isinstance(item, dict) or item.get("event_id") != event_path.stem:
+                raise GateEvaluationError(f"computational run event ID mismatch: {event_path.name}")
+            if item.get("change_request_id") == request_id:
+                run_event_index.setdefault(item.get("run_id"), []).append(item)
+        for run_id, (path, record) in runs.items():
+            matching = run_event_index.get(run_id, [])
+            if len(matching) != 1:
+                raise GateEvaluationError(f"run {run_id} must have exactly one registration event")
+            event = matching[0]
+            if (
+                event.get("run_record_sha256") != _sha256(path)
+                or event.get("input_artifact_ids") != [item.get("artifact_id") for item in record.get("input_artifacts", [])]
+                or event.get("output_artifact_ids") != [item.get("artifact_id") for item in record.get("outputs", [])]
+            ):
+                raise GateEvaluationError(f"run registration event differs from the immutable record: {run_id}")
+
+        self._evaluate_computational_provenance({"verified_outputs": run_refs})
+        if not expected_changed.issubset(claimed_changed):
+            missing = sorted(expected_changed - claimed_changed)
+            raise GateEvaluationError(f"Bridge results do not declare all computed run/output nodes as changed: {missing}")
+
+        from smaf.project.dependencies import DependencyGraph
+        graph = DependencyGraph(self.project_root)
+        for folder in (graph.nodes_root, graph.edges_root, graph.events_root):
+            if folder.is_dir() and any(item.is_symlink() for item in folder.glob("*.json")):
+                raise GateEvaluationError(f"dependency graph contains a symlink record: {folder.relative_to(self.project_root)}")
+        node_records = {item["node_id"]: item for item in graph.list_nodes()}
+        if any(node_id not in node_records for node_id in claimed_changed):
+            missing = sorted(node_id for node_id in claimed_changed if node_id not in node_records)
+            raise GateEvaluationError(f"Bridge results declare changed nodes absent from the dependency graph: {missing}")
+        status_records = {item["node_id"]: item for item in graph.list_status()}
+        request_node_events: set[str] = set()
+        request_stale_events: set[str] = set()
+        for event_path in graph.events_root.glob("EVT-*.json"):
+            try:
+                graph_event = json.loads(event_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise GateEvaluationError(f"cannot read dependency event {event_path.name}: {exc}") from exc
+            if graph_event.get("change_request_id") != request_id:
+                continue
+            if graph_event.get("event_type") in {"dependency_node_registered", "dependency_marked_current"}:
+                request_node_events.add(graph_event.get("node_id"))
+            elif graph_event.get("event_type") == "dependency_marked_stale" and graph_event.get("status") == "stale":
+                request_stale_events.add(graph_event.get("node_id"))
+        for node_id in claimed_changed:
+            if node_id not in request_node_events:
+                raise GateEvaluationError(f"changed node has no registration/CURRENT event bound to this Change Request: {node_id}")
+            if status_records.get(node_id, {}).get("status") != "current":
+                raise GateEvaluationError(f"changed dependency node is not CURRENT after integration: {node_id}")
+
+        adjacency: dict[str, set[str]] = {}
+        for edge in graph.list_edges():
+            adjacency.setdefault(edge["upstream_id"], set()).add(edge["downstream_id"])
+        descendants: set[str] = set()
+        frontier = list(sorted(claimed_changed))
+        visited = set(frontier)
+        while frontier:
+            current = frontier.pop(0)
+            for child in sorted(adjacency.get(current, ())):
+                if child in visited:
+                    continue
+                visited.add(child)
+                descendants.add(child)
+                frontier.append(child)
+        expected_stale = descendants - claimed_changed
+        # A node that was stale earlier in this Change Request but was later
+        # recomputed and declared changed is CURRENT at the end of the request.
+        claimed_stale.difference_update(claimed_changed)
+        for node_id in expected_stale:
+            if status_records.get(node_id, {}).get("status") != "stale" or node_id not in request_stale_events:
+                raise GateEvaluationError(f"dependent node was not marked STALE by this Change Request after an upstream change: {node_id}")
+        if claimed_stale != expected_stale:
+            missing = sorted(expected_stale - claimed_stale)
+            extra = sorted(claimed_stale - expected_stale)
+            raise GateEvaluationError(
+                f"Bridge stale-node declarations differ from the dependency graph; missing={missing}, extra={extra}"
+            )
+
+        artifact_ids = set(output_artifact_ids)
+        artifact_dir = self.project_root / "data" / "registry" / "artifacts"
+        stale_artifact_ids = sorted(
+            node_id for node_id in expected_stale
+            if (artifact_dir / f"{node_id}.json").is_file()
+        )
+        return {
+            "evaluator_id": "evaluate_dependency_reconciliation",
+            "evaluator_profile": "dependency_reconciliation",
+            "outcome": "RECORDED",
+            "accepted": True,
+            "basis": fields["basis"],
+            "verified_evidence_refs": verified_refs,
+            "machine_checks": {
+                "request_id": request_id,
+                "completed_handoff_count": completed_result_count,
+                "computational_run_ids": sorted(runs),
+                "registered_output_artifact_ids": sorted(artifact_ids),
+                "changed_node_ids_verified": sorted(claimed_changed),
+                "stale_node_ids_verified": sorted(expected_stale),
+                "dependency_impact_count": len(descendants),
+                "run_records_and_edges_verified": True,
+                "change_request_binding_verified": True,
+                "scientific_validity_assessed": False,
+            },
+            "change_request_update": {
+                "changed_artifact_ids": sorted(artifact_ids),
+                "stale_artifact_ids": stale_artifact_ids,
+                "changed_node_ids": sorted(claimed_changed),
+                "stale_node_ids": sorted(expected_stale),
+                "dependency_impact": sorted(descendants),
+                "registered_run_ids": sorted(runs),
+                "output_paths": sorted(path for path in output_paths if path),
+            },
+            "scientific_validity_assessed": False,
+            "registry_version": self.registry["registry_version"],
+            "registry_sha256": self.registry_sha256,
         }
 
     def evaluate_machine(

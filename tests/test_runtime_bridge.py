@@ -182,6 +182,7 @@ def _advance_to_handoff_stage(
                 result_file.parent.mkdir(parents=True, exist_ok=True)
                 result_file.write_text("x,y\\n1,2\\n", encoding="utf-8")
                 run = ComputationalRunRegistry(root).register({
+                    "change_request_id": request_id,
                     "script_relative_path": "scripts/fixture_computation.py",
                     "command_argv": ["python", "scripts/fixture_computation.py"],
                     "input_artifact_ids": [artifacts[0]["artifact_id"]],
@@ -203,6 +204,11 @@ def _advance_to_handoff_stage(
                 status="completed",
                 summary=f"Fixture completed {stage['id']}.",
                 output_files=[output_reference],
+                changed_node_ids=(
+                    [run["run_id"], *run["output_artifact_ids"]]
+                    if stage["gate"] == "script_parameters_software_version_and_output_hashes_are_recorded"
+                    else []
+                ),
             )
             bridge.collect(receipt["handoff_id"])
             continue

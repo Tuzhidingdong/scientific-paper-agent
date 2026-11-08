@@ -441,10 +441,26 @@ class WorkflowManager:
                         "manual stage completion requires a structured gate-evidence JSON file"
                     )
                 try:
-                    gate_evaluation = self.gate_evaluators.evaluate_manual(stage, gate_evidence)
+                    gate_evaluation = self.gate_evaluators.evaluate_manual(
+                        stage,
+                        gate_evidence,
+                        context={"request_id": request_id, "workflow_events": state["events"]},
+                    )
                 except GateEvaluationError as exc:
                     raise WorkflowError(str(exc)) from exc
                 accepted = gate_evaluation["accepted"]
+                if accepted and gate_evaluation.get("evaluator_id") == "evaluate_dependency_reconciliation":
+                    reconciliation = gate_evaluation.get("change_request_update")
+                    if not isinstance(reconciliation, dict):
+                        raise WorkflowError("dependency reconciliation evaluator returned no Change Request update")
+                    try:
+                        self.project_state.record_dependency_reconciliation(
+                            request_id,
+                            reason=reason.strip(),
+                            **reconciliation,
+                        )
+                    except (OSError, ValueError) as exc:
+                        raise WorkflowError(f"cannot append dependency reconciliation to Change Request: {exc}") from exc
             else:
                 # Compatibility for immutable workflow runs created before the evaluator registry.
                 accepted = True

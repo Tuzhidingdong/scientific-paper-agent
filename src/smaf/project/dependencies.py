@@ -67,9 +67,14 @@ class DependencyGraph:
         node_id = _validate_id(node_id)
         return self.nodes_root / f"{node_id}.json"
 
-    def register_node(self, node_id: str, node_type: str, *, label: str | None = None) -> dict[str, Any]:
+    def register_node(
+        self, node_id: str, node_type: str, *, label: str | None = None,
+        change_request_id: str | None = None,
+    ) -> dict[str, Any]:
         if node_type not in NODE_TYPES:
             raise ValueError(f"unsupported node_type: {node_type}")
+        if change_request_id is not None and not re.fullmatch(r"CR-[A-Za-z0-9._-]+", change_request_id):
+            raise ValueError("change_request_id must be a valid CR-... identifier")
         path = self._node_path(node_id)
         if path.exists():
             existing = _load(path)
@@ -92,6 +97,7 @@ class DependencyGraph:
             "node_id": node_id,
             "status": "current",
             "reason": "Node registered in the project dependency graph.",
+            **({"change_request_id": change_request_id} if change_request_id else {}),
         }
         _write_new(self.events_root / f"{event['event_id']}.json", event)
         return node
@@ -138,6 +144,7 @@ class DependencyGraph:
         *,
         edge_type: str = "depends_on",
         reason: str = "",
+        change_request_id: str | None = None,
     ) -> dict[str, Any]:
         upstream_id = _validate_id(upstream_id)
         downstream_id = _validate_id(downstream_id)
@@ -145,6 +152,8 @@ class DependencyGraph:
             raise ValueError("a dependency node cannot depend on itself")
         if edge_type not in EDGE_TYPES:
             raise ValueError(f"unsupported edge_type: {edge_type}")
+        if change_request_id is not None and not re.fullmatch(r"CR-[A-Za-z0-9._-]+", change_request_id):
+            raise ValueError("change_request_id must be a valid CR-... identifier")
         if not self._node_path(upstream_id).is_file():
             raise FileNotFoundError(f"upstream node is not registered: {upstream_id}")
         if not self._node_path(downstream_id).is_file():
@@ -162,6 +171,7 @@ class DependencyGraph:
             "edge_type": edge_type,
             "created_at": _now(),
             "reason": reason,
+            **({"change_request_id": change_request_id} if change_request_id else {}),
         }
         _write_new(self.edges_root / f"{edge['edge_id']}.json", edge)
         return edge
@@ -259,13 +269,18 @@ class DependencyGraph:
                 queue.append((child, child_path))
         return impacted
 
-    def mark_current(self, node_id: str, *, reason: str, verified_by: str) -> dict[str, Any]:
+    def mark_current(
+        self, node_id: str, *, reason: str, verified_by: str,
+        change_request_id: str | None = None,
+    ) -> dict[str, Any]:
         """Append a CURRENT event after an output has been explicitly refreshed."""
         node_id = _validate_id(node_id)
         if not self._node_path(node_id).is_file():
             raise FileNotFoundError(f"unknown dependency node: {node_id}")
         if not reason or not reason.strip() or not verified_by or not verified_by.strip():
             raise ValueError("reason and verified_by are required")
+        if change_request_id is not None and not re.fullmatch(r"CR-[A-Za-z0-9._-]+", change_request_id):
+            raise ValueError("change_request_id must be a valid CR-... identifier")
         event = {
             "event_id": _new_id("EVT"),
             "event_type": "dependency_marked_current",
@@ -274,6 +289,7 @@ class DependencyGraph:
             "status": "current",
             "reason": reason.strip(),
             "verified_by": verified_by.strip(),
+            **({"change_request_id": change_request_id} if change_request_id else {}),
         }
         _write_new(self.events_root / f"{event['event_id']}.json", event)
         return self.get_status(node_id)
@@ -292,6 +308,7 @@ def main() -> int:
     node.add_argument("--id", required=True)
     node.add_argument("--type", required=True, choices=sorted(NODE_TYPES))
     node.add_argument("--label")
+    node.add_argument("--request-id")
 
     edge = sub.add_parser("add-edge")
     edge.add_argument("--project-root", required=True, type=Path)
@@ -299,6 +316,7 @@ def main() -> int:
     edge.add_argument("--downstream", required=True)
     edge.add_argument("--type", default="depends_on", choices=sorted(EDGE_TYPES))
     edge.add_argument("--reason", default="")
+    edge.add_argument("--request-id")
 
     retire = sub.add_parser("remove-edge", help="Append a retirement event; the edge record is retained.")
     retire.add_argument("--project-root", required=True, type=Path)
@@ -310,6 +328,7 @@ def main() -> int:
     current.add_argument("--id", required=True)
     current.add_argument("--reason", required=True)
     current.add_argument("--verified-by", required=True)
+    current.add_argument("--request-id")
 
     status = sub.add_parser("status")
     status.add_argument("--project-root", required=True, type=Path)
@@ -318,13 +337,13 @@ def main() -> int:
     args = parser.parse_args()
     graph = DependencyGraph(args.project_root)
     if args.command == "add-node":
-        result = graph.register_node(args.id, args.type, label=args.label)
+        result = graph.register_node(args.id, args.type, label=args.label, change_request_id=args.request_id)
     elif args.command == "add-edge":
-        result = graph.add_edge(args.upstream, args.downstream, edge_type=args.type, reason=args.reason)
+        result = graph.add_edge(args.upstream, args.downstream, edge_type=args.type, reason=args.reason, change_request_id=args.request_id)
     elif args.command == "remove-edge":
         result = graph.retire_edge(args.edge_id, reason=args.reason)
     elif args.command == "mark-current":
-        result = graph.mark_current(args.id, reason=args.reason, verified_by=args.verified_by)
+        result = graph.mark_current(args.id, reason=args.reason, verified_by=args.verified_by, change_request_id=args.request_id)
     elif args.id:
         result = graph.get_status(args.id)
     else:

@@ -110,6 +110,8 @@ The `scientific_analysis.deterministic_computation` stage is machine-gated. Afte
 The manifest follows `schemas/computational_run_manifest.schema.json`:
 
     {
+      "change_request_id": "CR-...",
+      "change_request_id": "CR-...",
       "script_relative_path": "scripts/analyse_results.py",
       "command_argv": ["python", "scripts/analyse_results.py", "--config", "config/analysis.json"],
       "input_artifact_ids": ["ART-..."],
@@ -121,13 +123,44 @@ The manifest follows `schemas/computational_run_manifest.schema.json`:
 
 The registration command does not launch or repeat `command_argv`. It verifies the supplied input artifact copies, hashes the script and existing output files, copies outputs to immutable `data/derived/` storage, writes an append-only run record and registration event, registers derived artifact records, and creates input → run → output edges in the dependency graph. Include the returned `relative_path` as an ordinary Bridge output, for example:
 
-    smaf-bridge complete --project-root "E:\\Research\\Paper1" --handoff-id HND-... --status completed --summary "Registered the completed numerical analysis." --output other=data\\registry\\computations\\runs\\RUN-....json --gate-evidence-file decisions\\gate_computation.json
+    smaf-bridge complete --project-root "E:\\Research\\Paper1" --handoff-id HND-... --status completed --summary "Registered the completed numerical analysis." --output other=data\\registry\\computations\\runs\\RUN-....json --changed-node-id RUN-... --changed-node-id ART-... --gate-evidence-file decisions\\gate_computation.json
 
 The collector's machine evaluator re-hashes the script, each declared registered input, each original output path and each immutable derived copy. It also checks the run-registration event and the exact graph nodes/edges. Missing files, modified bytes, unregistered declared inputs/outputs, absent software versions or missing dependency edges block the stage. It cannot infer whether the input list omits files actually consumed by the command.
 
-**Limit of the check:** the record is an auditable declaration of a completed computation. SMAF does not execute the command and cannot prove from these files alone that the recorded command was genuinely run, that the environment was fully captured, or that the numerical/scientific result is correct. Scientific validity and interpretation remain separate review responsibilities.
+**Limit of the check:** the record is an auditable declaration of a completed computation. SMAF does not execute the command and cannot prove from these files alone that the recorded command was genuinely run, that the environment was fully captured, that the input list is complete, or that the numerical/scientific result is correct. Scientific validity and interpretation remain separate review responsibilities.
 
-## 6. On-disk protocol
+## 6. Dependency reconciliation and Change Request integration
+
+After the deterministic computation (and any requested optional interpretation), the workflow reaches the registered Antigravity control stage `register_outputs_and_dependencies`. Before completing the computation handoff, OpenCode must report the nodes it actually changed and any descendants it marked STALE:
+
+    smaf-bridge complete --project-root "E:\\Research\\Paper1" --handoff-id HND-... --status completed --summary "Computed and registered the derived output." --output other=data\\registry\\computations\\runs\\RUN-....json --changed-node-id RUN-... --changed-node-id ART-... --stale-node-id CLM-... --stale-node-id TXT-... --gate-evidence-file decisions\\gate_computation.json
+
+The run ID and all output artifact IDs from its run record must be included in `--changed-node-id`. Any additional changed node must already exist in the dependency graph and be CURRENT, and its registration or `mark-current` event must carry this Change Request ID. Use `--request-id CR-...` on `smaf-dependency add-node`, `add-edge` and `mark-current`; use `smaf-impact --change-request-id CR-...` for stale propagation. For each changed node, every downstream node must either also be listed as changed (because it was recomputed) or be marked STALE by this same Change Request; report the exact stale IDs with `--stale-node-id`. Do not invent IDs or infer missing edges from filenames.
+
+The final control evidence file must reference every run record bound to the active Change Request, and no unrelated run record:
+
+    {
+      "gate_id": "derived_artifacts_and_real_dependency_edges_are_registered",
+      "kind": "control_attestation",
+      "outcome": "RECORDED",
+      "basis": "The collected run records, changed/current nodes, dependency edges and stale propagation were checked.",
+      "evidence_refs": [
+        {
+          "relative_path": "data/registry/computations/runs/RUN-....json",
+          "sha256": "<64-character SHA-256>"
+        }
+      ]
+    }
+
+Complete the registered control stage only after this evidence file has been created:
+
+    smaf-workflow complete-stage --project-root "E:\\Research\\Paper1" --request-id CR-... --stage-id register_outputs_and_dependencies --actor antigravity --reason "Collected node declarations match the current dependency graph." --evidence-file decisions\\dependency_reconciliation.json
+
+The evaluator reopens the collected Bridge result files and verifies their hashes and Change Request IDs; confirms that each run record was collected and bound to this CR; checks that every run/output node is present; validates the required input → run → output edges; requires a node-registration or CURRENT event bound to this CR for every changed node; checks that all changed nodes are CURRENT; and requires every downstream STALE node to have a STALE event bound to this CR and match the collected declarations exactly. It then appends a `change_request_dependency_reconciliation_recorded` event. The effective Change Request exposes `registered_run_ids`, `changed_artifact_ids`, `changed_node_ids`, `stale_artifact_ids`, `stale_node_ids`, `dependency_impact` and `output_paths`; inspect these with `smaf-change show`.
+
+This final gate verifies project-state consistency, not that scientific dependencies were discovered correctly. The graph remains explicit: if a relationship is missing, the agent must ask for or establish the correct relationship rather than fabricate one. A passing reconciliation is not a scientific-validity verdict.
+
+## 7. On-disk protocol
 
 | Path | Purpose | Mutation policy |
 |---|---|---|

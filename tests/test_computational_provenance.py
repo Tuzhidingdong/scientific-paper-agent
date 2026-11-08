@@ -12,6 +12,7 @@ from smaf.project.computational_provenance import (
 )
 from smaf.project.dependencies import DependencyGraph
 from smaf.project.registry import DataRegistry
+from smaf.project.state import ProjectState
 from smaf.runtime.gates import GateEvaluationError, GateEvaluatorRegistry
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,6 +21,10 @@ ROOT = Path(__file__).resolve().parents[1]
 def _registered_run(tmp_path: Path):
     project = tmp_path / "project"
     project.mkdir()
+    request = ProjectState(project).create_change_request(
+        user_request="Register a completed computational test run.",
+        task_type="data_analysis",
+    )
     source = tmp_path / "instrument_export.csv"
     source.write_text("time_s,current_A\n0,0.1\n1,0.2\n", encoding="utf-8")
     input_artifact = DataRegistry(project).register(
@@ -39,6 +44,7 @@ def _registered_run(tmp_path: Path):
     output.write_text("time_s,normalised_current\n0,0.5\n1,1.0\n", encoding="utf-8")
 
     manifest = {
+        "change_request_id": request["request_id"],
         "script_relative_path": "scripts/analyse.py",
         "command_argv": ["python", "scripts/analyse.py", "--method", "normalise"],
         "input_artifact_ids": [input_artifact["artifact_id"]],
@@ -71,6 +77,7 @@ def test_computational_run_registration_creates_hashed_derived_artifacts_and_edg
         (ROOT / "schemas/computational_run_manifest.schema.json").read_text(encoding="utf-8")
     )
     jsonschema.validate({
+        "change_request_id": run_record["change_request_id"],
         "script_relative_path": "scripts/analyse.py",
         "command_argv": ["python", "scripts/analyse.py", "--method", "normalise"],
         "input_artifact_ids": [run_record["input_artifacts"][0]["artifact_id"]],
@@ -79,6 +86,8 @@ def test_computational_run_registration_creates_hashed_derived_artifacts_and_edg
         "output_paths": ["analysis/result.csv"],
     }, manifest_schema)
     assert run_record["status"] == "completed"
+    assert run_record["schema_version"] == "1.1"
+    assert run_record["change_request_id"].startswith("CR-")
     assert run_record["command_argv"] == ["python", "scripts/analyse.py", "--method", "normalise"]
     assert run_record["software_versions"]["numpy"] == "2.1.3"
 
@@ -106,6 +115,29 @@ def test_computational_run_registration_creates_hashed_derived_artifacts_and_edg
     assert node_types[output_id] == "derived_artifact"
     assert (input_id, registered["run_id"], "derived_from") in edge_types
     assert (registered["run_id"], output_id, "derived_from") in edge_types
+    run_request_id = run_record["change_request_id"]
+    graph_events = [
+        json.loads(path.read_text(encoding="utf-8"))
+        for path in (project / "state/dependencies/events").glob("EVT-*.json")
+    ]
+    for node_id in (registered["run_id"], output_id):
+        registration = next(
+            item for item in graph_events
+            if item.get("event_type") == "dependency_node_registered"
+            and item.get("node_id") == node_id
+        )
+        assert registration["change_request_id"] == run_request_id
+    edge_records = [
+        json.loads(path.read_text(encoding="utf-8"))
+        for path in (project / "state/dependencies/edges").glob("EDGE-*.json")
+    ]
+    assert any(
+        item["upstream_id"] == input_id
+        and item["downstream_id"] == registered["run_id"]
+        and item.get("change_request_id") == run_request_id
+        for item in edge_records
+    )
+    assert all(item.get("change_request_id") == run_request_id for item in edge_records)
 
 
 def test_computational_provenance_machine_gate_rehashes_run_script_inputs_and_outputs(tmp_path: Path) -> None:
@@ -209,3 +241,16 @@ def test_computational_registration_rejects_unknown_inputs_and_missing_versions(
     no_versions = dict(manifest, software_versions={})
     with pytest.raises(ComputationalProvenanceError, match="software_versions"):
         registry.register(no_versions)
+
+
+
+def test_computational_registration_requires_an_existing_change_request(tmp_path: Path) -> None:
+    project, manifest, _, _ = _registered_run(tmp_path)
+    registry = ComputationalRunRegistry(project)
+    manifest.pop("change_request_id")
+    with pytest.raises(ComputationalProvenanceError, match="change_request_id"):
+        registry.register(manifest)
+
+    manifest["change_request_id"] = "CR-NOT-REGISTERED"
+    with pytest.raises(ComputationalProvenanceError, match="not registered"):
+        registry.register(manifest)

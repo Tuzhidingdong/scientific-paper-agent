@@ -16,6 +16,7 @@ from typing import Any
 
 from smaf.project.dependencies import DependencyGraph
 from smaf.project.registry import DataRegistry, _write_new_json
+from smaf.project.state import ProjectState
 
 
 class ComputationalProvenanceError(ValueError):
@@ -115,7 +116,7 @@ class ComputationalRunRegistry:
         if not isinstance(manifest, dict):
             raise ComputationalProvenanceError("run manifest must be a JSON object")
         required = {
-            "script_relative_path", "command_argv", "input_artifact_ids",
+            "change_request_id", "script_relative_path", "command_argv", "input_artifact_ids",
             "parameters", "software_versions", "output_paths",
         }
         allowed = required | {"notes"}
@@ -125,6 +126,16 @@ class ComputationalRunRegistry:
             raise ComputationalProvenanceError(
                 f"run manifest fields mismatch; missing={missing}, unsupported={unknown}"
             )
+
+        change_request_id = manifest["change_request_id"]
+        if not isinstance(change_request_id, str) or not change_request_id.startswith("CR-"):
+            raise ComputationalProvenanceError("change_request_id must identify the active CR-... Change Request")
+        try:
+            ProjectState(self.project_root).get_change_request(change_request_id)
+        except (OSError, ValueError) as exc:
+            raise ComputationalProvenanceError(
+                f"change_request_id is not registered in this project: {change_request_id}"
+            ) from exc
 
         script, script_relative = _safe_file(
             self.project_root, manifest["script_relative_path"], "script_relative_path"
@@ -216,8 +227,9 @@ class ComputationalRunRegistry:
             })
 
         record = {
-            "schema_version": "1.0",
+            "schema_version": "1.1",
             "run_id": run_id,
+            "change_request_id": change_request_id,
             "status": "completed",
             "recorded_at": _utc_now(),
             "script": {"relative_path": script_relative, "sha256": script_hash},
@@ -261,6 +273,7 @@ class ComputationalRunRegistry:
                 },
                 "derivation": {
                     "computational_run_id": run_id,
+                    "change_request_id": change_request_id,
                     "script_relative_path": script_relative,
                     "script_sha256": script_hash,
                     "command_argv": command,
@@ -289,7 +302,7 @@ class ComputationalRunRegistry:
             )
 
         graph = DependencyGraph(self.project_root)
-        graph.register_node(run_id, "analysis", label=f"Computational run {run_id}")
+        graph.register_node(run_id, "analysis", label=f"Computational run {run_id}", change_request_id=change_request_id)
         for input_record in input_records:
             node_type = (
                 "derived_artifact"
@@ -301,13 +314,15 @@ class ComputationalRunRegistry:
                 input_record["artifact_id"], run_id,
                 edge_type="derived_from",
                 reason=f"Computational run {run_id} used this registered input.",
+                change_request_id=change_request_id,
             )
         for output in output_records:
-            graph.register_node(output["artifact_id"], "derived_artifact")
+            graph.register_node(output["artifact_id"], "derived_artifact", change_request_id=change_request_id)
             graph.add_edge(
                 run_id, output["artifact_id"],
                 edge_type="derived_from",
                 reason=f"Computational run {run_id} generated this registered output.",
+                change_request_id=change_request_id,
             )
 
         # Publish the immutable run record only after all copies and graph edges exist.
@@ -317,6 +332,7 @@ class ComputationalRunRegistry:
             "event_type": "computational_run_registered",
             "recorded_at": _utc_now(),
             "run_id": run_id,
+            "change_request_id": change_request_id,
             "run_record_sha256": _sha256(run_path),
             "input_artifact_ids": list(input_ids),
             "output_artifact_ids": [item["artifact_id"] for item in output_records],

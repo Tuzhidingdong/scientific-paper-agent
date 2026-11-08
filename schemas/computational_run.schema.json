@@ -6,6 +6,7 @@
   "required": [
     "schema_version",
     "run_id",
+    "change_request_id",
     "status",
     "recorded_at",
     "script",
@@ -18,7 +19,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "1.0"
+      "const": "1.1"
     },
     "run_id": {
       "type": "string",
@@ -114,6 +115,10 @@
     },
     "notes": {
       "type": "string"
+    },
+    "change_request_id": {
+      "type": "string",
+      "pattern": "^CR-[A-Za-z0-9._-]+$"
     }
   },
   "$defs": {

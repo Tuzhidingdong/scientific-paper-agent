@@ -338,6 +338,9 @@ class ProjectState:
             "dependency_impact": [],
             "changed_artifact_ids": [],
             "stale_artifact_ids": [],
+            "changed_node_ids": [],
+            "stale_node_ids": [],
+            "registered_run_ids": [],
             "status": "pending",
             "result_summary": "",
             "open_items": [],
@@ -370,11 +373,65 @@ class ProjectState:
                 effective["status"] = event["new_status"]
             for key in (
                 "result_summary", "changed_artifact_ids", "stale_artifact_ids",
+                "changed_node_ids", "stale_node_ids", "registered_run_ids",
                 "dependency_impact", "open_items", "output_paths",
             ):
                 if key in event:
                     effective[key] = event[key]
         return effective
+
+    def record_dependency_reconciliation(
+        self,
+        request_id: str,
+        *,
+        reason: str,
+        changed_artifact_ids: Iterable[str],
+        stale_artifact_ids: Iterable[str],
+        changed_node_ids: Iterable[str],
+        stale_node_ids: Iterable[str],
+        dependency_impact: Iterable[str],
+        registered_run_ids: Iterable[str],
+        output_paths: Iterable[str],
+    ) -> dict[str, Any]:
+        """Append the verified dependency integration result without changing CR status."""
+        if not reason or not reason.strip():
+            raise ValueError("dependency reconciliation requires a non-empty reason")
+        current = self.get_change_request(request_id)
+        normalized: dict[str, list[str]] = {}
+        for key, values in (
+            ("changed_artifact_ids", changed_artifact_ids),
+            ("stale_artifact_ids", stale_artifact_ids),
+            ("changed_node_ids", changed_node_ids),
+            ("stale_node_ids", stale_node_ids),
+            ("dependency_impact", dependency_impact),
+            ("registered_run_ids", registered_run_ids),
+            ("output_paths", output_paths),
+        ):
+            items = list(values)
+            if any(not isinstance(item, str) or not item for item in items):
+                raise ValueError(f"{key} must contain only non-empty strings")
+            if len(items) != len(set(items)):
+                raise ValueError(f"{key} must not contain duplicates")
+            normalized[key] = sorted(items)
+        prior = [
+            event for event in current.get("event_history", [])
+            if event.get("event_type") == "change_request_dependency_reconciliation_recorded"
+        ]
+        if prior:
+            latest = prior[-1]
+            if any(latest.get(key) != value for key, value in normalized.items()):
+                raise ValueError("a different dependency reconciliation is already recorded for this Change Request")
+            return current
+        event = {
+            "event_id": _new_id("EVT"),
+            "event_type": "change_request_dependency_reconciliation_recorded",
+            "request_id": request_id,
+            "recorded_at": utc_now(),
+            "reason": reason.strip(),
+            **normalized,
+        }
+        _write_json_new(self.request_events_root / f"{event['event_id']}.json", event)
+        return self.get_change_request(request_id)
 
     def transition_change_request(
         self,

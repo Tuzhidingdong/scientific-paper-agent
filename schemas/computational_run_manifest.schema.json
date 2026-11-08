@@ -5,6 +5,7 @@
   "description": "Input to smaf-computation register. It records a computation already run; SMAF does not execute command_argv.",
   "type": "object",
   "required": [
+    "change_request_id",
     "script_relative_path",
     "command_argv",
     "input_artifact_ids",
@@ -56,6 +57,10 @@
     },
     "notes": {
       "type": "string"
+    },
+    "change_request_id": {
+      "type": "string",
+      "pattern": "^CR-[A-Za-z0-9._-]+$"
     }
   },
   "additionalProperties": false
