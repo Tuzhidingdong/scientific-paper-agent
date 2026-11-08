@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/figure_spec.schema.json",
+  "title": "SMAF Structured Figure Specification",
+  "description": "Scientific semantics and finite layout choices only; visual geometry and style are owned by deterministic Python.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "figure_id",
+    "purpose",
+    "key_message",
+    "width_profile",
+    "layout_template",
+    "panels",
+    "source_artifact_ids",
+    "claim_ids"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "figure_id": {"type": "string", "pattern": "^FIG-[A-Za-z0-9._-]+$"},
+    "purpose": {"type": "string", "minLength": 1},
+    "key_message": {"type": "string", "minLength": 1},
+    "width_profile": {"enum": ["one_third", "single_column", "double_column"]},
+    "layout_template": {
+      "enum": [
+        "single", "grid_1x2", "grid_2x1", "grid_1x3",
+        "grid_3x1", "grid_2x2", "grid_2x3", "grid_3x2"
+      ]
+    },
+    "panels": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 6,
+      "items": {"$ref": "#/$defs/panel_spec"}
+    },
+    "shared_legend": {"enum": ["none", "top", "bottom", "left", "right"]},
+    "shared_colourbar": {"type": "boolean"},
+    "source_artifact_ids": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^ART-[A-Za-z0-9._-]+$"}
+    },
+    "claim_ids": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^CLM-[A-Za-z0-9._-]+$"}
+    },
+    "rationale": {"type": "string"},
+    "open_questions": {"type": "array", "items": {"type": "string"}}
+  },
+  "$defs": {
+    "axis": {
+      "type": "object",
+      "required": ["label", "scale"],
+      "properties": {
+        "label": {"type": "string", "minLength": 1},
+        "unit": {"type": ["string", "null"]},
+        "scale": {"enum": ["linear", "log10"]},
+        "minimum": {"type": ["number", "null"]},
+        "maximum": {"type": ["number", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "filter": {
+      "type": "object",
+      "required": ["field", "operator", "value"],
+      "properties": {
+        "field": {"type": "string", "minLength": 1},
+        "operator": {"enum": ["eq", "neq", "gt", "gte", "lt", "lte", "in"]},
+        "value": {
+          "oneOf": [
+            {"type": ["string", "number", "boolean"]},
+            {"type": "array", "minItems": 1, "items": {"type": ["string", "number", "boolean"]}}
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "series": {
+      "type": "object",
+      "required": [
+        "series_id", "label", "source_artifact_id",
+        "x_field", "y_field", "claim_ids"
+      ],
+      "properties": {
+        "series_id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,31}$"},
+        "label": {"type": "string", "minLength": 1},
+        "entity_id": {"type": ["string", "null"]},
+        "source_artifact_id": {"type": "string", "pattern": "^ART-[A-Za-z0-9._-]+$"},
+        "x_field": {"type": "string", "minLength": 1},
+        "y_field": {"type": "string", "minLength": 1},
+        "error_field": {"type": ["string", "null"]},
+        "value_field": {"type": ["string", "null"]},
+        "filters": {"type": "array", "items": {"$ref": "#/$defs/filter"}},
+        "claim_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^CLM-[A-Za-z0-9._-]+$"}
+        },
+        "limitations": {"type": "array", "items": {"type": "string"}}
+      },
+      "additionalProperties": false
+    },
+    "image_binding": {
+      "type": "object",
+      "required": ["source_artifact_id", "description"],
+      "properties": {
+        "source_artifact_id": {"type": "string", "pattern": "^ART-[A-Za-z0-9._-]+$"},
+        "description": {"type": "string", "minLength": 1},
+        "scale_bar_source": {"type": ["string", "null"]},
+        "calibration_status": {"enum": ["verified", "not_applicable", "unknown"]}
+      },
+      "additionalProperties": false
+    },
+    "panel_spec": {
+      "type": "object",
+      "required": [
+        "panel_id", "role", "message", "plot_type",
+        "source_artifact_ids", "claim_ids"
+      ],
+      "properties": {
+        "panel_id": {"type": "string", "pattern": "^[a-z]$"},
+        "role": {
+          "enum": [
+            "main_result", "control", "comparison", "validation",
+            "mechanistic_evidence", "method", "context", "supplementary"
+          ]
+        },
+        "message": {"type": "string", "minLength": 1},
+        "plot_type": {
+          "enum": [
+            "line", "scatter", "bar", "grouped_bar",
+            "errorbar", "heatmap", "contour", "image"
+          ]
+        },
+        "source_artifact_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^ART-[A-Za-z0-9._-]+$"}
+        },
+        "claim_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^CLM-[A-Za-z0-9._-]+$"}
+        },
+        "x_axis": {"$ref": "#/$defs/axis"},
+        "y_axis": {"$ref": "#/$defs/axis"},
+        "series": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/series"}
+        },
+        "image": {"$ref": "#/$defs/image_binding"},
+        "limitations": {"type": "array", "items": {"type": "string"}}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"plot_type": {"const": "image"}}},
+          "then": {"required": ["image"]}
+        },
+        {
+          "if": {
+            "properties": {
+              "plot_type": {
+                "enum": ["line", "scatter", "bar", "grouped_bar", "errorbar", "heatmap", "contour"]
+              }
+            }
+          },
+          "then": {"required": ["x_axis", "y_axis", "series"]}
+        }
+      ],
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
