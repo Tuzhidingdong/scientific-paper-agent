@@ -12,30 +12,38 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from smaf.figures.policy import load_figure_baseline
+
+_BASELINE = load_figure_baseline()
+
+
+def _hex_to_rgba(value: str) -> tuple[float, float, float, float]:
+    raw = value.removeprefix("#")
+    if len(raw) != 6 or any(char not in "0123456789abcdefABCDEF" for char in raw):
+        raise ValueError(f"invalid canonical figure-policy colour: {value!r}")
+    return (
+        int(raw[0:2], 16) / 255.0,
+        int(raw[2:4], 16) / 255.0,
+        int(raw[4:6], 16) / 255.0,
+        1.0,
+    )
+
+
 MM_PER_INCH = 25.4
-WIDTHS_MM = {"one_third": 61.0, "single_column": 89.0, "double_column": 183.0}
-MAX_HEIGHT_MM = 230.0
-TEXT_PT = 7.0
-PANEL_PT = 8.0
-BLACK = (0.0, 0.0, 0.0, 1.0)
-PALETTE = {
-    (0.0, 0.0, 0.0, 1.0),
-    (0.902, 0.624, 0.0, 1.0),
-    (0.337, 0.706, 0.914, 1.0),
-    (0.0, 0.620, 0.451, 1.0),
-    (0.941, 0.894, 0.259, 1.0),
-    (0.0, 0.447, 0.698, 1.0),
-    (0.835, 0.369, 0.0, 1.0),
-    (0.8, 0.475, 0.655, 1.0),
-}
-WHITE = (1.0, 1.0, 1.0, 1.0)
+WIDTHS_MM = {key: float(value) for key, value in _BASELINE["width_profiles_mm"].items()}
+MAX_HEIGHT_MM = float(_BASELINE["max_height_mm"])
+TEXT_PT = float(_BASELINE["typography"]["text_pt"])
+PANEL_PT = float(_BASELINE["typography"]["panel_label_pt"])
+BLACK = _hex_to_rgba(_BASELINE["typography"]["text_colour"])
+WHITE = _hex_to_rgba(_BASELINE["typography"]["background_colour"])
 TRANSPARENT = (0.0, 0.0, 0.0, 0.0)
-ALLOWED_CONTINUOUS_COLORMAPS = {
-    "viridis", "viridis_r", "cividis", "cividis_r", "magma", "magma_r",
-    "inferno", "inferno_r", "plasma", "plasma_r", "coolwarm", "coolwarm_r",
-    "BrBG", "BrBG_r", "PiYG", "PiYG_r", "PRGn", "PRGn_r", "PuOr", "PuOr_r",
-    "RdBu", "RdBu_r", "RdYlBu", "RdYlBu_r",
-}
+PALETTE = {_hex_to_rgba(value) for value in _BASELINE["palette"]["colours"]}
+ALLOWED_CONTINUOUS_COLORMAPS = set(_BASELINE["continuous_colormaps"])
+MIN_LINE_WIDTH_PT = float(_BASELINE["line"]["minimum_width_pt"])
+DEFAULT_RASTER_DPI = int(_BASELINE["raster"]["default_dpi"])
+MIN_RASTER_DPI = int(_BASELINE["raster"]["minimum_dpi"])
+TIFF_COLOUR_MODE = str(_BASELINE["raster"]["tiff_colour_mode"])
+OUTPUT_FORMATS = tuple(_BASELINE["raster"]["output_formats"])
 
 
 def _rgba(value: Any) -> tuple[float, float, float, float] | None:
@@ -189,7 +197,7 @@ def validate_figure(fig: Any, profile: str, *, allow_title: bool = False) -> lis
             }
             if line_colour not in approved_series_colours:
                 errors.append({"code": "DATA_COLOUR", "detail": f"{label}: line colour is outside the approved Wong palette"})
-            if line.get_linewidth() < 0.25:
+            if line.get_linewidth() < MIN_LINE_WIDTH_PT:
                 errors.append({"code": "LINE_TOO_THIN", "detail": f"{label}: line width {line.get_linewidth():g} pt"})
             marker = line.get_marker()
             if marker not in {None, "", "None", "none", " "}:
@@ -211,7 +219,7 @@ def validate_figure(fig: Any, profile: str, *, allow_title: bool = False) -> lis
                 errors.extend(_colour_array_errors(collection.get_facecolors(), label=f"{label} face", code="COLLECTION_COLOUR"))
                 errors.extend(_colour_array_errors(collection.get_edgecolors(), label=f"{label} edge", code="COLLECTION_COLOUR"))
             widths = collection.get_linewidths()
-            if len(widths) and min(float(width) for width in widths) < 0.25:
+            if len(widths) and min(float(width) for width in widths) < MIN_LINE_WIDTH_PT:
                 errors.append({"code": "LINE_TOO_THIN", "detail": f"{label}: collection line width is below 0.25 pt"})
 
         for patch_index, patch in enumerate(ax.patches):
@@ -220,7 +228,7 @@ def validate_figure(fig: Any, profile: str, *, allow_title: bool = False) -> lis
                 errors.append({"code": "PATCH_COLOUR", "detail": f"{label}: face colour is outside the approved palette"})
             if not _allowed_data_colour(patch.get_edgecolor()):
                 errors.append({"code": "PATCH_COLOUR", "detail": f"{label}: edge colour is outside the approved palette"})
-            if patch.get_linewidth() and patch.get_linewidth() < 0.25:
+            if patch.get_linewidth() and patch.get_linewidth() < MIN_LINE_WIDTH_PT:
                 errors.append({"code": "LINE_TOO_THIN", "detail": f"{label}: patch edge is below 0.25 pt"})
 
         for image_index, image in enumerate(ax.images):
@@ -228,7 +236,7 @@ def validate_figure(fig: Any, profile: str, *, allow_title: bool = False) -> lis
             errors.extend(_check_mapped_artist(image, label=label))
 
         for spine_name, spine in ax.spines.items():
-            if spine.get_visible() and spine.get_linewidth() < 0.25:
+            if spine.get_visible() and spine.get_linewidth() < MIN_LINE_WIDTH_PT:
                 errors.append({"code": "SPINE_TOO_THIN", "detail": f"{ax_label}.{spine_name}: spine width {spine.get_linewidth():g} pt"})
 
     suptitle = getattr(fig, "_suptitle", None)
@@ -331,7 +339,7 @@ def audit_pdf_fonts(pdf_path: str | Path) -> dict[str, Any]:
 
 def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
                   metadata: dict[str, Any], allow_title: bool = False,
-                  dpi: int = 600) -> dict[str, Any]:
+                  dpi: int = DEFAULT_RASTER_DPI) -> dict[str, Any]:
     """Validate and export PDF, SVG, TIFF and PNG with hashes and font audit."""
     from PIL import Image
 
@@ -358,7 +366,7 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
         raise ValueError(f"source plotting script does not exist: {source_script}")
     if not isinstance(metadata["figure_spec"], dict) or not metadata["figure_spec"]:
         raise ValueError("figure_spec must be a non-empty object")
-    if not isinstance(dpi, int) or isinstance(dpi, bool) or dpi < 600:
+    if not isinstance(dpi, int) or isinstance(dpi, bool) or dpi < MIN_RASTER_DPI:
         raise ValueError("raster DPI must be an integer of at least 600")
 
     stem = Path(output_stem)
@@ -387,8 +395,8 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
     if needs_rgb_conversion:
         rgb_temp_path.replace(paths["tif"])
     with Image.open(paths["tif"]) as image_file:
-        if image_file.mode != "RGB":
-            raise ValueError(f"TIFF_COLOUR_MODE_FAILED: {image_file.mode}; expected RGB")
+        if image_file.mode != TIFF_COLOUR_MODE:
+            raise ValueError(f"TIFF_COLOUR_MODE_FAILED: {image_file.mode}; expected {TIFF_COLOUR_MODE}")
         if image_file.size != expected_px:
             raise ValueError(f"TIFF_PIXEL_DIMENSIONS_FAILED after RGB conversion: {image_file.size}, expected {expected_px}")
         dpi_info = image_file.info.get("dpi", (0, 0))
@@ -448,7 +456,7 @@ def main() -> int:
         print(f"FAIL: cannot read report: {exc}", file=sys.stderr)
         return 2
 
-    required = {"pdf", "svg", "tif", "png"}
+    required = set(OUTPUT_FORMATS)
     files = report.get("files", {})
     hashes = report.get("output_hashes", {})
     missing = sorted(required - set(files)) if isinstance(files, dict) else sorted(required)
@@ -484,7 +492,7 @@ def main() -> int:
                 tiff_dpi_ok = (
                     bool(dpi_info)
                     and min(dpi_info) >= float(report.get("raster_dpi", 600)) * 0.98
-                    and image_file.mode == "RGB"
+                    and image_file.mode == TIFF_COLOUR_MODE
                 )
         except Exception:
             tiff_dpi_ok = False
