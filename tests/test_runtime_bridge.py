@@ -114,7 +114,9 @@ def _write_test_manuscript_provenance(root: Path, request_id: str, package_path:
     )
     sidecar.write_text(json.dumps(provenance), encoding="utf-8")
     return sidecar
-\n\ndef _blank_baseline_document(template_path: Path):
+
+
+def _blank_baseline_document(template_path: Path):
     from docx import Document
     from docx.oxml.ns import qn
     from smaf.manuscript.formatting import create_template
