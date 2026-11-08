@@ -269,7 +269,12 @@ def compose_manuscript(package_path: str | Path, template_path: str | Path, outp
                 _bookmark(affiliation_anchor, definition["affiliations_bookmark"], 9500 + len(anchors))
         anchors[slot] = {"body": body_anchor, "heading": heading_anchor, "affiliations": affiliation_anchor}
 
-    for component in package["document"]["components"]:
+    registry_order = {slot: index for index, slot in enumerate(registry["slot_registry"])}
+    ordered_components = sorted(
+        package["document"]["components"],
+        key=lambda component: registry_order[component["slot"]],
+    )
+    for component in ordered_components:
         slot = component["slot"]
         definition = registry["slot_registry"][slot]
         anchor = anchors[slot]
