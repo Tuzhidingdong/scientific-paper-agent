@@ -1,0 +1,80 @@
+policy_version: "1.0"
+authority: framework_default
+policy_id: smaf_figure_visual_baseline
+description: >-
+  Canonical framework-level publication figure defaults. Journal-specific
+  mandatory rules may override these defaults only through a verified,
+  source-recorded policy resolution. Agents cannot edit these values.
+width_profiles_mm:
+  one_third: 61.0
+  single_column: 89.0
+  double_column: 183.0
+max_height_mm: 230.0
+typography:
+  font_family: Arial
+  text_pt: 7.0
+  panel_label_pt: 8.0
+  text_colour: "#000000"
+  background_colour: "#FFFFFF"
+  allow_overall_title: false
+line:
+  minimum_width_pt: 0.25
+palette:
+  name: wong
+  colours:
+    - "#000000"
+    - "#E69F00"
+    - "#56B4E9"
+    - "#009E73"
+    - "#F0E442"
+    - "#0072B2"
+    - "#D55E00"
+    - "#CC79A7"
+continuous_colormaps:
+  - viridis
+  - viridis_r
+  - cividis
+  - cividis_r
+  - magma
+  - magma_r
+  - inferno
+  - inferno_r
+  - plasma
+  - plasma_r
+  - coolwarm
+  - coolwarm_r
+  - BrBG
+  - BrBG_r
+  - PiYG
+  - PiYG_r
+  - PRGn
+  - PRGn_r
+  - PuOr
+  - PuOr_r
+  - RdBu
+  - RdBu_r
+  - RdYlBu
+  - RdYlBu_r
+raster:
+  default_dpi: 600
+  minimum_dpi: 600
+  tiff_colour_mode: RGB
+  output_formats: [pdf, svg, tif, png]
+layout_templates:
+  single: {rows: 1, columns: 1, max_panels: 1}
+  grid_1x2: {rows: 1, columns: 2, max_panels: 2}
+  grid_2x1: {rows: 2, columns: 1, max_panels: 2}
+  grid_1x3: {rows: 1, columns: 3, max_panels: 3}
+  grid_3x1: {rows: 3, columns: 1, max_panels: 3}
+  grid_2x2: {rows: 2, columns: 2, max_panels: 4}
+  grid_2x3: {rows: 2, columns: 3, max_panels: 6}
+  grid_3x2: {rows: 3, columns: 2, max_panels: 6}
+supported_plot_types:
+  - line
+  - scatter
+  - bar
+  - grouped_bar
+  - errorbar
+  - heatmap
+  - contour
+  - image
