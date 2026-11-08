@@ -142,7 +142,7 @@ Tables are editable, structured manuscript objects, never screenshots of spreads
 
 A successful script run is not a QC pass. The QC workflow must inspect the live Matplotlib Figure before export and inspect output files afterwards.
 
-Machine checks include: approved width profile; height limit; Arial availability and family on all text objects; exact 7 pt text/8 pt bold panel labels; pure-black text; no unapproved in-plot title; white background; line-width floor; PDF/SVG/TIFF/PNG existence; TIFF DPI and colour mode; dimensions; source script, FigureSpec, source IDs/hashes and generation metadata.
+Machine checks include: approved width profile; height limit; Arial availability and family on all text objects; exact 7 pt text/8 pt bold panel labels; pure-black text; no unapproved in-plot title; white background; line-width floor; Wong-palette colours across line, marker, collection and patch artists; approved perceptually ordered colormaps for continuous images/collections; PDF/SVG/TIFF/PNG existence; embedded Arial TrueType PDF fonts confirmed by `pdffonts`; TIFF DPI and RGB colour mode; dimensions; source script, FigureSpec, source IDs/hashes and generation metadata. The QC report must record byte size and SHA-256 for every export, and all downstream delivery/registration/insertion gates must recheck those exact bytes.
 
 Visual balance, overlap, cropped labels, legend/data obstruction, image integrity and scientific appropriateness require human review. Mark these NEEDS_VISUAL_REVIEW, never PASS by assumption.
 
