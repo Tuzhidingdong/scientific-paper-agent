@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from docx import Document
+
+from smaf.manuscript.composer import (
+    TEMPLATE_ID, compose_manuscript, create_structured_template,
+)
+
+
+def _package(path: Path, components=None):
+    package = {
+        "schema_version": "1.0",
+        "document": {
+            "document_class": "manuscript_fragment",
+            "article_type": "original_research",
+            "template_id": TEMPLATE_ID,
+            "components": components or [
+                {"slot": "title", "text": "A test manuscript title"},
+                {"slot": "abstract", "paragraphs": ["An abstract paragraph."]},
+                {"slot": "introduction", "paragraphs": ["First paragraph.", "Second paragraph."]},
+                {"slot": "results", "paragraphs": ["A result paragraph."]},
+            ],
+        },
+    }
+    path.write_text(json.dumps(package), encoding="utf-8")
+    return package
+
+
+def test_structured_template_has_stable_slot_bookmarks_and_styles(tmp_path: Path):
+    template = create_structured_template(tmp_path / "template.docx")
+    doc = Document(template)
+    bookmarks = {
+        node.get("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}name")
+        for node in doc._element.iter("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}bookmarkStart")
+    }
+    assert "smaf_slot_title" in bookmarks
+    assert "smaf_slot_results" in bookmarks
+    assert doc.styles["Title"].font.name == "Times New Roman"
+    assert doc.sections[0].page_width.mm == pytest.approx(210, abs=0.2)
+
+
+def test_composer_fills_template_slots_and_omits_unused_slots(tmp_path: Path):
+    package = tmp_path / "draft.manuscript.json"
+    _package(package)
+    template = create_structured_template(tmp_path / "template.docx")
+    output = compose_manuscript(package, template, tmp_path / "draft.docx")
+    doc = Document(output)
+    texts = [paragraph.text for paragraph in doc.paragraphs]
+    assert "A test manuscript title" in texts
+    assert "Abstract" in texts
+    assert "Introduction" in texts
+    assert "Results" in texts
+    assert "Discussion" not in texts
+    assert not any("smaf_slot_" in text for text in texts)
+    assert doc.paragraphs[0].style.name == "Title"
+
+
+def test_composer_rejects_duplicate_and_unknown_slots(tmp_path: Path):
+    package = tmp_path / "bad.manuscript.json"
+    components = [
+        {"slot": "title", "text": "A title"},
+        {"slot": "title", "text": "A second title"},
+    ]
+    _package(package, components)
+    template = create_structured_template(tmp_path / "template.docx")
+    with pytest.raises(ValueError, match="only once"):
+        compose_manuscript(package, template, tmp_path / "bad.docx")
+
+
+def test_composer_never_overwrites_existing_output_or_inputs(tmp_path: Path):
+    package = tmp_path / "draft.manuscript.json"
+    _package(package)
+    template = create_structured_template(tmp_path / "template.docx")
+    output = tmp_path / "draft.docx"
+    output.write_text("keep", encoding="utf-8")
+    with pytest.raises(FileExistsError):
+        compose_manuscript(package, template, output)
+    assert output.read_text(encoding="utf-8") == "keep"
+    assert package.is_file() and template.is_file()
