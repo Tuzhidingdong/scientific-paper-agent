@@ -753,6 +753,7 @@ class SMAFBridge:
             "brief_chars": len(brief),
             "contract_bytes": packet_bytes,
             "model_call_required": execution_lane != "deterministic_local",
+            "workflow": workflow_context,
         }
 
     def inspect(self, handoff_id: str) -> dict[str, Any]:

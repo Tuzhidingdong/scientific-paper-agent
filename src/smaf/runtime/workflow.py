@@ -201,11 +201,15 @@ class WorkflowManager:
         active_handoffs: dict[str, str] = {}
         event_by_handoff: dict[str, dict[str, Any]] = {}
         for event in events:
-            if event.get("handoff_id"):
+            kind = event.get("event_type")
+            # Only terminal collection events make a handoff idempotently complete.
+            # stage_dispatched is a reservation, not a collected result.
+            if event.get("handoff_id") and kind in {
+                "stage_completed", "stage_blocked", "stage_failed"
+            }:
                 event_by_handoff[event["handoff_id"]] = event
             stage_id = event.get("stage_id")
             if stage_id in states:
-                kind = event.get("event_type")
                 if kind == "stage_dispatched":
                     states[stage_id] = "in_progress"
                     active_handoffs[stage_id] = event["handoff_id"]
