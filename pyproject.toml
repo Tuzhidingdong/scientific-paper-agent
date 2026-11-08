@@ -43,7 +43,7 @@ smaf-manuscript-insert-figure = "smaf.manuscript.formatting:insert_figure_main"
 "smaf.manuscript" = ["templates/*.docx", "templates/*.json"]
 
 [tool.setuptools.data-files]
-"share/smaf/architecture" = ["architecture/task_workflow_registry.yaml"]
+"share/smaf/architecture" = ["architecture/task_workflow_registry.yaml", "architecture/gate_evaluator_registry.yaml"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -85,173 +85,173 @@ profiles:
 gates:
   - gate_id: "project_identity_and_request_scope_are_recorded"
     workflow_id: "project_setup"
-    stage_id: undefined
+    stage_id: "resume_and_scope"
     evaluator_profile: control_attestation
   - gate_id: "project_manifest_and_required_state_directories_are_valid"
     workflow_id: "project_setup"
-    stage_id: undefined
+    stage_id: "initialise_or_reconcile_workspace"
     evaluator_profile: deterministic_evidence
   - gate_id: "current_snapshot_and_open_change_requests_are_known"
     workflow_id: "project_setup"
-    stage_id: undefined
+    stage_id: "verify_project_state"
     evaluator_profile: control_attestation
   - gate_id: "source_and_registered_copy_hashes_match"
     workflow_id: "data_intake"
-    stage_id: undefined
+    stage_id: "register_immutable_inputs"
     evaluator_profile: deterministic_evidence
   - gate_id: "every_supplied_file_has_inventory_status_and_unsupported_items_are_reported"
     workflow_id: "data_intake"
-    stage_id: undefined
+    stage_id: "inventory_and_extract"
     evaluator_profile: deterministic_evidence
   - gate_id: "reader_recommendation_is_limited_to_registered_tools_and_supported_formats"
     workflow_id: "data_intake"
-    stage_id: undefined
+    stage_id: "resolve_ambiguous_reader"
     evaluator_profile: worker_evidence
   - gate_id: "interpretation_is_source_hash_and_schema_linked"
     workflow_id: "data_intake"
-    stage_id: undefined
+    stage_id: "interpret_selected_assets"
     evaluator_profile: worker_evidence
   - gate_id: "decision_is_explicitly_recorded"
     workflow_id: "data_intake"
-    stage_id: undefined
+    stage_id: "decide_data_use"
     evaluator_profile: author_decision
     allowed_decisions: [include, exclude, use, do_not_use]
   - gate_id: "objective_checks_and_limitations_are_recorded"
     workflow_id: "data_triage"
-    stage_id: undefined
+    stage_id: "objective_data_checks"
     evaluator_profile: deterministic_evidence
   - gate_id: "observations_are_separated_from_scientific_interpretation"
     workflow_id: "data_triage"
-    stage_id: undefined
+    stage_id: "scientific_role_assessment"
     evaluator_profile: worker_evidence
   - gate_id: "explicit_decision_and_reason_are_recorded"
     workflow_id: "data_triage"
-    stage_id: undefined
+    stage_id: "author_exclusion_decision"
     evaluator_profile: author_decision
     allowed_decisions: [include, exclude]
   - gate_id: "source_ids_fields_units_and_known_conditions_are_registered"
     workflow_id: "scientific_analysis"
-    stage_id: undefined
+    stage_id: "resolve_sources_and_conditions"
     evaluator_profile: deterministic_evidence
   - gate_id: "script_parameters_software_version_and_output_hashes_are_recorded"
     workflow_id: "scientific_analysis"
-    stage_id: undefined
+    stage_id: "deterministic_computation"
     evaluator_profile: deterministic_evidence
   - gate_id: "interpretation_is_proportional_to_linked_evidence_and_uncertainty_is_explicit"
     workflow_id: "scientific_analysis"
-    stage_id: undefined
+    stage_id: "scientific_interpretation"
     evaluator_profile: worker_evidence
   - gate_id: "derived_artifacts_and_real_dependency_edges_are_registered"
     workflow_id: "scientific_analysis"
-    stage_id: undefined
+    stage_id: "register_outputs_and_dependencies"
     evaluator_profile: control_attestation
   - gate_id: "registered_asset_inventory_and_cached_interpretations_are_current"
     workflow_id: "manuscript_blueprint"
-    stage_id: undefined
+    stage_id: "deterministic_asset_map"
     evaluator_profile: deterministic_evidence
   - gate_id: "all_registered_artifacts_are_assigned_or_explicitly_unassigned_and_unknowns_are_visible"
     workflow_id: "manuscript_blueprint"
-    stage_id: undefined
+    stage_id: "scientific_logic_proposal"
     evaluator_profile: worker_evidence
   - gate_id: "latest_blueprint_is_explicitly_approved_before_dependent_writing_or_production"
     workflow_id: "manuscript_blueprint"
-    stage_id: undefined
+    stage_id: "author_blueprint_decision"
     evaluator_profile: author_decision
     allowed_decisions: [approve]
   - gate_id: "latest_blueprint_is_approved_and_pinned"
     workflow_id: "manuscript_writing"
-    stage_id: undefined
+    stage_id: "approved_blueprint_gate"
     evaluator_profile: machine_blueprint_approval
   - gate_id: "claims_are_evidence_linked_and_content_package_conforms_to_schema_and_exact_change_request_scope"
     workflow_id: "manuscript_writing"
-    stage_id: undefined
+    stage_id: "evidence_grounded_structured_content"
     evaluator_profile: worker_evidence
   - gate_id: "template_conformance_and_docx_qc_pass"
     workflow_id: "manuscript_writing"
-    stage_id: undefined
+    stage_id: "deterministic_docx_composition"
     evaluator_profile: machine_docx_qc
   - gate_id: "author_has_reviewed_changed_content_before_final_acceptance"
     workflow_id: "manuscript_writing"
-    stage_id: undefined
+    stage_id: "author_review"
     evaluator_profile: author_decision
     allowed_decisions: [approve]
   - gate_id: "latest_blueprint_is_approved_and_pinned_for_figure_update"
     workflow_id: "figure_table_update"
-    stage_id: undefined
+    stage_id: "approved_blueprint_gate"
     evaluator_profile: machine_blueprint_approval
   - gate_id: "scientific_content_is_linked_to_registered_sources"
     workflow_id: "figure_table_update"
-    stage_id: undefined
+    stage_id: "legacy_figure_or_table_work"
     evaluator_profile: worker_evidence
   - gate_id: "current_exporter_and_mechanical_qc_pass"
     workflow_id: "figure_table_update"
-    stage_id: undefined
+    stage_id: "legacy_export_and_quality_control"
     evaluator_profile: machine_figure_qc
   - gate_id: "required_exports_script_provenance_and_qc_report_are_verified"
     workflow_id: "figure_table_update"
-    stage_id: undefined
+    stage_id: "runtime_delivery_gate"
     evaluator_profile: machine_figure_delivery
   - gate_id: "author_reviews_scientific_content_and_final_appearance"
     workflow_id: "figure_table_update"
-    stage_id: undefined
+    stage_id: "author_visual_and_scientific_review"
     evaluator_profile: author_decision
     allowed_decisions: [approve]
   - gate_id: "exact_manuscript_version_and_review_scope_are_pinned"
     workflow_id: "scientific_review"
-    stage_id: undefined
+    stage_id: "freeze_review_scope"
     evaluator_profile: control_attestation
   - gate_id: "report_contains_evidence_linked_findings_and_unavailable_material"
     workflow_id: "scientific_review"
-    stage_id: undefined
+    stage_id: "independent_review"
     evaluator_profile: worker_evidence
   - gate_id: "only_author_selected_findings_are_integrated"
     workflow_id: "scientific_review"
-    stage_id: undefined
+    stage_id: "integrate_review_findings"
     evaluator_profile: worker_evidence
   - gate_id: "exact_applicable_official_sources_are_recorded_and_each_requirement_has_a_verification_status"
     workflow_id: "journal_compliance"
-    stage_id: undefined
+    stage_id: "verify_and_audit_official_requirements"
     evaluator_profile: worker_evidence
   - gate_id: "decisions_are_recorded_and_audit_is_rerun"
     workflow_id: "journal_compliance"
-    stage_id: undefined
+    stage_id: "author_resolves_open_items"
     evaluator_profile: author_decision
     allowed_decisions: [resolve, provide_information, confirm]
   - gate_id: "package_manifest_and_file_hashes_are_complete"
     workflow_id: "submission_preparation"
-    stage_id: undefined
+    stage_id: "assemble_candidate_package"
     evaluator_profile: deterministic_evidence
   - gate_id: "no_unresolved_mandatory_journal_requirement_is_reported_as_pass"
     workflow_id: "submission_preparation"
-    stage_id: undefined
+    stage_id: "journal_compliance_audit"
     evaluator_profile: worker_evidence
   - gate_id: "explicit_author_release_approval_exists"
     workflow_id: "submission_preparation"
-    stage_id: undefined
+    stage_id: "author_final_release"
     evaluator_profile: author_decision
     allowed_decisions: [release]
   - gate_id: "scope_and_snapshot_are_pinned"
     workflow_id: "full_project_review"
-    stage_id: undefined
+    stage_id: "freeze_project_snapshot"
     evaluator_profile: control_attestation
   - gate_id: "registry_hash_dependency_and_file_checks_are_reported"
     workflow_id: "full_project_review"
-    stage_id: undefined
+    stage_id: "deterministic_integrity_audit"
     evaluator_profile: deterministic_evidence
   - gate_id: "review_report_is_tied_to_the_frozen_snapshot"
     workflow_id: "full_project_review"
-    stage_id: undefined
+    stage_id: "scientific_review"
     evaluator_profile: worker_evidence
   - gate_id: "exact_journal_and_stage_are_known"
     workflow_id: "full_project_review"
-    stage_id: undefined
+    stage_id: "journal_review"
     evaluator_profile: worker_evidence
   - gate_id: "request_is_mapped_to_an_existing_task_type_or_marked_blocked"
     workflow_id: "classify_or_block"
-    stage_id: undefined
+    stage_id: "map_to_supported_task"
     evaluator_profile: control_attestation
   - gate_id: "new_or_reframed_scope_is_explicitly_recorded"
     workflow_id: "classify_or_block"
-    stage_id: undefined
+    stage_id: "author_clarification_when_needed"
     evaluator_profile: author_decision
     allowed_decisions: [confirm_scope, clarify_scope]
