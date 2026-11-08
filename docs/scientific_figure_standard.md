@@ -12,6 +12,22 @@
 - Data series use the approved Wong palette. Text remains black regardless of data-series colours.
 - Compose at final physical dimensions. Do not shrink text to make an overcrowded figure fit.
 
+## 1A. Canonical machine-readable figure policy
+
+The framework-wide visual defaults are defined in `policies/figure_visual_baseline.yaml` and validated by `schemas/figure_visual_baseline.schema.json`. Width profiles, typography, line-width floor, categorical palette, continuous colormaps, raster requirements, supported plot types and finite layout templates must be read from this baseline rather than redefined independently in Skills or renderer code.
+
+A structured `FigureSpec` is validated with `schemas/figure_spec.schema.json`. It may specify scientific purpose, key message, width profile, a finite layout template, ordered panels, source ART IDs, Claim IDs, plot type, data-field bindings, axis semantics and limitations. It must not supply panel coordinates, arbitrary dimensions, font settings, colours, gaps, line widths or renderer code.
+
+A policy-only proposal can be checked and resolved with:
+
+```powershell
+smaf-figure-policy resolve --project-root <project> --figure-spec <project-relative-figure-spec.json>
+```
+
+The command writes an immutable effective-policy snapshot under `plans/figure_policies/records/`. It requires the current author-approved Blueprint and only author-selected, hash-valid ART sources. This resolver creates policy; it does **not** yet render or compose figures. The legacy Matplotlib exporter remains the current supported rendering path until the typed Panel Renderer and Figure Composer are implemented.
+
+Journal-specific figure rules are not accepted from a standalone JSON that self-declares `VERIFIED`. A journal override must bind to a completed Worker C handoff, the exact hash-verified compliance report output, the same journal/article type/submission stage, and passing Worker C checks that carry the exact structured figure-rule values. If any evidence is missing or conflicts with the framework constraints, resolution stops.
+
 ## 2. Figure width and height
 
 | Profile | Width | Use |
