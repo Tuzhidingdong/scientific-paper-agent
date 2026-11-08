@@ -104,7 +104,9 @@ def test_current_figure_cannot_depend_on_stale_source_artifact(tmp_path: Path):
     source.write_text("x,y\n2,4\n", encoding="utf-8")
     second = DataRegistry(root).register([source], source_class="instrument_export")[0]
     graph.register_node(second["artifact_id"], "source_artifact")
-    graph.add_edge(second["artifact_id"], "FIG-test", edge_type="derived_from")
+    graph.register_node("ANA-figure-source", "analysis")
+    graph.add_edge(second["artifact_id"], "ANA-figure-source", edge_type="derived_from")
+    graph.add_edge("ANA-figure-source", "FIG-test", edge_type="derived_from")
     graph.propagate_stale(second["artifact_id"], reason="The figure source was superseded.")
     graph.mark_current(
         "FIG-test",
