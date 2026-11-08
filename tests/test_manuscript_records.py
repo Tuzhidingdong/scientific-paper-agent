@@ -371,7 +371,10 @@ def _register_passage_fixture(tmp_path: Path):
     template = create_structured_template(project / "template.docx")
     docx_path = compose_manuscript(package_path, template, project / "manuscript.docx")
     result = register_passages_from_manuscript(
-        project, package_path, docx_path, change_request_id=request_id
+        project,
+        package_path.relative_to(project),
+        docx_path.relative_to(project),
+        change_request_id=request_id,
     )
     return project, request_id, result, package_path, docx_path
 

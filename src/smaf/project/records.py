@@ -334,8 +334,10 @@ def register_passages_from_manuscript(
 ) -> dict[str, Any]:
     """Create immutable passage records and Claim/Figure graph edges from a composed DOCX."""
     root = Path(project_root).expanduser().resolve()
-    package_path = Path(content_package_path).expanduser().resolve(strict=True)
-    docx_file = Path(docx_path).expanduser().resolve(strict=True)
+    package_input = Path(content_package_path).expanduser()
+    docx_input = Path(docx_path).expanduser()
+    package_path = (package_input if package_input.is_absolute() else root / package_input).resolve(strict=True)
+    docx_file = (docx_input if docx_input.is_absolute() else root / docx_input).resolve(strict=True)
     package_meta = _file_metadata(root, package_path, label="content package")
     docx_meta = _file_metadata(root, docx_file, label="composed DOCX")
     try:
