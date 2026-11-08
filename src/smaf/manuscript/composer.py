@@ -189,10 +189,20 @@ def compose_manuscript(package_path: str | Path, template_path: str | Path, outp
     # Verify every declared anchor before changing the document.
     anchors: dict[str, dict[str, Any]] = {}
     for slot, definition in registry["slot_registry"].items():
-        anchors[slot] = {
-            "body": _find_anchor(doc, definition["bookmark"]) if definition.get("bookmark") else None,
-            "heading": _find_anchor(doc, definition["heading_bookmark"]) if definition.get("heading_bookmark") else None,
-        }
+        body_anchor = _find_anchor(doc, definition["bookmark"]) if definition.get("bookmark") else None
+        heading_anchor = None
+        if definition.get("heading_bookmark"):
+            try:
+                heading_anchor = _find_anchor(doc, definition["heading_bookmark"])
+            except ValueError:
+                # Backward compatibility for v1 templates: derive a prototype paragraph
+                # from the named style stored in the DOCX itself, never from LLM formatting.
+                if not definition.get("heading_style") or body_anchor is None:
+                    raise
+                heading_anchor = body_anchor.insert_paragraph_before()
+                heading_anchor.style = doc.styles[definition["heading_style"]]
+                _bookmark(heading_anchor, definition["heading_bookmark"], 9000 + len(anchors))
+        anchors[slot] = {"body": body_anchor, "heading": heading_anchor}
 
     for component in package["document"]["components"]:
         slot = component["slot"]
