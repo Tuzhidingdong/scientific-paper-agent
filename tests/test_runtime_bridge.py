@@ -1004,11 +1004,31 @@ def _make_qc_passed_figure_outputs(root: Path) -> list[str]:
         "source_hashes": ["a" * 64],
         "figure_spec": {"figure_id": "Figure_1", "panels": ["a"]},
         "source_script": "figures/plot_1.py",
+        "source_script_sha256": hashlib.sha256(script.read_bytes()).hexdigest(),
         "files": {
             "pdf": "figures/Figure_1.pdf",
             "svg": "figures/Figure_1.svg",
             "tif": "figures/Figure_1.tif",
             "png": "figures/Figure_1.png",
+        },
+        "output_hashes": {
+            extension: {
+                "sha256": hashlib.sha256(stem.with_suffix(f".{extension}").read_bytes()).hexdigest(),
+                "size_bytes": stem.with_suffix(f".{extension}").stat().st_size,
+            }
+            for extension in ("pdf", "svg", "tif", "png")
+        },
+        "pdf_font_audit": {
+            "status": "PASS",
+            "tool": "pdffonts",
+            "reason": "Unit-test fixture declares its embedded Arial TrueType font audit.",
+            "fonts": [{
+                "name": "ABCDEF+Arial",
+                "type": "TrueType",
+                "embedded": True,
+                "is_arial": True,
+                "is_truetype": True,
+            }],
         },
         "visual_review": "NEEDS_VISUAL_REVIEW",
     }
@@ -1021,6 +1041,47 @@ def _make_qc_passed_figure_outputs(root: Path) -> list[str]:
         "other=figures/Figure_1.qc.json",
         "script=figures/plot_1.py",
     ]
+
+
+def test_figure_output_with_tampered_export_is_blocked_by_qc_hash(tmp_path: Path) -> None:
+    root, request_id = _project(tmp_path)
+    outputs = _make_qc_passed_figure_outputs(root)
+    (root / "figures" / "Figure_1.png").write_bytes(b"tampered after QC")
+    bridge = SMAFBridge(root)
+    receipt = bridge.prepare(
+        request_id=request_id,
+        target="opencode",
+        objective="Return a figure bundle whose output bytes must match its QC report.",
+    )
+    with pytest.raises(ValueError, match="PNG bytes do not match the QC report"):
+        bridge.complete(
+            handoff_id=receipt["handoff_id"],
+            status="completed",
+            summary="Figure bundle intentionally modified after QC.",
+            output_files=outputs,
+        )
+
+
+def test_figure_output_with_incomplete_pdf_font_audit_is_blocked(tmp_path: Path) -> None:
+    root, request_id = _project(tmp_path)
+    outputs = _make_qc_passed_figure_outputs(root)
+    report_path = root / "figures" / "Figure_1.qc.json"
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    report["pdf_font_audit"]["status"] = "NEEDS_EXTERNAL_CHECK"
+    report_path.write_text(json.dumps(report), encoding="utf-8")
+    bridge = SMAFBridge(root)
+    receipt = bridge.prepare(
+        request_id=request_id,
+        target="opencode",
+        objective="Return a figure bundle with an incomplete font audit.",
+    )
+    with pytest.raises(PermissionError, match="embedded Arial TrueType PDF font audit"):
+        bridge.complete(
+            handoff_id=receipt["handoff_id"],
+            status="completed",
+            summary="Figure font audit is incomplete.",
+            output_files=outputs,
+        )
 
 
 def test_figure_output_without_qc_report_is_blocked_even_when_labelled_other(tmp_path: Path) -> None:
