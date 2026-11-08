@@ -8,6 +8,7 @@ import jsonschema
 import pytest
 
 from smaf.project.blueprint import BlueprintManager, main as blueprint_main
+from smaf.project.registry import DataRegistry
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -15,12 +16,12 @@ ROOT = Path(__file__).resolve().parents[1]
 def _project(tmp_path: Path) -> tuple[Path, Path, str]:
     root = tmp_path / "paper"
     root.mkdir()
-    artifacts = root / "data" / "registry" / "artifacts"
-    artifacts.mkdir(parents=True)
-    artifact_id = "ART-EXAMPLE-001"
-    (artifacts / f"{artifact_id}.json").write_text(
-        json.dumps({"artifact_id": artifact_id}), encoding="utf-8"
-    )
+    source_file = root / "fixture-source.csv"
+    source_file.write_text("x,y\\n1,2\\n", encoding="utf-8")
+    artifact = DataRegistry(root).register(
+        [source_file], source_class="instrument_export"
+    )[0]
+    artifact_id = artifact["artifact_id"]
     proposal = {
         "working_title": "A candidate title",
         "research_question": "Can the model predict the target property?",
@@ -179,11 +180,9 @@ def test_newly_registered_artifacts_make_an_approved_blueprint_stale(tmp_path: P
         reason="Approved before a new intake batch."
     )
 
-    artifact_dir = root / "data" / "registry" / "artifacts"
-    new_artifact_id = "ART-EXAMPLE-002"
-    (artifact_dir / f"{new_artifact_id}.json").write_text(
-        json.dumps({"artifact_id": new_artifact_id}), encoding="utf-8"
-    )
+    new_source = root / "new-intake.csv"
+    new_source.write_text("x,y\\n2,3\\n", encoding="utf-8")
+    DataRegistry(root).register([new_source], source_class="instrument_export")
 
     with pytest.raises(ValueError, match="registered artifact set has changed"):
         manager.require_approved()
@@ -193,11 +192,11 @@ def test_newly_registered_artifacts_make_an_approved_blueprint_stale(tmp_path: P
 
 def test_non_selected_registered_artifacts_remain_unassigned(tmp_path: Path) -> None:
     root, proposal_path, selected_id = _project(tmp_path)
-    other_id = "ART-EXAMPLE-002"
-    artifact_dir = root / "data" / "registry" / "artifacts"
-    (artifact_dir / f"{other_id}.json").write_text(
-        json.dumps({"artifact_id": other_id}), encoding="utf-8"
-    )
+    other_source = root / "not-selected.csv"
+    other_source.write_text("x,y\\n3,4\\n", encoding="utf-8")
+    other_id = DataRegistry(root).register(
+        [other_source], source_class="instrument_export"
+    )[0]["artifact_id"]
     payload = json.loads(proposal_path.read_text(encoding="utf-8"))
     payload["registered_artifact_ids"].append(other_id)
     payload["artifact_assignments"].append({
@@ -282,11 +281,9 @@ def test_blueprint_status_cli_blocks_changed_artifact_registry(
         author_approval=True,
         reason="Approved before the next intake batch.",
     )
-    artifact_dir = root / "data" / "registry" / "artifacts"
-    (artifact_dir / "ART-EXAMPLE-002.json").write_text(
-        json.dumps({"artifact_id": "ART-EXAMPLE-002"}),
-        encoding="utf-8",
-    )
+    new_source = root / "new-intake.csv"
+    new_source.write_text("x,y\\n4,5\\n", encoding="utf-8")
+    DataRegistry(root).register([new_source], source_class="instrument_export")
 
     result = _blueprint_status_cli(root, monkeypatch, capsys)
 
@@ -313,3 +310,78 @@ def test_blueprint_status_cli_reports_changes_requested(
     assert result["current_approval_status"] == "changes_requested"
     assert result["writing_allowed"] is False
     assert "changes_requested" in result["writing_gate_reason"]
+
+
+
+def test_blueprint_snapshot_records_source_and_registry_hashes(tmp_path: Path) -> None:
+    root, proposal_path, artifact_id = _project(tmp_path)
+    proposed = BlueprintManager(root).propose(proposal_path)
+    snapshot = proposed["artifact_snapshot"]
+    snapshot_schema = json.loads(
+        (ROOT / "schemas" / "blueprint_artifact_snapshot.schema.json").read_text()
+    )
+
+    jsonschema.validate(snapshot, snapshot_schema)
+
+    assert snapshot["artifact_count"] == 1
+    assert snapshot["artifacts"][0]["artifact_id"] == artifact_id
+    assert snapshot["artifacts"][0]["selected_for_manuscript"] is True
+    assert len(snapshot["artifacts"][0]["sha256"]) == 64
+    assert len(snapshot["artifacts"][0]["registry_record_sha256"]) == 64
+
+
+def test_approved_blueprint_is_invalidated_when_source_bytes_change(tmp_path: Path) -> None:
+    root, proposal_path, artifact_id = _project(tmp_path)
+    manager = BlueprintManager(root)
+    proposed = manager.propose(proposal_path)
+    manager.approve(
+        proposed["blueprint_id"],
+        decided_by="author",
+        author_approval=True,
+        reason="Approve the exact supplied dataset.",
+    )
+    artifact = proposed["artifact_snapshot"]["artifacts"][0]
+    source_file = root / artifact["relative_path"]
+    source_file.write_text("x,y\\n999,999\\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="ART source file bytes no longer match the registry record"):
+        manager.require_approved()
+
+
+def test_approved_blueprint_is_invalidated_when_artifact_registry_record_changes(
+    tmp_path: Path,
+) -> None:
+    root, proposal_path, _ = _project(tmp_path)
+    manager = BlueprintManager(root)
+    proposed = manager.propose(proposal_path)
+    manager.approve(
+        proposed["blueprint_id"],
+        decided_by="author",
+        author_approval=True,
+        reason="Approve the exact ART registry snapshot.",
+    )
+    artifact = proposed["artifact_snapshot"]["artifacts"][0]
+    registry_path = root / artifact["registry_record_relative_path"]
+    record = json.loads(registry_path.read_text(encoding="utf-8"))
+    record["notes"] = "The registry record was altered after author approval."
+    registry_path.write_text(json.dumps(record), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="ART registry record or source file changed"):
+        manager.require_approved()
+
+
+def test_approved_blueprint_is_invalidated_when_source_file_is_missing(tmp_path: Path) -> None:
+    root, proposal_path, _ = _project(tmp_path)
+    manager = BlueprintManager(root)
+    proposed = manager.propose(proposal_path)
+    manager.approve(
+        proposed["blueprint_id"],
+        decided_by="author",
+        author_approval=True,
+        reason="Approve the exact supplied dataset.",
+    )
+    artifact = proposed["artifact_snapshot"]["artifacts"][0]
+    (root / artifact["relative_path"]).unlink()
+
+    with pytest.raises(ValueError, match="ART source file is missing"):
+        manager.require_approved()
