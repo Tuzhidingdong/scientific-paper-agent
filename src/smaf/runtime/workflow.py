@@ -423,63 +423,76 @@ class WorkflowManager:
         *,
         stage_id: str,
         reason: str,
-        evidence_file: str | Path,
+        evidence_file: str | Path | None = None,
         condition_false: bool = False,
     ) -> dict[str, Any]:
         if not condition_false:
             raise WorkflowError("optional-stage skipping requires an explicit --condition-false decision")
         if not reason or not reason.strip():
             raise ValueError("a non-empty skip reason is required")
-        evidence = _safe_evidence_file(self.project_root, evidence_file)
-        evidence_path = self.project_root / evidence["relative_path"]
-        try:
-            evaluation = json.loads(evidence_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            raise WorkflowError(f"cannot read structured condition evidence: {exc}") from exc
-        if not isinstance(evaluation, dict):
-            raise WorkflowError("condition evidence must be a JSON object")
-        required_keys = {"condition_id", "condition_result", "evaluated_by", "basis"}
-        allowed_keys = required_keys | {"source_refs"}
-        if required_keys - set(evaluation) or set(evaluation) - allowed_keys:
-            raise WorkflowError(
-                "condition evidence must contain condition_id, condition_result, evaluated_by, "
-                "basis and optional source_refs only"
-            )
-        if evaluation.get("condition_result") is not False:
-            raise WorkflowError("condition evidence must explicitly record condition_result=false")
-        if evaluation.get("evaluated_by") != "antigravity":
-            raise WorkflowError("only the registered orchestrator may record a conditional skip decision")
-        if not isinstance(evaluation.get("basis"), str) or not evaluation["basis"].strip():
-            raise WorkflowError("condition evidence requires a non-empty decision basis")
-        source_refs = evaluation.get("source_refs", [])
-        if not isinstance(source_refs, list):
-            raise WorkflowError("condition evidence source_refs must be an array")
-        verified_refs = []
-        for ref in source_refs:
-            if (
-                not isinstance(ref, dict)
-                or set(ref) != {"relative_path", "sha256"}
-                or not isinstance(ref.get("relative_path"), str)
-                or not re.fullmatch(r"[a-f0-9]{64}", str(ref.get("sha256", "")))
-            ):
-                raise WorkflowError("each condition source_ref requires relative_path and SHA-256")
-            verified = _safe_evidence_file(self.project_root, ref["relative_path"])
-            if verified["sha256"] != ref["sha256"]:
-                raise WorkflowError(
-                    f"condition source reference hash does not match: {ref['relative_path']}"
-                )
-            verified_refs.append(verified)
         with self._locked(request_id):
             state = self._state_unlocked(request_id)
             stage = self._require_current(state, stage_id)
             if stage.get("required") is not False or not stage.get("when"):
                 raise WorkflowError("only a conditional stage with required=false may be skipped")
-            if stage["when"] != evaluation["condition_id"]:
+            if stage["status"] != "pending":
+                raise WorkflowError(f"stage {stage_id!r} is {stage['status']}, not pending")
+            if evidence_file is None:
+                raise WorkflowError(
+                    "conditional stage skipping requires structured condition evidence; "
+                    "a reason and --condition-false flag alone are insufficient"
+                )
+            try:
+                evidence = _safe_evidence_file(self.project_root, evidence_file)
+            except (OSError, ValueError) as exc:
+                raise WorkflowError(f"cannot verify structured condition evidence: {exc}") from exc
+            evidence_path = self.project_root / evidence["relative_path"]
+            try:
+                evaluation = json.loads(evidence_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise WorkflowError(f"cannot read structured condition evidence: {exc}") from exc
+            if not isinstance(evaluation, dict):
+                raise WorkflowError("condition evidence must be a JSON object")
+            required_keys = {"condition_id", "condition_result", "evaluated_by", "basis"}
+            allowed_keys = required_keys | {"source_refs"}
+            if required_keys - set(evaluation) or set(evaluation) - allowed_keys:
+                raise WorkflowError(
+                    "condition evidence must contain condition_id, condition_result, evaluated_by, "
+                    "basis and optional source_refs only"
+                )
+            if evaluation.get("condition_result") is not False:
+                raise WorkflowError("condition evidence must explicitly record condition_result=false")
+            if evaluation.get("evaluated_by") != "antigravity":
+                raise WorkflowError("only the registered orchestrator may record a conditional skip decision")
+            if not isinstance(evaluation.get("basis"), str) or not evaluation["basis"].strip():
+                raise WorkflowError("condition evidence requires a non-empty decision basis")
+            if stage["when"] != evaluation.get("condition_id"):
                 raise WorkflowError(
                     "condition evidence does not match the exact condition registered for this stage"
                 )
-            if stage["status"] != "pending":
-                raise WorkflowError(f"stage {stage_id!r} is {stage['status']}, not pending")
+            source_refs = evaluation.get("source_refs", [])
+            if not isinstance(source_refs, list):
+                raise WorkflowError("condition evidence source_refs must be an array")
+            verified_refs = []
+            for ref in source_refs:
+                if (
+                    not isinstance(ref, dict)
+                    or set(ref) != {"relative_path", "sha256"}
+                    or not isinstance(ref.get("relative_path"), str)
+                    or not re.fullmatch(r"[a-f0-9]{64}", str(ref.get("sha256", "")))
+                ):
+                    raise WorkflowError("each condition source_ref requires relative_path and SHA-256")
+                try:
+                    verified = _safe_evidence_file(self.project_root, ref["relative_path"])
+                except (OSError, ValueError) as exc:
+                    raise WorkflowError(
+                        f"cannot verify condition source reference {ref.get('relative_path')!r}: {exc}"
+                    ) from exc
+                if verified["sha256"] != ref["sha256"]:
+                    raise WorkflowError(
+                        f"condition source reference hash does not match: {ref['relative_path']}"
+                    )
+                verified_refs.append(verified)
             self._append_event_unlocked(
                 request_id,
                 {

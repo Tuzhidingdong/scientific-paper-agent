@@ -239,7 +239,7 @@ def test_runtime_registry_rejects_invalid_actor_mode_and_optional_condition():
     try:
         manager.registry = json.loads(json.dumps(original))
         workflow = next(item for item in manager.registry["workflows"] if item["id"] == "scientific_analysis")
-        workflow["stages"][0]["mode"] = "agent"
+        workflow["stages"][0]["actor"] = "worker_a"
         with pytest.raises(WorkflowError, match="invalid actor/mode pair"):
             manager._validate_registry()
 
