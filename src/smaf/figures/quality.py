@@ -237,10 +237,92 @@ def validate_figure(fig: Any, profile: str, *, allow_title: bool = False) -> lis
     return errors
 
 
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def audit_pdf_fonts(pdf_path: str | Path) -> dict[str, Any]:
+    """Require pdffonts to confirm every embedded PDF font is Arial TrueType."""
+    executable = shutil.which("pdffonts")
+    if not executable:
+        return {
+            "status": "NEEDS_EXTERNAL_CHECK",
+            "tool": "pdffonts",
+            "reason": "Poppler pdffonts was not found; PDF font embedding cannot be certified.",
+            "fonts": [],
+        }
+    try:
+        result = subprocess.run(
+            [executable, str(pdf_path)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as exc:
+        return {
+            "status": "NEEDS_EXTERNAL_CHECK",
+            "tool": "pdffonts",
+            "reason": f"pdffonts could not be executed: {exc}",
+            "fonts": [],
+        }
+    if result.returncode != 0:
+        return {
+            "status": "FAIL",
+            "tool": "pdffonts",
+            "reason": result.stderr.strip() or f"pdffonts exited with code {result.returncode}",
+            "fonts": [],
+        }
+
+    fonts: list[dict[str, Any]] = []
+    for line in result.stdout.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.lower().startswith("name ") or set(stripped) <= {"-", " "}:
+            continue
+        columns = stripped.split()
+        if len(columns) < 6:
+            continue
+        name, font_type = columns[0], columns[1]
+        embedded = columns[4].casefold() == "yes"
+        is_arial = "arial" in name.casefold()
+        is_truetype = "truetype" in font_type.casefold()
+        fonts.append({
+            "name": name,
+            "type": font_type,
+            "embedded": embedded,
+            "is_arial": is_arial,
+            "is_truetype": is_truetype,
+        })
+    if not fonts:
+        return {
+            "status": "FAIL",
+            "tool": "pdffonts",
+            "reason": "No PDF font rows were found; Arial embedding could not be verified.",
+            "fonts": [],
+        }
+    failures = [
+        item for item in fonts
+        if not item["embedded"] or not item["is_arial"] or not item["is_truetype"]
+    ]
+    return {
+        "status": "FAIL" if failures else "PASS",
+        "tool": "pdffonts",
+        "reason": (
+            "Every reported PDF font is embedded Arial TrueType."
+            if not failures
+            else "All PDF fonts must be embedded Arial TrueType; one or more font rows failed."
+        ),
+        "fonts": fonts,
+    }
+
+
 def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
                   metadata: dict[str, Any], allow_title: bool = False,
                   dpi: int = 600) -> dict[str, Any]:
-    """Validate and export PDF, SVG, TIFF and PNG with provenance."""
+    """Validate and export PDF, SVG, TIFF and PNG with hashes and font audit."""
     from PIL import Image
 
     errors = validate_figure(fig, profile, allow_title=allow_title)
@@ -250,12 +332,25 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
     missing_metadata = [key for key in required_metadata if not metadata.get(key)]
     if missing_metadata:
         raise ValueError(f"required figure provenance metadata missing: {missing_metadata}")
-    if not isinstance(metadata["source_artifact_ids"], list) or not isinstance(metadata["source_hashes"], list):
-        raise ValueError("source_artifact_ids and source_hashes must be arrays")
-    if len(metadata["source_artifact_ids"]) != len(metadata["source_hashes"]):
-        raise ValueError("each source artifact ID must have exactly one corresponding SHA-256 hash")
-    if not Path(metadata["source_script"]).is_file():
-        raise ValueError(f"source plotting script does not exist: {metadata['source_script']}")
+    artifact_ids = metadata["source_artifact_ids"]
+    source_hashes = metadata["source_hashes"]
+    if (
+        not isinstance(artifact_ids, list)
+        or not artifact_ids
+        or any(not isinstance(value, str) or not value.startswith("ART-") for value in artifact_ids)
+        or not isinstance(source_hashes, list)
+        or len(artifact_ids) != len(source_hashes)
+        or any(not isinstance(value, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", value) for value in source_hashes)
+    ):
+        raise ValueError("source ART IDs and SHA-256 values must be valid, non-empty, and one-to-one")
+    source_script = Path(metadata["source_script"]).expanduser().resolve()
+    if not source_script.is_file():
+        raise ValueError(f"source plotting script does not exist: {source_script}")
+    if not isinstance(metadata["figure_spec"], dict) or not metadata["figure_spec"]:
+        raise ValueError("figure_spec must be a non-empty object")
+    if not isinstance(dpi, int) or isinstance(dpi, bool) or dpi < 600:
+        raise ValueError("raster DPI must be an integer of at least 600")
+
     stem = Path(output_stem)
     stem.parent.mkdir(parents=True, exist_ok=True)
     paths = {ext: stem.with_suffix(f".{ext}") for ext in ("pdf", "svg", "tif", "png")}
@@ -263,27 +358,34 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
     fig.savefig(paths["svg"], format="svg", dpi=dpi)
     fig.savefig(paths["tif"], format="tiff", dpi=dpi)
     fig.savefig(paths["png"], format="png", dpi=dpi)
-    with Image.open(paths["tif"]) as image:
+    with Image.open(paths["tif"]) as image_file:
         expected_px = (round(fig.get_figwidth() * dpi), round(fig.get_figheight() * dpi))
-        if image.size != expected_px:
-            raise ValueError(f"TIFF_PIXEL_DIMENSIONS_FAILED: found {image.size}, expected {expected_px}")
-        dpi_info = image.info.get("dpi", (0, 0))
+        if image_file.size != expected_px:
+            raise ValueError(f"TIFF_PIXEL_DIMENSIONS_FAILED: found {image_file.size}, expected {expected_px}")
+        dpi_info = image_file.info.get("dpi", (0, 0))
         if not dpi_info or min(dpi_info) < dpi * 0.98:
             raise ValueError(f"TIFF_DPI_CHECK_FAILED: found {dpi_info}, expected {dpi}")
-        if image.mode not in {"RGB", "RGBA"}:
-            raise ValueError(f"TIFF_COLOUR_MODE_FAILED: {image.mode}; expected RGB/RGBA")
-    for path in paths.values():
-        if not path.exists() or path.stat().st_size == 0:
-            raise ValueError(f"OUTPUT_MISSING_OR_EMPTY: {path}")
-    font_audit = "NEEDS_EXTERNAL_CHECK"
-    pdffonts = shutil.which("pdffonts")
-    if pdffonts:
-        result = subprocess.run([pdffonts, str(paths["pdf"])], capture_output=True, text=True, check=False)
-        if result.returncode != 0 or "Arial" not in result.stdout:
-            raise ValueError("PDF_FONT_EMBEDDING_FAILED: pdffonts did not confirm Arial")
-        font_audit = "Arial detected by pdffonts; inspect embedding flags"
+        if image_file.mode != "RGB":
+            raise ValueError(f"TIFF_COLOUR_MODE_FAILED: {image_file.mode}; expected RGB")
+
+    output_hashes: dict[str, dict[str, Any]] = {}
+    for extension, file_path in paths.items():
+        if not file_path.is_file() or file_path.stat().st_size == 0:
+            raise ValueError(f"OUTPUT_MISSING_OR_EMPTY: {file_path}")
+        output_hashes[extension] = {
+            "sha256": _sha256_file(file_path),
+            "size_bytes": file_path.stat().st_size,
+        }
+    font_audit = audit_pdf_fonts(paths["pdf"])
+    if font_audit["status"] == "PASS":
+        qc_status = "PASS_WITH_VISUAL_REVIEW"
+    elif font_audit["status"] == "NEEDS_EXTERNAL_CHECK":
+        qc_status = "INCOMPLETE_EXTERNAL_CHECK"
+    else:
+        qc_status = "FAIL"
+
     report = {
-        "status": "PASS_WITH_VISUAL_REVIEW",
+        "status": qc_status,
         "profile": profile,
         "width_mm": round(float(fig.get_figwidth() * MM_PER_INCH), 3),
         "height_mm": round(float(fig.get_figheight() * MM_PER_INCH), 3),
@@ -292,17 +394,20 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
         "panel_label_pt": PANEL_PT,
         "text_colour": "#000000",
         "raster_dpi": dpi,
-        "source_artifact_ids": metadata["source_artifact_ids"],
-        "source_hashes": metadata["source_hashes"],
+        "source_artifact_ids": artifact_ids,
+        "source_hashes": [value.lower() for value in source_hashes],
         "figure_spec": metadata["figure_spec"],
-        "source_script": str(metadata["source_script"]),
-        "source_script_sha256": hashlib.sha256(Path(metadata["source_script"]).read_bytes()).hexdigest(),
-        "files": {key: str(path) for key, path in paths.items()},
+        "source_script": str(source_script),
+        "source_script_sha256": _sha256_file(source_script),
+        "files": {key: str(file_path) for key, file_path in paths.items()},
+        "output_hashes": output_hashes,
         "visual_review": "NEEDS_VISUAL_REVIEW",
         "pdf_font_audit": font_audit,
         "notes": metadata.get("notes", []),
     }
-    stem.with_suffix(".qc.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    stem.with_suffix(".qc.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     return report
 
 
@@ -315,21 +420,60 @@ def main() -> int:
     except Exception as exc:
         print(f"FAIL: cannot read report: {exc}", file=sys.stderr)
         return 2
+
     required = {"pdf", "svg", "tif", "png"}
     files = report.get("files", {})
-    missing = sorted(required - set(files))
-    invalid = [name for name in required if name in files and (not Path(files[name]).is_file() or Path(files[name]).stat().st_size == 0)]
+    hashes = report.get("output_hashes", {})
+    missing = sorted(required - set(files)) if isinstance(files, dict) else sorted(required)
+    invalid: list[str] = []
+    mismatched: list[str] = []
+    for extension in sorted(required & set(files)):
+        try:
+            path = Path(files[extension]).expanduser()
+            if not path.is_file() or path.stat().st_size == 0:
+                invalid.append(extension)
+                continue
+            entry = hashes.get(extension) if isinstance(hashes, dict) else None
+            if (
+                not isinstance(entry, dict)
+                or not isinstance(entry.get("sha256"), str)
+                or not re.fullmatch(r"[a-fA-F0-9]{64}", entry["sha256"])
+                or entry.get("size_bytes") != path.stat().st_size
+            ):
+                mismatched.append(extension)
+                continue
+            if _sha256_file(path).lower() != entry["sha256"].lower():
+                mismatched.append(extension)
+        except OSError:
+            invalid.append(extension)
+
     tiff_dpi_ok = False
-    if "tif" in files and Path(files["tif"]).is_file():
+    if isinstance(files, dict) and "tif" in files and Path(files["tif"]).is_file():
         try:
             from PIL import Image
-            with Image.open(files["tif"]) as image:
-                dpi = image.info.get("dpi", (0, 0))
-                tiff_dpi_ok = bool(dpi and min(dpi) >= float(report.get("raster_dpi", 600)) * 0.98)
+            with Image.open(files["tif"]) as image_file:
+                dpi_info = image_file.info.get("dpi", (0, 0))
+                tiff_dpi_ok = (
+                    bool(dpi_info)
+                    and min(dpi_info) >= float(report.get("raster_dpi", 600)) * 0.98
+                    and image_file.mode == "RGB"
+                )
         except Exception:
             tiff_dpi_ok = False
-    if report.get("status") != "PASS_WITH_VISUAL_REVIEW" or missing or invalid or not tiff_dpi_ok:
-        print(json.dumps({"status": "FAIL", "missing": missing, "invalid": invalid}, indent=2))
+    font_audit = report.get("pdf_font_audit", {})
+    font_pass = isinstance(font_audit, dict) and font_audit.get("status") == "PASS"
+    if (
+        report.get("status") != "PASS_WITH_VISUAL_REVIEW"
+        or missing or invalid or mismatched or not tiff_dpi_ok or not font_pass
+    ):
+        print(json.dumps({
+            "status": "FAIL",
+            "missing": missing,
+            "invalid": invalid,
+            "mismatched": mismatched,
+            "tiff_dpi_or_mode_ok": tiff_dpi_ok,
+            "pdf_font_audit": font_audit,
+        }, ensure_ascii=False, indent=2))
         return 1
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0
