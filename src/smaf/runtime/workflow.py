@@ -471,8 +471,6 @@ class WorkflowManager:
             )
             return self._status_unlocked(request_id)
 
-    def skip_optional_stage            return self._status_unlocked(request_id)
-
     def skip_optional_stage(
         self,
         request_id: str,
