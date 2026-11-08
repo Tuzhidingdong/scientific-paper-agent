@@ -288,7 +288,7 @@ def test_policy_resolver_persists_a_repeatable_immutable_snapshot(tmp_path: Path
 
 def test_policy_resolver_applies_verified_journal_constraints_and_records_source(tmp_path: Path) -> None:
     root, selected, _, _, _ = _project_with_blueprint(tmp_path)
-    override = _verified_override(
+    override = _verified_override(root,
         minimum_raster_dpi=1200,
         allowed_output_formats=["pdf", "tif"],
         width_range_mm={"minimum": 88, "maximum": 90},
@@ -309,7 +309,7 @@ def test_policy_resolver_applies_verified_journal_constraints_and_records_source
 
 def test_policy_resolver_does_not_claim_override_when_verified_rules_match_defaults(tmp_path: Path) -> None:
     root, selected, _, _, _ = _project_with_blueprint(tmp_path)
-    override = _verified_override(
+    override = _verified_override(root,
         minimum_raster_dpi=600,
         font_family="Arial",
         text_pt=7.0,
@@ -333,11 +333,73 @@ def test_policy_resolver_blocks_unverified_or_unsatisfiable_journal_rules(tmp_pa
     with pytest.raises(FigurePolicyError, match="journal figure override violates"):
         resolver.resolve(_figure_spec(selected[0]), journal_override_input=unverified)
 
-    incompatible = _verified_override(
+    incompatible = _verified_override(root,
         allowed_continuous_colormaps=["jet"]
     )
     with pytest.raises(FigurePolicyError, match="UNSATISFIABLE_CONSTRAINTS"):
         resolver.resolve(_figure_spec(selected[0]), journal_override_input=incompatible)
+
+
+def test_policy_resolver_rejects_forged_verified_override_without_worker_c_handoff(tmp_path: Path) -> None:
+    root, selected, _, _, _ = _project_with_blueprint(tmp_path)
+    override = {
+        "verification_status": "VERIFIED",
+        "compliance_handoff_id": "HND-NOT-RECORDED",
+        "compliance_report_path": "reports/fabricated.json",
+        "compliance_report_sha256": "a" * 64,
+        "source_url": "https://journal.example.org/author-guide",
+        "retrieved_at": "2026-11-08T10:00:00Z",
+        "journal": "Journal of Testable Figures",
+        "article_type": "Original Research",
+        "submission_stage": "initial",
+        "rules": {"minimum_raster_dpi": 1200},
+    }
+
+    with pytest.raises(FigurePolicyError, match="Worker C handoff request is missing"):
+        FigurePolicyResolver(root).resolve(
+            _figure_spec(selected[0]),
+            journal_override_input=override,
+            persist=False,
+        )
+
+
+def test_policy_resolver_rejects_worker_c_report_modified_after_handoff(tmp_path: Path) -> None:
+    root, selected, _, _, _ = _project_with_blueprint(tmp_path)
+    override = _verified_override(root, minimum_raster_dpi=1200)
+    report_path = root / override["compliance_report_path"]
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    report["checks"][0]["verified_figure_rules"]["minimum_raster_dpi"] = 72
+    report_path.write_text(json.dumps(report), encoding="utf-8")
+
+    with pytest.raises(FigurePolicyError, match="bytes do not match"):
+        FigurePolicyResolver(root).resolve(
+            _figure_spec(selected[0]),
+            journal_override_input=override,
+            persist=False,
+        )
+
+
+def test_policy_resolver_requires_each_override_value_to_have_a_passing_worker_c_check(tmp_path: Path) -> None:
+    root, selected, _, _, _ = _project_with_blueprint(tmp_path)
+    override = _verified_override(root, minimum_raster_dpi=1200)
+    report_path = root / override["compliance_report_path"]
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    report["checks"][0]["status"] = "unknown"
+    report_bytes = (json.dumps(report, ensure_ascii=False, indent=2) + "\\n").encode("utf-8")
+    report_path.write_bytes(report_bytes)
+    override["compliance_report_sha256"] = __import__("hashlib").sha256(report_bytes).hexdigest()
+    result_path = root / "tasks/handoffs/results" / f"{override['compliance_handoff_id']}.json"
+    result = json.loads(result_path.read_text(encoding="utf-8"))
+    result["output_files"][0]["sha256"] = override["compliance_report_sha256"]
+    result["output_files"][0]["size_bytes"] = len(report_bytes)
+    result_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    with pytest.raises(FigurePolicyError, match="no passing official-source check"):
+        FigurePolicyResolver(root).resolve(
+            _figure_spec(selected[0]),
+            journal_override_input=override,
+            persist=False,
+        )
 
 
 def test_policy_resolver_requires_author_approved_blueprint(tmp_path: Path) -> None:
