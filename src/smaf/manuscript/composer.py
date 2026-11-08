@@ -219,18 +219,23 @@ def compose_manuscript(package_path: str | Path, template_path: str | Path, outp
         elif content_type == "author_metadata":
             for value in component.get("authors", []):
                 _insert_from_anchor(body_anchor, value)
+            affiliation_anchor = anchor["affiliations"] or body_anchor
             for value in component.get("affiliations", []):
-                _insert_from_anchor(body_anchor, value)
+                _insert_from_anchor(affiliation_anchor, value)
         elif content_type == "string_array":
             label = component.get("label", definition.get("default_label", ""))
-            _insert_from_anchor(body_anchor, label + "; ".join(component["items"]))
+            paragraph = body_anchor.insert_paragraph_before()
+            paragraph.style = body_anchor.style
+            if label:
+                paragraph.add_run(label).bold = True
+            paragraph.add_run("; ".join(component["items"]))
         else:
             for value in component["paragraphs"]:
                 _insert_from_anchor(body_anchor, value)
 
     # Remove every prototype paragraph, including slots omitted from this document.
     for slot_anchors in anchors.values():
-        for anchor in (slot_anchors["heading"], slot_anchors["body"]):
+        for anchor in (slot_anchors["heading"], slot_anchors["body"], slot_anchors["affiliations"]):
             if anchor is not None and anchor._element.getparent() is not None:
                 anchor._element.getparent().remove(anchor._element)
 
