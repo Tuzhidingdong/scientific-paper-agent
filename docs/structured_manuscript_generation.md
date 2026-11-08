@@ -1,27 +1,28 @@
 # Structured manuscript generation
 
-SMAF separates scientific writing from Word production.
+SMAF separates scholarly content from Word document production.
 
-- Worker A returns a JSON content package conforming to `schemas/manuscript_content_package.schema.json`.
-- The package identifies a document class, article type, template ID and ordered semantic components. It contains scholarly text only; source IDs, hashes, evidence links and QC data remain in project records.
-- The DOCX template defines page layout and Word styles. Its machine-readable slot registry defines where each component is inserted.
-- `smaf-manuscript-compose` fills the template slots and creates the DOCX. It does not ask the model to set fonts, sizes, spacing, colours, margins, numbering or other Word properties.
-- The Composer rejects unknown slots, duplicate slots, invalid component payloads and non-canonical ordering. Omitted optional slots are omitted from the document.
-- The generated DOCX is then checked by the existing content and formatting audits. These checks validate program output; they are not instructions for the model to perform layout.
+- Worker A returns one JSON package conforming to `schemas/manuscript_content_package.schema.json`.
+- The package contains semantic components and academic text, not Word formatting instructions.
+- The paired DOCX template is the source of paragraph, character, section and page-layout formatting.
+- The adjacent JSON slot registry maps semantic components to bookmarks and named styles already defined inside that DOCX.
+- The Composer reads the registry, locates the template prototypes and inserts content using the prototype paragraphs' styles. It does not apply a second global formatting pass after insertion.
+- The Bridge creates the DOCX and validates the package against the Change Request. The final DOCX is a deterministic program output, not a Worker A deliverable.
 
-## Template lifecycle
+## Template files
 
-The first checked-in Word template is `templates/manuscript_templates/general_original_research_v1.docx` (also packaged at `src/smaf/manuscript/templates/general_original_research_v1.docx`). The runtime Bridge copies the packaged template into a manuscript project's `templates/manuscript_templates/` directory on first use. Regenerate an editable copy only when intentionally changing the template with:
+The initial template pair is:
 
-```powershell
-smaf-manuscript-structured-template templates/manuscript_templates/general_original_research_v1.docx
-```
+- `templates/manuscript_templates/general_original_research_v1.docx`
+- `templates/manuscript_templates/general_original_research_v1.json`
 
-The bundled DOCX contains the Word styles, page geometry, line/page numbering and stable bookmark anchors. The companion registry is `templates/manuscript_templates/general_original_research_v1.json`. The template is the formatting authority; do not silently overwrite a project-local or user-edited copy. Use `--force` only when intentionally regenerating it.
+The DOCX owns visual formatting. The JSON owns slot names, component types, order and the mapping from slots to styles in the DOCX. It must not duplicate font sizes, colours, spacing or page dimensions.
+
+A project receives a copy of the bundled template pair when the first structured manuscript is composed. The project copy is not overwritten on later runs. Users may edit the DOCX styles/layout and update the registry's semantic slot mapping. Increment the template version when changing the pair. The generator `smaf-manuscript-structured-template` can create a fresh default pair for experimentation; it is not used to overwrite a project template.
 
 ## Content package
 
-A package is a JSON file, for example `draft.manuscript.json`. It must conform to the schema. A minimal original-research example:
+A package is a JSON file such as `draft.manuscript.json`. Example:
 
 ```json
 {
@@ -40,14 +41,14 @@ A package is a JSON file, for example `draft.manuscript.json`. It must conform t
 }
 ```
 
-Compose the package:
+The Bridge runs the Composer after Worker A returns the package:
 
 ```powershell
 smaf-manuscript-compose draft.manuscript.json --template templates/manuscript_templates/general_original_research_v1.docx --output manuscript.docx --qc-json manuscript_content_qc.json
 ```
 
-The Composer currently supports text components: title, author block, abstract, keywords, Introduction, Materials and Methods, Results, Discussion, Conclusions, declarations and references. Figures, tables, equations, supplementary objects and journal-specific templates are deliberately not part of this first Composer increment; they will receive typed insertion handlers rather than being flattened into prose.
+## Scope of this increment
 
-## Design boundary
+The Composer currently supports text components, author/affiliation strings, keywords and reference strings. Figure/table/equation insertion and exact-journal template profiles are not included here; they will be handled as typed content objects in the later figure/table workflow.
 
-The template owns Word formatting. The schema owns component types and data shape. The Composer owns insertion and validation. Worker A owns scientific interpretation and prose. SMAF registries retain evidence and provenance outside the manuscript file. Machine checks cannot establish whether a scientific claim is true or adequately supported.
+The template and Composer control document structure and formatting. They do not establish scientific validity or whether a claim is adequately supported. Evidence and provenance remain in SMAF project records, outside academic prose.
