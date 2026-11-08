@@ -173,6 +173,17 @@ class GateEvaluatorRegistry:
             raise GateEvaluationError("gate evidence gate_id does not match the registered stage gate")
         if evidence.get("kind") != kind:
             raise GateEvaluationError(f"gate evidence kind must be {kind!r}")
+        allowed_fields = {
+            "gate_id", "kind", "outcome", "decision", "basis",
+            "evidence_refs", "limitations", "author_questions",
+        }
+        unknown_fields = sorted(set(evidence) - allowed_fields)
+        if unknown_fields:
+            raise GateEvaluationError(f"gate evidence contains unsupported fields: {unknown_fields}")
+        if kind in {"worker_evidence", "control_attestation"} and "outcome" not in evidence:
+            raise GateEvaluationError(f"{kind} evidence requires an outcome")
+        if kind == "author_decision" and "decision" not in evidence:
+            raise GateEvaluationError("author_decision evidence requires a decision")
         basis = evidence.get("basis")
         if not isinstance(basis, str) or not basis.strip():
             raise GateEvaluationError("gate evidence requires a non-empty basis")

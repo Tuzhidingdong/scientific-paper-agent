@@ -823,7 +823,7 @@ def main() -> int:
     complete.add_argument("--stage-id", required=True)
     complete.add_argument("--actor", required=True, choices=sorted(MANUAL_ACTORS))
     complete.add_argument("--reason", required=True)
-    complete.add_argument("--evidence-file", required=True, help="Structured JSON gate evidence matching schemas/gate_evidence.schema.json.")
+    complete.add_argument("--evidence-file", help="Structured JSON gate evidence matching schemas/gate_evidence.schema.json; required for new workflow runs.")
 
     skip = sub.add_parser("skip-stage", help="Skip one conditional stage only after recording that its condition is false.")
     skip.add_argument("--project-root", required=True, type=Path)

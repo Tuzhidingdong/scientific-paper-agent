@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
+import jsonschema
 import pytest
 
 from smaf.project.state import ProjectState
@@ -57,8 +58,8 @@ def test_all_workflow_gates_have_one_exact_evaluator_mapping(tmp_path: Path) -> 
 
 def test_worker_evidence_is_recorded_not_scientifically_passed(tmp_path: Path) -> None:
     root, manager = _manager(tmp_path)
-    stage = manager.status("CR-" + next((p.stem[3:] for p in (root / "tasks/change_requests/records").glob("CR-*.json")), ""))
-    stage = stage["current_stage"]
+    request_id = next(p.stem for p in (root / "tasks/change_requests/records").glob("CR-*.json"))
+    stage = manager.status(request_id)["current_stage"]
     reference, manifest = _verified_output(root)
 
     evaluation = manager.gate_evaluators.evaluate_worker_evidence(
@@ -146,7 +147,8 @@ def test_workflow_run_fails_closed_when_pinned_gate_registry_changes(tmp_path: P
     _, manager = _manager(tmp_path)
     manager.gate_evaluators.registry_sha256 = "0" * 64
     request_id = next(p.stem for p in (manager.project_root / "tasks/change_requests/records").glob("CR-*.json"))
-    with pytest.raises(Exception, match="gate evaluator registry hash differs"):
+    from smaf.runtime.workflow import WorkflowError
+    with pytest.raises(WorkflowError, match="gate evaluator registry hash differs"):
         manager.status(request_id)
 
 
@@ -160,4 +162,46 @@ def test_gate_registry_rejects_duplicate_or_missing_gate_mapping(tmp_path: Path)
             manager.gate_evaluators._validate_registry_shape()
     finally:
         manager.gate_evaluators.registry["gates"] = original
+
+def test_protocol_12_schema_requires_gate_evidence_for_completed_results(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    schema = json.loads((root / "schemas" / "handoff_result.schema.json").read_text(encoding="utf-8"))
+    result = {
+        "protocol_version": "1.2",
+        "handoff_id": "HND-test",
+        "request_id": "CR-test",
+        "worker": "opencode",
+        "execution_lane": "deterministic_local",
+        "completed_at": "2026-11-08T00:00:00Z",
+        "status": "completed",
+        "summary": "Fixture completed.",
+        "output_files": [{
+            "kind": "analysis", "relative_path": "analysis/out.json",
+            "file_name": "out.json", "size_bytes": 2, "sha256": "a" * 64
+        }],
+        "quality_gate_results": {
+            "figure_qc_reports_verified": [],
+            "manuscript_content_docx_verified": []
+        },
+        "changed_node_ids": [],
+        "stale_node_ids": [],
+        "open_items": [],
+        "gate_evidence": {
+            "gate_id": "source_ids_fields_units_and_known_conditions_are_registered",
+            "kind": "worker_evidence",
+            "outcome": "EVIDENCE_RECORDED",
+            "basis": "The output report records the process evidence.",
+            "evidence_refs": [{"relative_path": "analysis/out.json", "sha256": "a" * 64}]
+        },
+        "gate_evidence_file": {
+            "relative_path": "decisions/gate.json", "size_bytes": 128, "sha256": "b" * 64
+        }
+    }
+    jsonschema.validate(result, schema)
+    without_evidence = dict(result)
+    without_evidence.pop("gate_evidence")
+    without_evidence.pop("gate_evidence_file")
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(without_evidence, schema)
+
 

@@ -193,7 +193,7 @@
       "additionalProperties": false
     },
     "gate_evidence": {
-      "$ref": "gate_evidence.schema.json"
+      "$ref": "#/$defs/gate_evidence"
     },
     "gate_evidence_file": {
       "type": "object",
@@ -243,5 +243,133 @@
         ]
       }
     }
-  ]
+  ],
+  "$defs": {
+    "gate_evidence": {
+      "type": "object",
+      "required": [
+        "gate_id",
+        "kind",
+        "basis",
+        "evidence_refs"
+      ],
+      "properties": {
+        "gate_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "worker_evidence",
+            "control_attestation",
+            "author_decision"
+          ]
+        },
+        "outcome": {
+          "enum": [
+            "EVIDENCE_RECORDED",
+            "NEEDS_AUTHOR",
+            "UNVERIFIABLE",
+            "FAIL",
+            "RECORDED"
+          ]
+        },
+        "decision": {
+          "type": "string",
+          "minLength": 1
+        },
+        "basis": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence_refs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "relative_path",
+              "sha256"
+            ],
+            "properties": {
+              "relative_path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "author_questions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "worker_evidence"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "outcome"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "control_attestation"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "outcome"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "author_decision"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "decision"
+            ]
+          }
+        }
+      ],
+      "additionalProperties": false
+    }
+  }
 }
