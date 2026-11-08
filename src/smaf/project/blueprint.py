@@ -109,7 +109,7 @@ class BlueprintManager:
         if (
             not isinstance(relative_path, str)
             or not relative_path
-            or "\\\\" in relative_path
+            or "\\" in relative_path
             or re.match(r"^[A-Za-z]:", relative_path)
         ):
             raise ValueError(f"ART source path is invalid: {artifact_id}")
