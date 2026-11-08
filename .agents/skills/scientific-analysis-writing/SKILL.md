@@ -13,9 +13,11 @@ Use this Skill for scientific interpretation, data analysis, manuscript drafting
 2. Reuse registered source files and cached interpretations. Re-interpret only when source hashes or the required interpretation have changed.
 3. Preserve unknown units, conditions, software versions, sample counts and provenance. Never invent data, citations, experimental details or author facts.
 4. Use deterministic tools for parsing, processing, fitting, statistics and plotting. Do not send large raw arrays to an LLM.
-5. Update evidence and claim records before strengthening manuscript claims.
-6. Do not draft or produce final figures before the latest manuscript blueprint is approved.
-7. Work only on the requested components. Preserve unaffected manuscript content and project artifacts.
+5. Before drafting or revising prose, prepare a companion `*.provenance.json` for each `*.manuscript.json`. Include complete Schema-valid `evidence_records` and `claim_records`; map every EVD to existing registered ART/analysis source nodes in `evidence_sources`; bind evidence-bearing paragraphs by `slot` and zero-based `paragraph_index` to one or more CLM IDs in `paragraph_bindings`. Record the exact content package SHA-256 in `content_package`.
+6. Return the sidecar as an output of kind `manuscript_provenance` alongside the content package. The Bridge automatically validates and registers the pair before accepting the completed writing handoff. Do not run the registration CLI before that same handoff (it would create duplicate immutable IDs), manually create CLM/EVD graph nodes, or claim registration before Bridge success. The `smaf-manuscript-register` CLI is for a separate offline/manual registration workflow only.
+7. Only `supported` and `partially_supported` claims with linked evidence may be integrated as manuscript prose. Preserve limitations and contradictory evidence; unresolved or contradicted claims must not be presented as supported findings. Literature/author-statement evidence must not be disguised as project ART ancestry.
+8. Do not draft or produce final figures before the latest manuscript blueprint is approved.
+9. Work only on the requested components. Preserve unaffected manuscript content and project artifacts.
 
 ## Manuscript content output
 

@@ -56,7 +56,65 @@ class SMAFBridge(_SMAFBridge):
         return super().complete(**kwargs)
 
 
-def _blank_baseline_document(template_path: Path):
+
+
+def _write_test_manuscript_provenance(root: Path, request_id: str, package_path: Path) -> Path:
+    from smaf.project.registry import DataRegistry
+
+    package = json.loads(package_path.read_text(encoding="utf-8"))
+    paragraphs = [
+        (component["slot"], index, paragraph)
+        for component in package["document"]["components"]
+        for index, paragraph in enumerate(component.get("paragraphs", []))
+        if paragraph.strip()
+    ]
+    assert paragraphs, "test manuscript package must contain at least one prose paragraph"
+    source_file = root / "test-fixtures" / "manuscript-source.csv"
+    source_file.parent.mkdir(parents=True, exist_ok=True)
+    source_file.write_text("x,y\\n1,2\\n", encoding="utf-8")
+    source_artifact = DataRegistry(root).register([source_file], source_class="instrument_export")[0]
+    source_node_id = source_artifact["artifact_id"]
+    evidence_id = "EVD-test-manuscript"
+    claim_id = "CLM-test-manuscript"
+    provenance = {
+        "schema_version": "1.0",
+        "content_package": {
+            "relative_path": package_path.relative_to(root).as_posix(),
+            "sha256": hashlib.sha256(package_path.read_bytes()).hexdigest(),
+        },
+        "evidence_records": [{
+            "evidence_id": evidence_id,
+            "evidence_type": "derived_analysis",
+            "description": "Test evidence linked to a registered source artifact.",
+            "source": {"path_or_identifier": source_node_id},
+            "verification_status": "verified",
+        }],
+        "claim_records": [{
+            "claim_id": claim_id,
+            "statement": paragraphs[0][2],
+            "claim_type": "derived_finding",
+            "status": "supported",
+            "supporting_evidence_ids": [evidence_id],
+            "contradictory_evidence_ids": [],
+            "analysis_or_reasoning": "Test-only claim/evidence binding.",
+            "limitations": ["Test fixture."],
+        }],
+        "evidence_sources": [{
+            "evidence_id": evidence_id,
+            "source_node_id": source_node_id,
+        }],
+        "paragraph_bindings": [{
+            "slot": slot,
+            "paragraph_index": index,
+            "claim_ids": [claim_id],
+        } for slot, index, _ in paragraphs],
+    }
+    sidecar = package_path.with_name(
+        package_path.name.removesuffix(".manuscript.json") + ".provenance.json"
+    )
+    sidecar.write_text(json.dumps(provenance), encoding="utf-8")
+    return sidecar
+\n\ndef _blank_baseline_document(template_path: Path):
     from docx import Document
     from docx.oxml.ns import qn
     from smaf.manuscript.formatting import create_template
@@ -240,12 +298,22 @@ def test_worker_a_structured_content_package_is_composed_to_docx(tmp_path: Path)
             ]
         }
     }), encoding="utf-8")
+    request = ProjectState(root).create_change_request(
+        user_request="Draft a Results section.", task_type="draft_section"
+    )
+    sidecar = _write_test_manuscript_provenance(root, request["request_id"], package_path)
     outputs = [{
         "kind": "manuscript_content",
         "relative_path": "manuscript/draft.manuscript.json",
         "file_name": package_path.name,
         "size_bytes": package_path.stat().st_size,
         "sha256": "0" * 64,
+    }, {
+        "kind": "manuscript_provenance",
+        "relative_path": sidecar.relative_to(root).as_posix(),
+        "file_name": sidecar.name,
+        "size_bytes": sidecar.stat().st_size,
+        "sha256": hashlib.sha256(sidecar.read_bytes()).hexdigest(),
     }]
     contract = {
         "document_class": "manuscript_fragment",
@@ -253,7 +321,9 @@ def test_worker_a_structured_content_package_is_composed_to_docx(tmp_path: Path)
         "requested_components": ["title", "results"],
         "journal_profile": None,
     }
-    composed = _compose_structured_manuscript_outputs(root, outputs, "worker_a", contract)
+    composed = _compose_structured_manuscript_outputs(
+        root, outputs, "worker_a", contract, request["request_id"]
+    )
     docx_record = next(item for item in composed if item["relative_path"].endswith(".docx"))
     assert docx_record["kind"] == "manuscript_content"
     assert docx_record["sha256"] != "0" * 64
@@ -276,17 +346,28 @@ def test_worker_a_structured_package_must_match_change_request_scope(tmp_path: P
             "components": [{"slot": "results", "paragraphs": ["Result."]}]
         }
     }), encoding="utf-8")
+    request = ProjectState(root).create_change_request(
+        user_request="Draft a Results section.", task_type="draft_section"
+    )
+    sidecar = _write_test_manuscript_provenance(root, request["request_id"], package_path)
     outputs = [{
         "kind": "manuscript_content", "relative_path": "draft.manuscript.json",
         "file_name": package_path.name, "size_bytes": package_path.stat().st_size,
         "sha256": "0" * 64,
+    }, {
+        "kind": "manuscript_provenance",
+        "relative_path": sidecar.relative_to(root).as_posix(),
+        "file_name": sidecar.name, "size_bytes": sidecar.stat().st_size,
+        "sha256": hashlib.sha256(sidecar.read_bytes()).hexdigest(),
     }]
     contract = {
         "document_class": "manuscript_fragment", "article_type": "original_research",
         "requested_components": ["discussion"], "journal_profile": None,
     }
     with pytest.raises(ValueError, match="requested_components"):
-        _compose_structured_manuscript_outputs(root, outputs, "worker_a", contract)
+        _compose_structured_manuscript_outputs(
+            root, outputs, "worker_a", contract, request["request_id"]
+        )
 
 
 def test_protocol_12_requires_matching_gate_evidence_on_completed_handoff(tmp_path: Path) -> None:
@@ -789,11 +870,15 @@ def test_worker_a_writing_handoff_requires_and_pins_current_approved_blueprint(t
             "components": [{"slot": "results", "paragraphs": ["Approved-scope draft."]}]
         }
     }), encoding="utf-8")
+    sidecar = _write_test_manuscript_provenance(root, request["request_id"], output)
     bridge.complete(
         handoff_id=receipt["handoff_id"],
         status="completed",
         summary="Created the requested structured Results package.",
-        output_files=[f"manuscript_content=manuscript/results_patch.manuscript.json"],
+        output_files=[
+            "manuscript_content=manuscript/results_patch.manuscript.json",
+            f"manuscript_provenance={sidecar.relative_to(root).as_posix()}",
+        ],
     )
     collected = bridge.collect(receipt["handoff_id"])
     assert collected["verification"]["ready_for_antigravity_integration"] is True
@@ -1163,11 +1248,15 @@ def test_worker_a_composes_structured_academic_package_and_records_both_gates(tm
             "components": [{"slot": "results", "paragraphs": ["The requested result is reported here."]}]
         }
     }), encoding="utf-8")
+    sidecar = _write_test_manuscript_provenance(root, request_id, package)
     bridge.complete(
         handoff_id=receipt["handoff_id"],
         status="completed",
         summary="Returned the structured Results content package.",
-        output_files=["manuscript_content=manuscript/results.manuscript.json"],
+        output_files=[
+            "manuscript_content=manuscript/results.manuscript.json",
+            f"manuscript_provenance={sidecar.relative_to(root).as_posix()}",
+        ],
     )
     collected = bridge.collect(receipt["handoff_id"])
     assert collected["verification"]["manuscript_content_docx_verified"] == [
@@ -1262,3 +1351,40 @@ def test_worker_a_docx_blocks_unregistered_journal_format_profile(tmp_path: Path
             output_files=["manuscript_content=manuscript/journal_profile.docx"],
         )
     assert output.is_file()
+
+def test_worker_a_structured_package_requires_companion_provenance_sidecar(tmp_path: Path) -> None:
+    from smaf.runtime.bridge import _compose_structured_manuscript_outputs
+
+    root = tmp_path / "project"
+    root.mkdir()
+    package = root / "draft.manuscript.json"
+    package.write_text(json.dumps({
+        "schema_version": "1.0",
+        "document": {
+            "document_class": "manuscript_fragment",
+            "article_type": "original_research",
+            "template_id": "general_original_research_v1",
+            "components": [{"slot": "results", "paragraphs": ["A result paragraph."]}],
+        },
+    }), encoding="utf-8")
+    request = ProjectState(root).create_change_request(
+        user_request="Draft the Results paragraph.", task_type="draft_section"
+    )
+    outputs = [{
+        "kind": "manuscript_content",
+        "relative_path": "draft.manuscript.json",
+        "file_name": package.name,
+        "size_bytes": package.stat().st_size,
+        "sha256": hashlib.sha256(package.read_bytes()).hexdigest(),
+    }]
+    with pytest.raises(PermissionError, match="MANUSCRIPT_PROVENANCE_GATE"):
+        _compose_structured_manuscript_outputs(
+            root, outputs, "worker_a",
+            {
+                "document_class": "manuscript_fragment",
+                "article_type": "original_research",
+                "requested_components": ["results"],
+                "journal_profile": None,
+            },
+            request["request_id"],
+        )

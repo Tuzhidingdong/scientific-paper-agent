@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/manuscript_provenance_package.schema.json",
+  "title": "SMAF Manuscript Evidence Integration Package",
+  "type": "object",
+  "required": ["schema_version", "content_package", "evidence_records", "claim_records", "evidence_sources", "paragraph_bindings"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "content_package": {
+      "type": "object",
+      "required": ["relative_path", "sha256"],
+      "properties": {
+        "relative_path": {"type": "string", "minLength": 1},
+        "sha256": {"type": "string", "pattern": "^[a-fA-F0-9]{64}$"}
+      },
+      "additionalProperties": false
+    },
+    "evidence_records": {
+      "type": "array", "items": {"type": "object"}
+    },
+    "claim_records": {
+      "type": "array", "items": {"type": "object"}
+    },
+    "evidence_sources": {
+      "type": "array", "items": {
+        "type": "object",
+        "required": ["evidence_id", "source_node_id"],
+        "properties": {
+          "evidence_id": {"type": "string", "pattern": "^EVD-[A-Za-z0-9._-]+$"},
+          "source_node_id": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      }
+    },
+    "paragraph_bindings": {
+      "type": "array", "items": {
+        "type": "object",
+        "required": ["slot", "paragraph_index", "claim_ids"],
+        "properties": {
+          "slot": {"type": "string", "minLength": 1},
+          "paragraph_index": {"type": "integer", "minimum": 0},
+          "claim_ids": {
+            "type": "array", "minItems": 1,
+            "items": {"type": "string", "pattern": "^CLM-[A-Za-z0-9._-]+$"},
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

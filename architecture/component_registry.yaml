@@ -118,11 +118,11 @@ components:
   - id: runtime_bridge
     layer: workflow_control
     type: deterministic_gateway
-    sources: [src/smaf/runtime/bridge.py, docs/runtime_bridge.md, schemas/handoff_request.schema.json, schemas/handoff_result.schema.json, schemas/gate_evidence.schema.json]
+    sources: [src/smaf/runtime/bridge.py, src/smaf/manuscript/integration.py, docs/runtime_bridge.md, schemas/handoff_request.schema.json, schemas/handoff_result.schema.json, schemas/gate_evidence.schema.json, schemas/manuscript_provenance_package.schema.json]
     status: partial
     owner: python
     decision_authority: deterministic_code
-    owns: [handoff_contract_validation, role_output_permissions, file_containment, output_hash_validation, implemented_blueprint_and_figure_gates]
+    owns: [handoff_contract_validation, role_output_permissions, file_containment, output_hash_validation, manuscript_provenance_registration, implemented_blueprint_and_figure_gates]
     must_not: [launch_worker_manager_jobs, infer_scientific_scope, replace_the_worker_manager_scheduler]
   - id: worker_manager
     layer: workflow_control
@@ -154,7 +154,7 @@ components:
   - id: scientific_analysis_writing_skill
     layer: constrained_decision
     type: skill
-    sources: [.agents/skills/scientific-analysis-writing/SKILL.md, schemas/manuscript_content_package.schema.json, docs/manuscript_content_contract.md]
+    sources: [.agents/skills/scientific-analysis-writing/SKILL.md, schemas/manuscript_content_package.schema.json, schemas/manuscript_provenance_package.schema.json, docs/manuscript_content_contract.md, docs/structured_manuscript_evidence_integration.md]
     status: active
     owner: worker_a
     decision_authority: worker_within_contract
@@ -236,6 +236,15 @@ components:
     decision_authority: deterministic_code
     owns: [hashing, inventory, parsing, numeric_processing, schema_validation, docx_composition, figure_export_and_qc]
     must_not: [infer_scientific_meaning_without_authorized_model_decision, fabricate_missing_values]
+  - id: manuscript_evidence_integrator
+    layer: deterministic_execution
+    type: execution_runtime
+    sources: [src/smaf/manuscript/integration.py, src/smaf/project/records.py, src/smaf/project/claim_provenance.py, schemas/manuscript_provenance_package.schema.json, schemas/claim_record.schema.json, schemas/evidence_record.schema.json]
+    status: active
+    owner: python
+    decision_authority: deterministic_code
+    owns: [schema_validated_claim_and_evidence_registration, manuscript_paragraph_to_claim_bindings, registered_source_lineage_verification, append_only_manuscript_provenance_events]
+    must_not: [infer_scientific_validity, invent_evidence_or_claims, rewrite_manuscript_prose, fabricate_registered_source_artifacts]
   - id: manuscript_docx_composer
     layer: deterministic_execution
     type: deterministic_composer

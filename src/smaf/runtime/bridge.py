@@ -292,6 +292,7 @@ def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]
 def _compose_structured_manuscript_outputs(
     project_root: Path, outputs: list[dict[str, Any]], target: str,
     content_contract: dict[str, Any] | None = None,
+    request_id: str | None = None,
 ) -> list[dict[str, Any]]:
     """Turn Worker A's structured content JSON into a template-based DOCX."""
     if target != "worker_a":
@@ -343,6 +344,9 @@ def _compose_structured_manuscript_outputs(
             f"GENERAL_BASELINE; received {journal_profile!r}."
         )
     from smaf.manuscript.composer import TEMPLATE_ID, compose_manuscript, create_structured_template
+    if not isinstance(request_id, str) or not request_id:
+        raise PermissionError("MANUSCRIPT_PROVENANCE_GATE: writing handoff has no Change Request ID.")
+    from smaf.manuscript.integration import register_manuscript_package
     template = (project_root / "templates/manuscript_templates/general_original_research_v1.docx").resolve()
     template.relative_to(project_root.resolve())
     if not template.is_file():
@@ -362,6 +366,22 @@ def _compose_structured_manuscript_outputs(
     known = {item["relative_path"] for item in result}
     for item in packages:
         package_path = _safe_file(project_root, item["relative_path"])
+        package_name = Path(item["relative_path"]).name
+        provenance_relative = str(
+            Path(item["relative_path"]).with_name(
+                package_name.removesuffix(".manuscript.json") + ".provenance.json"
+            )
+        ).replace("\\", "/")
+        provenance_items = [
+            output for output in outputs
+            if output["relative_path"] == provenance_relative
+            and output["kind"] == "manuscript_provenance"
+        ]
+        if len(provenance_items) != 1:
+            raise PermissionError(
+                "MANUSCRIPT_PROVENANCE_GATE: every *.manuscript.json must have exactly one "
+                f"companion *.provenance.json output of kind manuscript_provenance: {provenance_relative}"
+            )
         package = json.loads(package_path.read_text(encoding="utf-8"))
         document = package.get("document", {})
         if document.get("template_id") != TEMPLATE_ID:
@@ -384,6 +404,12 @@ def _compose_structured_manuscript_outputs(
         if output_path.exists():
             raise FileExistsError(f"MANUSCRIPT_COMPOSER_GATE: refusing to overwrite {relative_output}")
         compose_manuscript(package_path, template, output_path)
+        register_manuscript_package(
+            project_root,
+            change_request_id=request_id,
+            content_relative_path=item["relative_path"],
+            provenance_relative_path=provenance_relative,
+        )
         result.append({
             "kind": "manuscript_content",
             "relative_path": relative_output,
@@ -806,6 +832,8 @@ class SMAFBridge:
             raise PermissionError("Worker C may return compliance_report or other outputs only")
         if kind == "blueprint" and target != "worker_a":
             raise PermissionError("only Worker A may return a manuscript blueprint proposal")
+        if kind == "manuscript_provenance" and target != "worker_a":
+            raise PermissionError("only Worker A may return manuscript provenance packages")
 
     def complete(
         self,
@@ -902,6 +930,7 @@ class SMAFBridge:
             outputs = _compose_structured_manuscript_outputs(
                 self.project_root, outputs, packet["target"],
                 packet.get("manuscript_content_contract"),
+                packet.get("request_id"),
             )
         figure_qc_reports = (
             _validate_figure_qc_outputs(self.project_root, outputs) if status == "completed" else []

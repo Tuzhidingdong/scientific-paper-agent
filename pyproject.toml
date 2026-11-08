@@ -9,10 +9,10 @@ description = "Iterative, evidence-governed scientific manuscript project framew
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "No license selected; all rights reserved by default" }
-dependencies = ["PyYAML>=6.0"]
+dependencies = ["PyYAML>=6.0", "jsonschema>=4.20"]
 
 [project.optional-dependencies]
-validation = ["jsonschema>=4.20"]
+validation = []
 plotting = ["matplotlib>=3.8", "Pillow>=10.0"]
 manuscript = ["python-docx>=1.1.2"]
 dev = ["pytest>=8.0", "ruff>=0.6", "python-docx>=1.1.2"]
@@ -21,7 +21,7 @@ dev = ["pytest>=8.0", "ruff>=0.6", "python-docx>=1.1.2"]
 smaf-audit-submission = "smaf.audit_submission:main"
 smaf-inventory = "smaf.ingestion.inventory:main"
 smaf-register-data = "smaf.project.registry:register_main"
-smaf-computation = "smaf.project.computational_provenance:register_main"
+smaf-computation = "smaf.project.computational_provenance:register_main"\nsmaf-manuscript-register = "smaf.manuscript.integration:main"
 smaf-data-decide = "smaf.project.registry:decide_main"
 smaf-data-status = "smaf.project.registry:status_main"
 smaf-change = "smaf.project.state:main"
@@ -45,7 +45,7 @@ smaf-manuscript-insert-figure = "smaf.manuscript.formatting:insert_figure_main"
 
 [tool.setuptools.data-files]
 "share/smaf/architecture" = ["architecture/task_workflow_registry.yaml", "architecture/gate_evaluator_registry.yaml"]
-"share/smaf/schemas" = ["schemas/claim_record.schema.json", "schemas/evidence_record.schema.json"]
+"share/smaf/schemas" = ["schemas/claim_record.schema.json", "schemas/evidence_record.schema.json", "schemas/manuscript_content_package.schema.json", "schemas/manuscript_provenance_package.schema.json"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
