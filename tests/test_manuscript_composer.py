@@ -137,3 +137,38 @@ def test_component_order_comes_from_template_registry_not_worker_array_order(tmp
     paragraphs = [p.text for p in Document(output).paragraphs if p.text]
     assert paragraphs.index("Ordered title") < paragraphs.index("Introduction")
     assert paragraphs.index("Introduction") < paragraphs.index("Results")
+
+
+
+def test_template_conformance_accepts_template_owned_style_changes(tmp_path: Path):
+    from docx.shared import Pt
+    from smaf.manuscript.composer import audit_docx_template_conformance
+
+    package = tmp_path / "draft.manuscript.json"
+    _package(package, [{"slot": "introduction", "paragraphs": ["Paragraph."]}])
+    template = create_structured_template(tmp_path / "template.docx")
+    doc = Document(template)
+    doc.styles["Normal"].font.name = "Arial"
+    doc.styles["Normal"].font.size = Pt(11)
+    doc.save(template)
+
+    output = compose_manuscript(package, template, tmp_path / "output.docx")
+    report = audit_docx_template_conformance(output, template)
+    assert report["status"] == "PASS", report
+
+
+def test_template_conformance_detects_a_changed_style_definition(tmp_path: Path):
+    from docx.shared import Pt
+    from smaf.manuscript.composer import audit_docx_template_conformance
+
+    package = tmp_path / "draft.manuscript.json"
+    _package(package, [{"slot": "introduction", "paragraphs": ["Paragraph."]}])
+    template = create_structured_template(tmp_path / "template.docx")
+    output = compose_manuscript(package, template, tmp_path / "output.docx")
+    changed = Document(output)
+    changed.styles["Normal"].font.size = Pt(17)
+    changed.save(output)
+
+    report = audit_docx_template_conformance(output, template)
+    assert report["status"] == "FAIL"
+    assert any("word/styles.xml" in error for error in report["errors"])
