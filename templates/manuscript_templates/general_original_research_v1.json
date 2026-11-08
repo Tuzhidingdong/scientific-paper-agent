@@ -16,7 +16,8 @@
       "repeat": false,
       "body_style": "SMAF Author",
       "affiliation_bookmark": "smaf_slot_author_affiliations",
-      "affiliation_style": "SMAF Affiliation"
+      "affiliation_style": "SMAF Affiliation",
+      "affiliations_bookmark": "smaf_slot_author_block_affiliations"
     },
     "abstract": {
       "bookmark": "smaf_slot_abstract",
