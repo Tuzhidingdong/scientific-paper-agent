@@ -17,7 +17,7 @@ def _project(tmp_path: Path) -> tuple[Path, Path, str]:
     root = tmp_path / "paper"
     root.mkdir()
     source_file = root / "fixture-source.csv"
-    source_file.write_text("x,y\\n1,2\\n", encoding="utf-8")
+    source_file.write_text("x,y\n1,2\n", encoding="utf-8")
     artifact = DataRegistry(root).register(
         [source_file], source_class="instrument_export"
     )[0]
@@ -181,7 +181,7 @@ def test_newly_registered_artifacts_make_an_approved_blueprint_stale(tmp_path: P
     )
 
     new_source = root / "new-intake.csv"
-    new_source.write_text("x,y\\n2,3\\n", encoding="utf-8")
+    new_source.write_text("x,y\n2,3\n", encoding="utf-8")
     DataRegistry(root).register([new_source], source_class="instrument_export")
 
     with pytest.raises(ValueError, match="registered artifact set has changed"):
@@ -193,7 +193,7 @@ def test_newly_registered_artifacts_make_an_approved_blueprint_stale(tmp_path: P
 def test_non_selected_registered_artifacts_remain_unassigned(tmp_path: Path) -> None:
     root, proposal_path, selected_id = _project(tmp_path)
     other_source = root / "not-selected.csv"
-    other_source.write_text("x,y\\n3,4\\n", encoding="utf-8")
+    other_source.write_text("x,y\n3,4\n", encoding="utf-8")
     other_id = DataRegistry(root).register(
         [other_source], source_class="instrument_export"
     )[0]["artifact_id"]
@@ -282,7 +282,7 @@ def test_blueprint_status_cli_blocks_changed_artifact_registry(
         reason="Approved before the next intake batch.",
     )
     new_source = root / "new-intake.csv"
-    new_source.write_text("x,y\\n4,5\\n", encoding="utf-8")
+    new_source.write_text("x,y\n4,5\n", encoding="utf-8")
     DataRegistry(root).register([new_source], source_class="instrument_export")
 
     result = _blueprint_status_cli(root, monkeypatch, capsys)
@@ -342,7 +342,7 @@ def test_approved_blueprint_is_invalidated_when_source_bytes_change(tmp_path: Pa
     )
     artifact = proposed["artifact_snapshot"]["artifacts"][0]
     source_file = root / artifact["relative_path"]
-    source_file.write_text("x,y\\n999,999\\n", encoding="utf-8")
+    source_file.write_text("x,y\n999,999\n", encoding="utf-8")
 
     with pytest.raises(ValueError, match="ART source file bytes no longer match the registry record"):
         manager.require_approved()
