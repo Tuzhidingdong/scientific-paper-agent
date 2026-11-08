@@ -230,3 +230,77 @@ def test_export_report_binds_all_four_output_files_to_hashes(monkeypatch, tmp_pa
         path = stem.with_suffix(f".{extension}")
         assert item["size_bytes"] == path.stat().st_size
         assert item["sha256"] == quality._sha256_file(path)
+
+
+
+def test_export_report_is_incomplete_when_pdf_font_checker_is_missing(monkeypatch, tmp_path: Path):
+    script = tmp_path / "plot.py"
+    script.write_text("# test plotting source\n", encoding="utf-8")
+    monkeypatch.setattr(quality, "validate_figure", lambda *args, **kwargs: [])
+    monkeypatch.setattr(
+        quality,
+        "audit_pdf_fonts",
+        lambda _: {
+            "status": "NEEDS_EXTERNAL_CHECK",
+            "tool": "pdffonts",
+            "reason": "Poppler was not installed.",
+            "fonts": [],
+        },
+    )
+    fig, _ = plt.subplots(figsize=(89 / 25.4, 45 / 25.4), facecolor="white")
+    stem = tmp_path / "Figure_2"
+
+    try:
+        report = quality.export_figure(
+            fig,
+            stem,
+            "single_column",
+            metadata={
+                "source_artifact_ids": ["ART-test-002"],
+                "source_hashes": ["b" * 64],
+                "figure_spec": {"figure_id": "FIG-test-002"},
+                "source_script": str(script),
+            },
+        )
+    finally:
+        plt.close(fig)
+
+    assert report["status"] == "INCOMPLETE_EXTERNAL_CHECK"
+    assert report["pdf_font_audit"]["status"] == "NEEDS_EXTERNAL_CHECK"
+
+
+def test_figure_qc_cli_detects_export_tampering_after_qc(monkeypatch, tmp_path: Path, capsys):
+    script = tmp_path / "plot.py"
+    script.write_text("# test plotting source\n", encoding="utf-8")
+    monkeypatch.setattr(quality, "validate_figure", lambda *args, **kwargs: [])
+    monkeypatch.setattr(
+        quality,
+        "audit_pdf_fonts",
+        lambda _: {"status": "PASS", "tool": "pdffonts", "reason": "fixture", "fonts": []},
+    )
+    fig, _ = plt.subplots(figsize=(89 / 25.4, 45 / 25.4), facecolor="white")
+    stem = tmp_path / "Figure_3"
+    try:
+        report = quality.export_figure(
+            fig,
+            stem,
+            "single_column",
+            metadata={
+                "source_artifact_ids": ["ART-test-003"],
+                "source_hashes": ["c" * 64],
+                "figure_spec": {"figure_id": "FIG-test-003"},
+                "source_script": str(script),
+            },
+        )
+    finally:
+        plt.close(fig)
+
+    Path(report["files"]["png"]).write_bytes(b"tampered after QC")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["smaf-figure-qc", "--report", str(stem.with_suffix(".qc.json"))],
+    )
+
+    assert quality.main() == 1
+    assert "mismatched" in capsys.readouterr().out
