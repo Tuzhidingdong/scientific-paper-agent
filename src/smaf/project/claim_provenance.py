@@ -290,7 +290,27 @@ def evaluate_claim_evidence_figure_provenance(
             raise ClaimEvidenceProvenanceError(
                 f"figure/table node has no incoming illustrates edge from an evidence-backed claim: {figure_id}"
             )
+        source_edges = [
+            edge for edge in incoming.get(figure_id, [])
+            if edge.get("edge_type") in {"derived_from", "depends_on"}
+        ]
+        if not source_edges:
+            raise ClaimEvidenceProvenanceError(
+                f"figure/table node has no derived_from/depends_on edge from a registered ART/analysis source: {figure_id}"
+            )
         artifacts: set[str] = set()
+        source_ancestry_nodes: set[str] = set()
+        for edge in source_edges:
+            source_id = edge["upstream_id"]
+            source_node = node_records.get(source_id)
+            if source_node is None or source_node.get("node_type") not in ARTIFACT_NODE_TYPES | {"analysis"}:
+                raise ClaimEvidenceProvenanceError(
+                    f"figure/table source edge has an invalid upstream node: {source_id}"
+                )
+            found, traversed = artifact_ancestors(source_id)
+            artifacts.update(found)
+            source_ancestry_nodes.update(traversed)
+
         claim_ids = [edge["upstream_id"] for edge in illustrations]
         for claim_id in claim_ids:
             artifacts.update(validate_claim(claim_id))
@@ -299,6 +319,13 @@ def evaluate_claim_evidence_figure_provenance(
             if stale_claims:
                 raise ClaimEvidenceProvenanceError(
                     f"CURRENT figure/table depends on STALE claim node(s): {figure_id}: {stale_claims}"
+                )
+            stale_sources = sorted(
+                item for item in source_ancestry_nodes if status(item) == "stale"
+            )
+            if stale_sources:
+                raise ClaimEvidenceProvenanceError(
+                    f"CURRENT figure/table depends on STALE source node(s): {figure_id}: {stale_sources}"
                 )
         validating.remove(figure_id)
         validated[figure_id] = artifacts

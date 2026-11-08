@@ -58,6 +58,7 @@ Register directed edges from upstream to downstream:
     smaf-dependency add-edge --project-root "E:\Research\Paper1" --upstream ART-XRD-01 --downstream ANA-014 --type derived_from
     smaf-dependency add-edge --project-root "E:\Research\Paper1" --upstream ANA-014 --downstream EVD-031 --type supports
     smaf-dependency add-edge --project-root "E:\Research\Paper1" --upstream EVD-031 --downstream CLM-008 --type supports
+    smaf-dependency add-edge --project-root "E:\Research\Paper1" --upstream ANA-014 --downstream FIG-004 --type derived_from
     smaf-dependency add-edge --project-root "E:\Research\Paper1" --upstream CLM-008 --downstream FIG-004 --type illustrates
     smaf-dependency add-edge --project-root "E:\Research\Paper1" --upstream FIG-004 --downstream TXT-DISC-03 --type described_by
 
@@ -71,12 +72,12 @@ The required relationship pattern follows the graph semantics above:
 
 - An `EVD-...` evidence node must have an incoming `supports` edge from an `analysis` node or a registered artifact node. If an analysis node is used, its active `derived_from`/`depends_on` ancestry must reach a registered `ART-...` node.
 - Each claim node must have an incoming `supports` edge from at least one evidence node.
-- Each figure/table node must have an incoming `illustrates` edge from at least one evidence-backed claim.
+- Each figure/table node must have an incoming `derived_from`/`depends_on` edge from a registered ART or analysis node (whose ancestry reaches registered ART files), as well as an incoming `illustrates` edge from at least one evidence-backed claim.
 - Each manuscript-passage node must have an incoming `described_by` edge from a figure/table or a `described_by`/`supports` edge from a claim.
 
-For every ART node reached through an evidence path, the evaluator reopens its record under `data/registry/artifacts/`, checks the record ID and safe project-relative file path, and recomputes the file size and SHA-256. A missing record, missing file, hash mismatch, missing typed edge or wrong upstream node type blocks reconciliation.
+For every ART node reached through an evidence or figure/table source path, the evaluator reopens its record under `data/registry/artifacts/`, checks the record ID and safe project-relative file path, and recomputes the file size and SHA-256. A missing record, missing file, hash mismatch, missing typed edge or wrong upstream node type blocks reconciliation.
 
-A node may be CURRENT only when the upstream semantic node it relies on is also CURRENT: CURRENT evidence cannot rely on a STALE analysis/artifact; CURRENT claims cannot rely on STALE evidence; CURRENT figures/tables cannot rely on STALE claims; and CURRENT passages cannot rely on STALE claims/figures. Recompute and mark upstream evidence current before marking dependent claims, figures or passages current.
+A node may be CURRENT only when the upstream semantic node it relies on is also CURRENT: CURRENT evidence cannot rely on a STALE analysis/artifact; CURRENT claims cannot rely on STALE evidence; CURRENT figures/tables cannot rely on STALE claims or STALE source artifacts/analyses; and CURRENT passages cannot rely on STALE claims/figures. Recompute and mark upstream evidence current before marking dependent claims, figures or passages current.
 
 This is a deterministic structural/provenance check, not a scientific-validity judgment. It verifies the relationships that were explicitly registered; it does not infer missing relationships from manuscript prose, prove that a cited dataset actually supports the interpretation, or decide whether a claim is true. The author remains responsible for confirming the scientific meaning and completeness of the evidence map.
 

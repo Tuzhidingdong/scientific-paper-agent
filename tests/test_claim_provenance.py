@@ -31,6 +31,7 @@ def _chain(tmp_path: Path, *, include_claim_link: bool = True, connect_artifact:
     graph.add_edge("ANA-test", "EVD-test", edge_type="supports")
     if include_claim_link:
         graph.add_edge("EVD-test", "CLM-test", edge_type="supports")
+    graph.add_edge(artifact["artifact_id"], "FIG-test", edge_type="derived_from")
     graph.add_edge("CLM-test", "FIG-test", edge_type="illustrates")
     graph.add_edge("FIG-test", "TXT-test", edge_type="described_by")
     return root, graph, artifact
@@ -82,6 +83,36 @@ def test_figure_without_illustrated_claim_is_rejected(tmp_path: Path):
     graph.retire_edge(edge["edge_id"], reason="Fixture removes the claim-to-figure link.")
 
     with pytest.raises(ClaimEvidenceProvenanceError, match="no incoming illustrates edge"):
+        _evaluate(root, graph, ["FIG-test"])
+
+
+def test_figure_without_registered_source_artifact_is_rejected(tmp_path: Path):
+    root, graph, artifact = _chain(tmp_path)
+    edge = next(
+        edge for edge in graph.list_edges()
+        if edge["upstream_id"] == artifact["artifact_id"] and edge["downstream_id"] == "FIG-test"
+    )
+    graph.retire_edge(edge["edge_id"], reason="Fixture removes the figure source link.")
+
+    with pytest.raises(ClaimEvidenceProvenanceError, match="no derived_from/depends_on edge"):
+        _evaluate(root, graph, ["FIG-test"])
+
+
+def test_current_figure_cannot_depend_on_stale_source_artifact(tmp_path: Path):
+    root, graph, _ = _chain(tmp_path)
+    source = root / "second-source.csv"
+    source.write_text("x,y\n2,4\n", encoding="utf-8")
+    second = DataRegistry(root).register([source], source_class="instrument_export")[0]
+    graph.register_node(second["artifact_id"], "source_artifact")
+    graph.add_edge(second["artifact_id"], "FIG-test", edge_type="derived_from")
+    graph.propagate_stale(second["artifact_id"], reason="The figure source was superseded.")
+    graph.mark_current(
+        "FIG-test",
+        reason="Deliberately inconsistent fixture: figure refreshed without replacing its stale source.",
+        verified_by="test",
+    )
+
+    with pytest.raises(ClaimEvidenceProvenanceError, match="CURRENT figure/table depends on STALE source"):
         _evaluate(root, graph, ["FIG-test"])
 
 

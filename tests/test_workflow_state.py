@@ -103,6 +103,11 @@ def _complete_opencode_stage(
                     change_request_id=request_id,
                 )
             graph.add_edge(
+                output_artifact_id, "FIG-dependency-fixture",
+                edge_type="derived_from", reason="Fixture figure is rendered from this registered artifact.",
+                change_request_id=request_id,
+            )
+            graph.add_edge(
                 "CLM-dependency-fixture", "FIG-dependency-fixture",
                 edge_type="illustrates", reason="Fixture figure illustrates the claim.",
                 change_request_id=request_id,
