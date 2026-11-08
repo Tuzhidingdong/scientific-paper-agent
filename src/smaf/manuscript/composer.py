@@ -261,6 +261,7 @@ def compose_manuscript(package_path: str | Path, template_path: str | Path, outp
             except ValueError:
                 affiliation_anchor = body_anchor.insert_paragraph_before()
                 affiliation_anchor.style = doc.styles[definition.get("affiliation_style", definition["body_style"])]
+                body_anchor._p.addnext(affiliation_anchor._p)
                 _bookmark(affiliation_anchor, definition["affiliations_bookmark"], 9500 + len(anchors))
         anchors[slot] = {"body": body_anchor, "heading": heading_anchor, "affiliations": affiliation_anchor}
 
