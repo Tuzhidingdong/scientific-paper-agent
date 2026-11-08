@@ -34,12 +34,28 @@ def _complete_opencode_stage(root: Path, request_id: str) -> None:
     )
     output = root / "analysis" / f"{receipt['workflow']['stage_id']}.json"
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text('{"fixture": true}\n', encoding="utf-8")
+    output.write_text('{"fixture": true}\\n', encoding="utf-8")
+    evidence = {
+        "gate_id": receipt["workflow"]["gate"],
+        "kind": "worker_evidence",
+        "outcome": "EVIDENCE_RECORDED",
+        "basis": "The deterministic fixture wrote the expected stage output.",
+        "evidence_refs": [{
+            "relative_path": output.relative_to(root).as_posix(),
+            "sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
+        }],
+        "limitations": ["Fixture evidence does not establish scientific validity."],
+        "author_questions": [],
+    }
+    evidence_path = root / "decisions" / f"{receipt['workflow']['stage_id']}_gate.json"
+    evidence_path.parent.mkdir(parents=True, exist_ok=True)
+    evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
     bridge.complete(
         handoff_id=receipt["handoff_id"],
         status="completed",
         summary="Deterministic stage completed.",
         output_files=[f"analysis={output.relative_to(root).as_posix()}"],
+        gate_evidence_file=evidence_path,
     )
     bridge.collect(receipt["handoff_id"])
 

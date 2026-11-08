@@ -238,6 +238,12 @@ class WorkflowManager:
         if not record_path.is_file():
             raise FileNotFoundError(f"workflow run not started for Change Request {request_id}")
         record = _read_json(record_path)
+        pinned_evaluator_hash = record.get("gate_evaluator_registry_sha256")
+        if pinned_evaluator_hash and pinned_evaluator_hash != self.gate_evaluators.registry_sha256:
+            raise WorkflowError(
+                "gate evaluator registry hash differs from the immutable workflow-run snapshot; "
+                "do not continue with changed gate semantics"
+            )
         events = self._load_events_unlocked(request_id)
         states = {stage["id"]: "pending" for stage in record["stages"]}
         active_handoffs: dict[str, str] = {}
@@ -406,16 +412,6 @@ class WorkflowManager:
             raise WorkflowError("manual stage completion is allowed only for antigravity or author stages")
         if not reason or not reason.strip():
             raise ValueError("a non-empty stage completion reason is required")
-        if evidence_file is None:
-            raise WorkflowError("manual stage completion requires a structured gate-evidence JSON file")
-        evidence_path = Path(evidence_file).expanduser()
-        if not evidence_path.is_absolute():
-            evidence_path = self.project_root / evidence_path
-        evidence_meta = _safe_evidence_file(self.project_root, evidence_path)
-        try:
-            gate_evidence = _read_json(evidence_path)
-        except (OSError, ValueError) as exc:
-            raise WorkflowError(f"cannot read structured gate evidence: {exc}") from exc
         with self._locked(request_id):
             state = self._state_unlocked(request_id)
             stage = self._require_current(state, stage_id)
@@ -427,11 +423,39 @@ class WorkflowManager:
                 raise WorkflowError("this stage is completed only by its registered runtime/worker route")
             if stage["status"] != "pending":
                 raise WorkflowError(f"stage {stage_id!r} is {stage['status']}, not pending")
-            try:
-                gate_evaluation = self.gate_evaluators.evaluate_manual(stage, gate_evidence)
-            except GateEvaluationError as exc:
-                raise WorkflowError(str(exc)) from exc
-            accepted = gate_evaluation["accepted"]
+            evidence_meta = None
+            gate_evaluation = None
+            gate_evidence = None
+            if evidence_file is not None:
+                evidence_path = Path(evidence_file).expanduser()
+                if not evidence_path.is_absolute():
+                    evidence_path = self.project_root / evidence_path
+                evidence_meta = _safe_evidence_file(self.project_root, evidence_path)
+                try:
+                    gate_evidence = _read_json(evidence_path)
+                except (OSError, ValueError) as exc:
+                    raise WorkflowError(f"cannot read structured gate evidence: {exc}") from exc
+            if state["record"].get("gate_evaluator_registry_sha256"):
+                if gate_evidence is None:
+                    raise WorkflowError(
+                        "manual stage completion requires a structured gate-evidence JSON file"
+                    )
+                try:
+                    gate_evaluation = self.gate_evaluators.evaluate_manual(stage, gate_evidence)
+                except GateEvaluationError as exc:
+                    raise WorkflowError(str(exc)) from exc
+                accepted = gate_evaluation["accepted"]
+            else:
+                # Compatibility for immutable workflow runs created before the evaluator registry.
+                accepted = True
+                gate_evaluation = {
+                    "evaluator_id": "legacy_protocol_compatibility",
+                    "evaluator_profile": "legacy",
+                    "outcome": "LEGACY_ACCEPTED",
+                    "accepted": True,
+                    "scientific_validity_assessed": False,
+                    "note": "Legacy workflow snapshot predates structured gate-evidence enforcement.",
+                }
             self._append_event_unlocked(
                 request_id,
                 {
@@ -440,12 +464,14 @@ class WorkflowManager:
                     "actor": actor,
                     "reason": reason.strip(),
                     "evidence_file": evidence_meta,
-                    "evidence_note_only": False,
+                    "evidence_note_only": evidence_meta is None,
                     "gate_evidence": gate_evidence,
                     "gate_evaluation": gate_evaluation,
                 },
             )
             return self._status_unlocked(request_id)
+
+    def skip_optional_stage            return self._status_unlocked(request_id)
 
     def skip_optional_stage(
         self,

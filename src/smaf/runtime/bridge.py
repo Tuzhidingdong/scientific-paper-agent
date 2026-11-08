@@ -1131,7 +1131,11 @@ class SMAFBridge:
                 "figure_qc_reports_verified": figure_qc_reports,
                 "manuscript_content_docx_verified": manuscript_content_docs,
                 "gate_evaluation": next((item.get("gate_evaluation") for item in workflow_status.get("stages", []) if item.get("id") == packet.get("workflow", {}).get("stage_id")), None) if workflow_status else None,
-                "ready_for_antigravity_integration": result["status"] == "completed" and (workflow_status is None or workflow_status.get("current_stage", {}).get("id") != packet.get("workflow", {}).get("stage_id")),
+                "ready_for_antigravity_integration": result["status"] == "completed" and (
+                    workflow_status is None
+                    or workflow_status.get("current_stage") is None
+                    or workflow_status["current_stage"].get("id") != packet.get("workflow", {}).get("stage_id")
+                ),
                 "workflow_status": workflow_status["status"] if workflow_status else None,
                 "workflow_current_stage": workflow_status["current_stage"] if workflow_status else None,
             },
