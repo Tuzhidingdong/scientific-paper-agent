@@ -6,6 +6,18 @@ SMAF supports many rounds of data intake, analysis, writing, correction, evidenc
 
 > **Core principle: report the research that was actually done; never invent research that was not done.**
 
+## Template-driven manuscript output
+
+For GENERAL_BASELINE writing, Worker A returns a structured content package rather than a manually formatted Word file. SMAF composes the DOCX from a versioned template and semantic slots.
+
+- Content schema: `schemas/manuscript_content_package.schema.json`
+- Template slot registry: `templates/manuscript_templates/general_original_research_v1.json`
+- Design and usage: `docs/structured_manuscript_generation.md`
+- Generate the Word template: `smaf-manuscript-template templates/manuscript_templates/general_original_research_v1.docx`
+- Compose manually: `smaf-manuscript-compose draft.manuscript.json --template templates/manuscript_templates/general_original_research_v1.docx --output manuscript.docx`
+
+When Worker A returns a `manuscript_content` output named `*.manuscript.json`, the runtime Bridge checks it against the Change Request, generates the DOCX from the project template and applies the existing content/format QC. Figure and table objects, equations and exact-journal templates remain future typed Composer extensions; this increment does not change the figure drawing or collage standards.
+
 ## Project-first working model
 
 A manuscript is a persistent project. Each user interaction becomes a scoped Change Request. The author selects the images, datasets and other evidence to consider. SMAF reuses saved asset interpretations, then collaborates with the author on an evidence-linked argument and figure/panel plan. Only after the author approves that logic blueprint does figure production and prose writing begin. The default is incremental work:
