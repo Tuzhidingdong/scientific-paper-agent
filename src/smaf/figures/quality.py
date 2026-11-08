@@ -467,14 +467,15 @@ def main() -> int:
                 continue
             if _sha256_file(path).lower() != entry["sha256"].lower():
                 mismatched.append(extension)
-        except OSError:
+        except (OSError, TypeError, ValueError):
             invalid.append(extension)
 
     tiff_dpi_ok = False
-    if isinstance(files, dict) and "tif" in files and Path(files["tif"]).is_file():
+    tif_value = files.get("tif") if isinstance(files, dict) else None
+    if isinstance(tif_value, str) and Path(tif_value).is_file():
         try:
             from PIL import Image
-            with Image.open(files["tif"]) as image_file:
+            with Image.open(tif_value) as image_file:
                 dpi_info = image_file.info.get("dpi", (0, 0))
                 tiff_dpi_ok = (
                     bool(dpi_info)
