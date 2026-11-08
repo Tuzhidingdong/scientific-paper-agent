@@ -11,7 +11,9 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import uuid
+from importlib.resources import files as package_files
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
@@ -343,7 +345,14 @@ def _compose_structured_manuscript_outputs(
     template.relative_to(project_root.resolve())
     if not template.is_file():
         template.parent.mkdir(parents=True, exist_ok=True)
-        create_structured_template(template)
+        bundled = package_files("smaf.manuscript").joinpath(
+            "templates/general_original_research_v1.docx"
+        )
+        if bundled.is_file():
+            with bundled.open("rb") as source, template.open("wb") as destination:
+                shutil.copyfileobj(source, destination)
+        else:
+            create_structured_template(template)
     result = list(outputs)
     known = {item["relative_path"] for item in result}
     for item in packages:
