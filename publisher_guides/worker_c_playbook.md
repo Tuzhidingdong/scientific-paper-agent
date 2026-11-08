@@ -61,6 +61,12 @@ Worker C must not modify manuscript files. Produce a compliance report with:
 ## Step 5 — Re-audit
 After Worker A changes the package, audit changed items and any dependent files again. Do not carry forward PASS from an earlier version if the relevant file or rule has changed.
 
+## Structured figure-rule output for the SMAF policy resolver
+
+When a manuscript project requests a machine-readable figure policy override, Worker C may add `verified_figure_rules` to an individual compliance-report check. Include a value only when that exact numeric or finite-choice requirement has been directly checked against an applicable official source and that check is `pass`. Supported fields are `max_height_mm`, `minimum_raster_dpi`, `font_family`, `text_pt`, `panel_label_pt`, `allowed_output_formats`, `allowed_palette_colours`, `allowed_continuous_colormaps`, and `width_range_mm`. Do not extrapolate values from publisher-general guidance to a journal-specific rule, and do not include guessed or inferred values. Each check must retain its official source URL and exact source location.
+
+A downstream SMAF Figure Policy Resolver accepts these values only from the `compliance_report` file recorded in a completed Worker C handoff. The report bytes must match the result packet's SHA-256 and size, and the journal/article type/submission stage must match the requested override. A standalone JSON file that merely declares itself VERIFIED is never sufficient.
+
 ## Final state
 READY_FOR_SUBMISSION is allowed only when all verified mandatory requirements pass and all applicable author inputs are resolved. If official sources cannot be accessed or conflict, keep the result incomplete. A pass is a technical checklist result at a recorded time, not a prediction or guarantee of editorial acceptance.
 
