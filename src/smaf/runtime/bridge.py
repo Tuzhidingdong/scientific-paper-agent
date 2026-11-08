@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
+from smaf.figures.policy import load_figure_baseline
 from smaf.project.blueprint import BlueprintManager, WRITING_TASK_TYPES
 from smaf.project.state import ProjectState, _read_json, _write_json_new
 from smaf.runtime.workflow import WorkflowError, WorkflowManager
@@ -85,7 +86,16 @@ def _parse_output(value: str) -> tuple[str, str]:
 
 
 FIGURE_EXTENSIONS = {".pdf", ".svg", ".tif", ".tiff", ".png"}
-FIGURE_WIDTHS_MM = {"one_third": 61.0, "single_column": 89.0, "double_column": 183.0}
+_FIGURE_POLICY_BASELINE = load_figure_baseline()
+FIGURE_WIDTHS_MM = {
+    key: float(value) for key, value in _FIGURE_POLICY_BASELINE["width_profiles_mm"].items()
+}
+FIGURE_MAX_HEIGHT_MM = float(_FIGURE_POLICY_BASELINE["max_height_mm"])
+FIGURE_MIN_DPI = int(_FIGURE_POLICY_BASELINE["raster"]["minimum_dpi"])
+FIGURE_TEXT_PT = float(_FIGURE_POLICY_BASELINE["typography"]["text_pt"])
+FIGURE_PANEL_LABEL_PT = float(_FIGURE_POLICY_BASELINE["typography"]["panel_label_pt"])
+FIGURE_TEXT_COLOUR = str(_FIGURE_POLICY_BASELINE["typography"]["text_colour"])
+FIGURE_FONT_FAMILY = str(_FIGURE_POLICY_BASELINE["typography"]["font_family"])
 
 
 def _safe_report_path(root: Path, value: str | Path) -> Path:
@@ -163,15 +173,15 @@ def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]
         dpi = report.get("raster_dpi")
         if not isinstance(width, (int, float)) or abs(width - FIGURE_WIDTHS_MM[profile]) > 0.5:
             raise ValueError(f"FIGURE_QC_GATE: wrong physical width in {qc_relative}")
-        if not isinstance(height, (int, float)) or not 0 < height <= 230:
-            raise ValueError(f"FIGURE_QC_GATE: figure height exceeds 230 mm or is invalid in {qc_relative}")
-        if not isinstance(dpi, (int, float)) or dpi < 600:
-            raise ValueError(f"FIGURE_QC_GATE: raster DPI must be at least 600 in {qc_relative}")
+        if not isinstance(height, (int, float)) or not 0 < height <= FIGURE_MAX_HEIGHT_MM:
+            raise ValueError(f"FIGURE_QC_GATE: figure height exceeds {FIGURE_MAX_HEIGHT_MM:g} mm or is invalid in {qc_relative}")
+        if not isinstance(dpi, (int, float)) or dpi < FIGURE_MIN_DPI:
+            raise ValueError(f"FIGURE_QC_GATE: raster DPI must be at least {FIGURE_MIN_DPI} in {qc_relative}")
         if (
-            report.get("font_family") != "Arial"
-            or report.get("text_pt") != 7.0
-            or report.get("panel_label_pt") != 8.0
-            or str(report.get("text_colour", "")).upper() != "#000000"
+            report.get("font_family") != FIGURE_FONT_FAMILY
+            or report.get("text_pt") != FIGURE_TEXT_PT
+            or report.get("panel_label_pt") != FIGURE_PANEL_LABEL_PT
+            or str(report.get("text_colour", "")).upper() != FIGURE_TEXT_COLOUR.upper()
         ):
             raise ValueError(f"FIGURE_QC_GATE: typography/colour declaration is invalid in {qc_relative}")
 
