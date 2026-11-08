@@ -186,7 +186,6 @@ def test_composer_adds_stable_bookmarks_for_bound_passages(tmp_path: Path):
         "paragraph_index": 0,
         "claim_ids": ["CLM-test-001"],
         "figure_ids": ["FIG-test-001"],
-        "citation_ids": ["REF-12"],
     }]
     package_path.write_text(json.dumps(package), encoding="utf-8")
     template = create_structured_template(tmp_path / "template.docx")

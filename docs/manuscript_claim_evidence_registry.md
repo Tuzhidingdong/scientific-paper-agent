@@ -85,7 +85,7 @@ smaf-manuscript-record --project-root <project> --change-request-id <CR-ID> regi
 
 The command creates the immutable passage records and `described_by` edges from each declared Claim/Figure to its passage. Each record stores the exact text and text hash, content-package and DOCX paths/hashes/sizes, bookmark, paragraph coordinates and declared links. Reconciliation re-hashes the package and DOCX, verifies the bookmark resolves to exactly one paragraph with the same text, and requires `claim_ids` and `figure_ids` to match every and only active incoming graph links. The passage's parent Claim/Figure records are also revalidated. A document edit requires a new DOCX/package version and new passage IDs; never overwrite registered records.
 
-`citation_ids` are preserved as author-supplied reference keys, not treated as verified DOI/reference records. This mechanism checks structural traceability and byte integrity, not citation authenticity, whether the citation supports the sentence, or scientific truth.
+`citation_ids` are no longer free-form metadata: each value must resolve to one persistent `REF-...` record in a Bridge manuscript handoff. The Passage-only registration CLI can still be used when no citations are present. Structural linkage and byte integrity do not establish DOI authenticity or prove that a source supports the sentence.
 
 ### Bridge registration and standalone registration
 

@@ -364,7 +364,6 @@ def _register_passage_fixture(tmp_path: Path):
             "paragraph_index": 0,
             "claim_ids": ["CLM-test-001"],
             "figure_ids": [],
-            "citation_ids": ["REF-12"],
         }],
     }
     package_path.write_text(json.dumps(package), encoding="utf-8")
