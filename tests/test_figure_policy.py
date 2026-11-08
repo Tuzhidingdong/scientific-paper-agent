@@ -148,14 +148,92 @@ def _figure_spec(source_artifact_id: str) -> dict:
     }
 
 
-def _verified_override(**rules) -> dict:
-    return {
-        "verification_status": "VERIFIED",
-        "source_url": "https://journal.example.org/author-guide",
-        "retrieved_at": "2026-11-08T10:00:00Z",
+def _verified_override(project_root: Path, **rules) -> dict:
+    import hashlib
+
+    handoff_id = "HND-FIGURE-POLICY-001"
+    source_url = "https://journal.example.org/author-guide"
+    retrieved_at = "2026-11-08T10:00:00Z"
+    checks = []
+    for index, (rule_name, rule_value) in enumerate(rules.items(), start=1):
+        checks.append({
+            "check_id": f"FIG-POLICY-{index:02d}",
+            "item": f"Verified figure rule {rule_name}",
+            "requirement_class": "mandatory",
+            "status": "pass",
+            "severity": "info",
+            "official_source_url": source_url,
+            "official_source_location": "Figures and artwork",
+            "finding": "The exact figure rule was verified against the official journal guide.",
+            "required_action": "",
+            "verified_figure_rules": {rule_name: rule_value},
+        })
+    report = {
+        "report_id": "CR-COMPLIANCE-FIGURE-001",
         "journal": "Journal of Testable Figures",
         "article_type": "Original Research",
-        "submission_stage": "initial_submission",
+        "submission_stage": "initial",
+        "sources": [{
+            "url": source_url,
+            "retrieved_at": retrieved_at,
+            "scope": "journal_specific",
+            "version_or_effective_date": "2026",
+            "sha256": "a" * 64,
+            "notes": "Official journal guide inspected by Worker C.",
+        }],
+        "checks": checks,
+        "overall_status": "ready_for_submission",
+        "unresolved_author_inputs": [],
+    }
+    report_path = project_root / "reports" / "worker_c_compliance.json"
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_bytes = (json.dumps(report, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    report_path.write_bytes(report_bytes)
+    report_sha256 = hashlib.sha256(report_bytes).hexdigest()
+    report_relative = report_path.relative_to(project_root).as_posix()
+    output = {
+        "kind": "compliance_report",
+        "relative_path": report_relative,
+        "file_name": report_path.name,
+        "size_bytes": report_path.stat().st_size,
+        "sha256": report_sha256,
+    }
+    request = {
+        "protocol_version": "1.2",
+        "handoff_id": handoff_id,
+        "request_id": "CR-FIGURE-POLICY-COMPLIANCE",
+        "target": "worker_c",
+        "execution_lane": "model_worker",
+    }
+    result = {
+        "protocol_version": "1.2",
+        "handoff_id": handoff_id,
+        "request_id": request["request_id"],
+        "worker": "worker_c",
+        "execution_lane": "model_worker",
+        "status": "completed",
+        "output_files": [output],
+    }
+    request_dir = project_root / "tasks" / "handoffs" / "requests"
+    result_dir = project_root / "tasks" / "handoffs" / "results"
+    request_dir.mkdir(parents=True, exist_ok=True)
+    result_dir.mkdir(parents=True, exist_ok=True)
+    (request_dir / f"{handoff_id}.json").write_text(
+        json.dumps(request, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    (result_dir / f"{handoff_id}.json").write_text(
+        json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    return {
+        "verification_status": "VERIFIED",
+        "compliance_handoff_id": handoff_id,
+        "compliance_report_path": report_relative,
+        "compliance_report_sha256": report_sha256,
+        "source_url": source_url,
+        "retrieved_at": retrieved_at,
+        "journal": "Journal of Testable Figures",
+        "article_type": "Original Research",
+        "submission_stage": "initial",
         "rules": rules,
     }
 
@@ -249,7 +327,7 @@ def test_policy_resolver_does_not_claim_override_when_verified_rules_match_defau
 def test_policy_resolver_blocks_unverified_or_unsatisfiable_journal_rules(tmp_path: Path) -> None:
     root, selected, _, _, _ = _project_with_blueprint(tmp_path)
     resolver = FigurePolicyResolver(root)
-    unverified = _verified_override(minimum_raster_dpi=1200)
+    unverified = _verified_override(root, minimum_raster_dpi=1200)
     unverified["verification_status"] = "PENDING"
 
     with pytest.raises(FigurePolicyError, match="journal figure override violates"):
