@@ -45,3 +45,6 @@ smaf-review-validate --project-root <project> --report <project-relative-review_
 ~~~
 
 This audit verifies complete Claim/EVD assessment coverage, REF and ART identity, source file hashes, graph links, excerpt consistency and exact locators. It reports structural validity only; it never upgrades an assessment to scientifically correct or changes the Worker B recommendation.
+
+
+For each distinct REF used by the reviewed Literature EVDs, include one reference_update_reviews item. Copy the latest Crossref audit file hash, outcome, update status and notice DOI list exactly. Record whether the publisher update page was checked and whether a notice changes Claim support. An inaccessible notice remains unresolved.

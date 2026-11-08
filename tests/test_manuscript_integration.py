@@ -264,7 +264,33 @@ def test_literature_evidence_cannot_be_registered_without_bound_reference_and_ar
 
 
 
-def _literature_review_report(artifact_id: str, artifact_hash: str):
+def _save_crossref_update_audit(root: Path, *, update_to: list[dict]):
+    from smaf.project.reference_verification import CrossrefMetadataVerifier
+
+    payload = {"message": {
+        "DOI": "10.1000/example",
+        "title": ["Example paper"],
+        "author": [{"family": "Smith"}, {"family": "Doe"}],
+        "published-print": {"date-parts": [[2020, 1, 1]]},
+        "container-title": ["Journal of Tests"],
+        "volume": "1",
+        "update-to": update_to,
+    }}
+    audit = CrossrefMetadataVerifier(
+        root, fetcher=lambda doi, **kwargs: (200, payload, None),
+        request_interval_seconds=0,
+    ).verify_records([{
+        "reference_id":"REF-smith2020","citation_key":"Smith2020","doi":"10.1000/example",
+        "title":"Example paper","year":"2020","container_title":"Journal of Tests","volume":"1",
+    }])
+    audit_dir = root / "data" / "audit"
+    audit_dir.mkdir(parents=True, exist_ok=True)
+    audit_path = audit_dir / "reference_verification_fixture.json"
+    audit_path.write_text(json.dumps(audit), encoding="utf-8")
+    return audit, hashlib.sha256(audit_path.read_bytes()).hexdigest()
+
+
+def _literature_review_report(artifact_id: str, artifact_hash: str, audit: dict | None = None, audit_hash: str | None = None):
     return {
         "review_id": "REV-literature-source-001",
         "reviewer_role": "worker_b_critical_reviewer",
@@ -288,6 +314,30 @@ def _literature_review_report(artifact_id: str, artifact_hash: str):
             "quoted_text": "The conductivity increased from 12 to 18 mS cm-1 under the stated condition.",
             "reasoning": "The excerpt reports the same measured change under the stated condition.",
             "limitations": ["This source supports the narrow conductivity statement only."]
+        }],
+        "reference_update_reviews": [{
+            "reference_id": "REF-smith2020",
+            "crossref_audit_sha256": audit_hash,
+            "crossref_outcome": audit["results"][0]["outcome"] if audit else "no_audit_report",
+            "update_status": audit["results"][0]["update_status"] if audit else "not_checked",
+            "notice_dois": [item["doi"] for item in audit["results"][0]["update_notices"]] if audit else [],
+            "publisher_notice_check": (
+                "checked_no_relevant_notice"
+                if audit and audit["results"][0]["update_status"] == "no_update_recorded"
+                else "unavailable"
+            ),
+            "publisher_notice_url": (
+                "https://example.org/publisher-update-check"
+                if audit and audit["results"][0]["update_status"] == "no_update_recorded"
+                else None
+            ),
+            "review_disposition": (
+                "no_known_update"
+                if audit and audit["results"][0]["update_status"] == "no_update_recorded"
+                else "unresolved"
+            ),
+            "reasoning": "Crossref update data and the publisher notice page were assessed for this fixture.",
+            "limitations": [] if audit and audit["results"][0]["update_status"] == "no_update_recorded" else ["No complete update notice assessment was available."]
         }]
     }
 
@@ -312,7 +362,8 @@ def test_worker_b_literature_assessment_is_bound_to_claim_reference_and_source_a
     from smaf.project.review_validation import audit_review_report
 
     root, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
-    result = audit_review_report(root, _literature_review_report(artifact_id, source_hash))
+    audit, audit_hash = _save_crossref_update_audit(root, update_to=[])
+    result = audit_review_report(root, _literature_review_report(artifact_id, source_hash, audit, audit_hash))
     assert result["validation_status"] == "STRUCTURALLY_VALID"
     assert result["literature_assessments_validated"] == 1
     assert result["validated_reference_ids"] == ["REF-smith2020"]
@@ -368,6 +419,70 @@ def test_worker_b_unavailable_source_is_reported_as_unverifiable(tmp_path: Path)
     assert result["unverifiable_pairs"] == [{
         "claim_id": "CLM-integration-001", "evidence_id": "EVD-literature-smith2020"
     }]
+    assert result["validation_status"] == "VALID_WITH_UNVERIFIABLE_SOURCES_AND_UNRESOLVED_UPDATES"
+
+
+
+def test_worker_b_must_disclose_crossref_retraction_notice(tmp_path: Path):
+    from smaf.project.review_validation import ReviewValidationError, audit_review_report
+
+    root, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
+    notice = [{
+        "DOI":"10.1177/17588359231172420","type":"retraction",
+        "source":"retraction-watch","label":"Retraction"
+    }]
+    audit, audit_hash = _save_crossref_update_audit(root, update_to=notice)
+    report = _literature_review_report(artifact_id, source_hash, audit, audit_hash)
+    report["reference_update_reviews"][0].update({
+        "publisher_notice_check":"checked_no_relevant_notice",
+        "publisher_notice_url":"https://example.org/publisher-update-check",
+        "review_disposition":"no_known_update"
+    })
+    with pytest.raises(ReviewValidationError, match="Crossref reports an update notice"):
+        audit_review_report(root, report)
+
+
+def test_worker_b_can_keep_retraction_impact_unresolved(tmp_path: Path):
+    from smaf.project.review_validation import audit_review_report
+
+    root, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
+    notice = [{
+        "DOI":"10.1177/17588359231172420","type":"retraction",
+        "source":"retraction-watch","label":"Retraction"
+    }]
+    audit, audit_hash = _save_crossref_update_audit(root, update_to=notice)
+    report = _literature_review_report(artifact_id, source_hash, audit, audit_hash)
+    item = report["reference_update_reviews"][0]
+    item.update({
+        "publisher_notice_check":"unavailable",
+        "publisher_notice_url":None,
+        "review_disposition":"unresolved",
+        "reasoning":"The linked retraction notice exists but its effect could not be determined.",
+        "limitations":["The linked notice could not be accessed."]
+    })
+    result = audit_review_report(root, report)
+    assert result["validation_status"] == "VALID_WITH_UNRESOLVED_UPDATES"
+    assert result["unresolved_reference_update_ids"] == ["REF-smith2020"]
+
+
+def test_worker_b_must_match_crossref_update_notice_doi_list(tmp_path: Path):
+    from smaf.project.review_validation import ReviewValidationError, audit_review_report
+
+    root, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
+    notice = [{
+        "DOI":"10.1177/17588359231172420","type":"retraction",
+        "source":"retraction-watch","label":"Retraction"
+    }]
+    audit, audit_hash = _save_crossref_update_audit(root, update_to=notice)
+    report = _literature_review_report(artifact_id, source_hash, audit, audit_hash)
+    report["reference_update_reviews"][0].update({
+        "notice_dois":[],
+        "publisher_notice_check":"unavailable",
+        "review_disposition":"unresolved",
+        "limitations":["The linked notice was not independently assessed."]
+    })
+    with pytest.raises(ReviewValidationError, match="notice_dois"):
+        audit_review_report(root, report)
 
 
 def test_rejects_content_package_hash_mismatch_before_any_registration(tmp_path: Path):

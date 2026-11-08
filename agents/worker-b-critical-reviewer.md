@@ -47,3 +47,8 @@ smaf-review-validate --project-root <project> --report <project-relative-review_
 ~~~
 
 This audit verifies complete Claim/EVD assessment coverage, REF and ART identity, source file hashes, graph links, excerpt consistency and exact locators. It reports structural validity only; it never upgrades an assessment to scientifically correct or changes the Worker B recommendation.
+
+
+## Required correction/retraction assessment
+
+Every review report must include one reference_update_reviews item for each REF used by reviewed Literature EVDs. Repeat the latest Crossref audit SHA-256, outcome, update_status and exact notice_dois list. Record whether the publisher notice page was checked and the effect on the Claim. A Crossref no_update_recorded result is not clearance; a no_known_update disposition requires an inspected publisher page. If a linked notice cannot be assessed, mark the disposition unresolved and record the limitation.

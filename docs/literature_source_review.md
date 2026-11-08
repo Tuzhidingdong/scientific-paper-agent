@@ -35,3 +35,8 @@ smaf-review-validate --project-root "E:\\Research\\Paper1" --report "data\\revie
 The command verifies schema, identity, complete and unique assessment coverage, REF-to-EVD graph linkage, ART hashes, excerpt agreement and locators. It writes a timestamped JSON audit under \`data/audit/\`.
 
 \`STRUCTURALLY_VALID\` means the report is complete and bound to the registered source chain. \`VALID_WITH_UNVERIFIABLE_SOURCES\` means the report is structurally complete but at least one source could not be assessed; the author must resolve that limitation. The validator always reports \`scientific_verdict: not_assessed\`; it never upgrades Claim status, rewrites records or approves manuscript content.
+
+
+## Worker B correction/retraction assessment
+
+The reference_update_reviews array must cover every distinct REF used by reviewed Literature EVDs and match the latest local Crossref audit's file hash, outcome, update_status and notice DOI list. The deterministic validator rejects omitted or changed notice metadata. A no-known-update disposition requires an inspected publisher update page; if a linked notice cannot be assessed, retain unresolved.

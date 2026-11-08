@@ -88,6 +88,143 @@ def _validate_schema(report: Any) -> None:
         raise ReviewValidationError(f"cannot validate review_report.schema.json: {exc}") from exc
 
 
+
+def _latest_crossref_audits(root: Path, reference_ids: set[str]) -> dict[str, dict[str, Any]]:
+    """Load the newest Crossref audit result for each selected REF ID."""
+    data_dir = root / "data"
+    audit_dir = data_dir / "audit"
+    if data_dir.is_symlink() or audit_dir.is_symlink():
+        raise ReviewValidationError("Crossref audit path must not contain symlinks")
+    if not audit_dir.is_dir():
+        return {}
+    schema_path = _schema_root() / "reference_verification_report.schema.json"
+    try:
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ReviewValidationError(f"cannot load Crossref audit schema: {exc}") from exc
+    latest: dict[str, tuple[datetime, str, dict[str, Any]]] = {}
+    for path in sorted(audit_dir.glob("reference_verification_*.json")):
+        if path.is_symlink():
+            raise ReviewValidationError(f"Crossref audit report must not be a symlink: {path.name}")
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ReviewValidationError(f"cannot read Crossref audit report {path.name}: {exc}") from exc
+        if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
+            raise ReviewValidationError(f"Crossref audit report is malformed: {path.name}")
+        results = payload["results"]
+        legacy = bool(results) and all(
+            isinstance(item, dict) and "update_status" not in item and "update_notices" not in item
+            for item in results
+        )
+        if not legacy:
+            try:
+                jsonschema.Draft202012Validator(
+                    schema, format_checker=jsonschema.FormatChecker()
+                ).validate(payload)
+            except jsonschema.ValidationError as exc:
+                raise ReviewValidationError(
+                    f"Crossref audit report violates its schema ({path.name}): {exc.message}"
+                ) from exc
+        try:
+            timestamp = datetime.fromisoformat(str(payload["checked_at"]).replace("Z", "+00:00"))
+        except (KeyError, ValueError) as exc:
+            raise ReviewValidationError(f"Crossref audit report has invalid checked_at: {path.name}") from exc
+        report_hash = _sha256(path)
+        seen_in_file: set[str] = set()
+        for item in results:
+            if not isinstance(item, dict):
+                raise ReviewValidationError(f"Crossref audit result is invalid: {path.name}")
+            reference_id = item.get("reference_id")
+            if reference_id not in reference_ids:
+                continue
+            if reference_id in seen_in_file:
+                raise ReviewValidationError(f"Crossref audit duplicates REF ID {reference_id}: {path.name}")
+            seen_in_file.add(reference_id)
+            update_status = item.get("update_status", "not_checked" if legacy else None)
+            notices = item.get("update_notices", [] if legacy else None)
+            if update_status not in {
+                "retraction_notice_found", "partial_retraction_notice_found",
+                "expression_of_concern_found", "correction_notice_found",
+                "withdrawal_notice_found", "other_update_found", "no_update_recorded", "not_checked",
+            } or not isinstance(notices, list):
+                raise ReviewValidationError(f"Crossref update fields are invalid for {reference_id}: {path.name}")
+            notice_dois = []
+            for notice in notices:
+                if not isinstance(notice, dict) or not isinstance(notice.get("doi"), str):
+                    raise ReviewValidationError(f"Crossref update notice has no DOI: {path.name}")
+                notice_dois.append(notice["doi"])
+            entry = {
+                "crossref_audit_sha256": report_hash,
+                "crossref_outcome": item.get("outcome"),
+                "update_status": update_status,
+                "notice_dois": notice_dois,
+            }
+            previous = latest.get(reference_id)
+            if previous is None or (timestamp, path.name) > (previous[0], previous[1]):
+                latest[reference_id] = (timestamp, path.name, entry)
+    return {reference_id: value[2] for reference_id, value in latest.items()}
+
+
+def _validate_reference_update_reviews(
+    report_items: list[dict[str, Any]],
+    expected_reference_ids: set[str],
+    crossref_audits: dict[str, dict[str, Any]],
+) -> list[str]:
+    seen: set[str] = set()
+    unresolved: list[str] = []
+    for item in report_items:
+        reference_id = item["reference_id"]
+        if reference_id in seen:
+            raise ReviewValidationError(f"duplicate reference update review: {reference_id}")
+        seen.add(reference_id)
+        if reference_id not in expected_reference_ids:
+            raise ReviewValidationError(f"reference update review is outside the reviewed literature scope: {reference_id}")
+        latest = crossref_audits.get(reference_id)
+        expected = (
+            {"crossref_audit_sha256": None, "crossref_outcome": "no_audit_report",
+             "update_status": "not_checked", "notice_dois": []}
+            if latest is None
+            else {key: latest[key] for key in (
+                "crossref_audit_sha256", "crossref_outcome", "update_status", "notice_dois"
+            )}
+        )
+        for key, value in expected.items():
+            if item.get(key) != value:
+                raise ReviewValidationError(
+                    f"Worker B {key} does not match the latest Crossref audit for {reference_id}"
+                )
+        disposition = item["review_disposition"]
+        publisher_check = item["publisher_notice_check"]
+        has_notice = bool(expected["notice_dois"]) or expected["update_status"] in {
+            "retraction_notice_found", "partial_retraction_notice_found",
+            "expression_of_concern_found", "correction_notice_found",
+            "withdrawal_notice_found", "other_update_found",
+        }
+        if disposition == "no_known_update" and publisher_check != "checked_no_relevant_notice":
+            raise ReviewValidationError(
+                f"no_known_update requires a checked publisher notice page: {reference_id}"
+            )
+        if disposition in {"update_does_not_affect_claim", "update_affects_claim"}:
+            if not has_notice or publisher_check != "checked_notice_found":
+                raise ReviewValidationError(
+                    f"an update impact decision requires an inspected notice: {reference_id}"
+                )
+        if has_notice and disposition == "no_known_update":
+            raise ReviewValidationError(
+                f"Crossref reports an update notice but Worker B reported no known update: {reference_id}"
+            )
+        if disposition == "unresolved":
+            unresolved.append(reference_id)
+    missing = sorted(expected_reference_ids - seen)
+    extra = sorted(seen - expected_reference_ids)
+    if missing or extra:
+        raise ReviewValidationError(
+            f"reference_update_reviews must cover every and only reviewed literature REF; missing={missing}, extra={extra}"
+        )
+    return unresolved
+
+
 def audit_review_report(project_root: str | Path, report: dict[str, Any]) -> dict[str, Any]:
     """Validate one Worker B assessment for each reviewed Claim/Literature-EVD pair."""
     root = Path(project_root).expanduser().resolve(strict=True)
@@ -149,6 +286,12 @@ def audit_review_report(project_root: str | Path, report: dict[str, Any]) -> dic
         )
     except ManuscriptRecordError as exc:
         raise ReviewValidationError(f"registered project evidence reconciliation failed: {exc}") from exc
+
+    expected_reference_ids = set(reference_by_evidence.values())
+    crossref_audits = _latest_crossref_audits(root, expected_reference_ids)
+    unresolved_reference_updates = _validate_reference_update_reviews(
+        report["reference_update_reviews"], expected_reference_ids, crossref_audits
+    )
 
     seen_pairs: set[tuple[str, str]] = set()
     assessment_counts: Counter[str] = Counter()
@@ -218,11 +361,18 @@ def audit_review_report(project_root: str | Path, report: dict[str, Any]) -> dic
         "literature_assessments_validated": len(seen_pairs),
         "assessment_counts": dict(sorted(assessment_counts.items())),
         "unverifiable_pairs": unverifiable_pairs,
-        "validated_reference_ids": sorted(set(reference_by_evidence.values())),
+        "unresolved_reference_update_ids": sorted(unresolved_reference_updates),
+        "validated_reference_ids": sorted(expected_reference_ids),
         "validated_source_artifact_ids": sorted(set(source_artifact_by_evidence.values())),
-        "validation_status": "VALID_WITH_UNVERIFIABLE_SOURCES" if unverifiable_pairs else "STRUCTURALLY_VALID",
+        "validation_status": (
+            "VALID_WITH_UNVERIFIABLE_SOURCES_AND_UNRESOLVED_UPDATES"
+            if unverifiable_pairs and unresolved_reference_updates
+            else "VALID_WITH_UNVERIFIABLE_SOURCES" if unverifiable_pairs
+            else "VALID_WITH_UNRESOLVED_UPDATES" if unresolved_reference_updates
+            else "STRUCTURALLY_VALID"
+        ),
         "scientific_verdict": "not_assessed",
-        "message": "This audit checks report structure, Claim/EVD/REF/ART linkage, immutable source hashes, excerpt consistency and locators. It does not decide scientific support or manuscript quality.",
+        "message": "This audit checks report structure, Claim/EVD/REF/ART linkage, immutable source hashes, excerpt/locator consistency and the latest Crossref update notices. It does not decide scientific support or the effect of an update on the scientific conclusion.",
     }
 
 

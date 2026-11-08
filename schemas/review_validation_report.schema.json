@@ -18,7 +18,8 @@
     "validated_source_artifact_ids",
     "validation_status",
     "scientific_verdict",
-    "message"
+    "message",
+    "unresolved_reference_update_ids"
   ],
   "properties": {
     "schema_version": {
@@ -136,7 +137,9 @@
     "validation_status": {
       "enum": [
         "STRUCTURALLY_VALID",
-        "VALID_WITH_UNVERIFIABLE_SOURCES"
+        "VALID_WITH_UNVERIFIABLE_SOURCES",
+        "VALID_WITH_UNRESOLVED_UPDATES",
+        "VALID_WITH_UNVERIFIABLE_SOURCES_AND_UNRESOLVED_UPDATES"
       ]
     },
     "scientific_verdict": {
@@ -144,6 +147,14 @@
     },
     "message": {
       "type": "string"
+    },
+    "unresolved_reference_update_ids": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^REF-[A-Za-z0-9_]{1,24}$"
+      }
     }
   },
   "additionalProperties": false
