@@ -187,7 +187,9 @@ class GateEvaluatorRegistry:
         basis = evidence.get("basis")
         if not isinstance(basis, str) or not basis.strip():
             raise GateEvaluationError("gate evidence requires a non-empty basis")
-        refs = evidence.get("evidence_refs", [])
+        if "evidence_refs" not in evidence:
+            raise GateEvaluationError("gate evidence requires an explicit evidence_refs array")
+        refs = evidence["evidence_refs"]
         if not isinstance(refs, list):
             raise GateEvaluationError("gate evidence evidence_refs must be an array")
         limitations = evidence.get("limitations", [])
@@ -254,6 +256,10 @@ class GateEvaluatorRegistry:
             outcome = evidence.get("outcome")
             if outcome not in {"RECORDED", "NEEDS_AUTHOR", "UNVERIFIABLE"}:
                 raise GateEvaluationError("control attestation outcome must be RECORDED, NEEDS_AUTHOR or UNVERIFIABLE")
+            if outcome == "NEEDS_AUTHOR" and not fields["questions"]:
+                raise GateEvaluationError("NEEDS_AUTHOR control attestation requires an author question")
+            if outcome == "UNVERIFIABLE" and not fields["limitations"]:
+                raise GateEvaluationError("UNVERIFIABLE control attestation requires an explicit limitation")
             accepted = outcome == "RECORDED"
         else:
             decision = evidence.get("decision")

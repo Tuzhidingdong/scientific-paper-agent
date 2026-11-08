@@ -434,7 +434,7 @@ def test_collect_checks_worker_and_request_correlation(tmp_path: Path) -> None:
     result_path = root / "tasks" / "handoffs" / "results" / f"{receipt['handoff_id']}.json"
     result_path.parent.mkdir(parents=True, exist_ok=True)
     result_path.write_text(json.dumps({
-        "protocol_version": "1.1",
+        "protocol_version": bridge._load_handoff(receipt["handoff_id"])["protocol_version"],
         "handoff_id": receipt["handoff_id"],
         "request_id": request_id,
         "worker": "worker_a",

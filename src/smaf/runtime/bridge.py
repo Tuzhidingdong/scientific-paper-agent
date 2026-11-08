@@ -572,7 +572,10 @@ class SMAFBridge:
         if (
             current_stage
             and current_stage.get("actor") == "runtime_bridge"
-            and current_stage.get("gate") == "latest_blueprint_is_approved_and_pinned"
+            and current_stage.get("gate") in {
+                "latest_blueprint_is_approved_and_pinned",
+                "latest_blueprint_is_approved_and_pinned_for_figure_update",
+            }
         ):
             approved_blueprint = BlueprintManager(self.project_root).require_approved()
             workflow_manager.complete_internal_stage(
