@@ -141,8 +141,8 @@ Use deterministic readers and Python for numeric extraction, data validation, st
 
 ## 11. Template-driven manuscript output
 
-For Worker A writing tasks, persist the requested document class, article type and exact components in the Change Request. For GENERAL_BASELINE text manuscripts, Worker A returns one `*.manuscript.json` package conforming to `schemas/manuscript_content_package.schema.json`, labelled `manuscript_content`; it does not return a manually formatted DOCX. The package uses `general_original_research_v1` semantic slots.
+For Worker A writing tasks, persist the requested document class, article type and exact components in the Change Request. For supported GENERAL_BASELINE text manuscripts, Worker A returns one `*.manuscript.json` package conforming to `schemas/manuscript_content_package.schema.json`, labelled `manuscript_content`; it does not create the final DOCX.
 
-The runtime Bridge checks the package against the Change Request, generates the DOCX from the registered project Word template, and runs content, typography and layout QC. Read `docs/structured_manuscript_generation.md` for the package format and template lifecycle.
+The project template pair is `templates/manuscript_templates/general_original_research_v1.docx` plus its JSON slot registry. The DOCX is the source of Word formatting; the registry maps semantic slots to bookmarks and named styles in that DOCX. The Composer inserts text using template paragraph prototypes and does not apply a second global formatting pass. The Bridge checks the package against the Change Request, creates the DOCX and validates the generated output. Read `docs/structured_manuscript_generation.md` for the package and template lifecycle.
 
 Keep evidence IDs, artifact provenance, hashes, QC reports and workflow metadata in project records, not academic prose. Existing Change Request scope, Blueprint Approval, Artifact Registry, dependency graph and Worker Manager remain unchanged. Figure-only/table-only DOCX tasks continue on their existing path until typed Composer handlers are designed.
