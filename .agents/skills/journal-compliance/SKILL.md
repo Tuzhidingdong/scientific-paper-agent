@@ -59,6 +59,12 @@ If a conditional requirement's applicability is unknown, use NEEDS_AUTHOR_INPUT.
 - Do not bulk-download or commit copyrighted publisher PDFs by default. Save official URLs, structured summaries, dates, and hashes of permitted snapshots only.
 - A compliance pass is not a guarantee of editorial acceptance.
 
+## Structured figure-rule output
+
+When the author or the SMAF workflow explicitly requests machine-readable figure-policy inputs, Worker C may add a `verified_figure_rules` object to a specific compliance-report check. Populate only exact values verified directly against the applicable official source and only when that check is PASS. Supported keys are `max_height_mm`, `minimum_raster_dpi`, `font_family`, `text_pt`, `panel_label_pt`, `allowed_output_formats`, `allowed_palette_colours`, `allowed_continuous_colormaps`, and `width_range_mm`. Do not infer values from another journal or from generic publisher guidance. Preserve the exact official source URL, retrieval timestamp and source location.
+
+The SMAF Figure Policy Resolver does not trust a standalone JSON `VERIFIED` flag. It requires the override to reference the completed Worker C handoff, the exact compliance-report output path/hash/size, matching journal/article type/submission stage, and a passing compliance check that contains the exact requested value for every overridden rule. Missing or mismatched evidence blocks the override.
+
 ## Output and re-audit
 Produce a compliance report with a source register, exact rule locations, applicability, non-AI check results, severity, affected file, author inputs, and package version/hash. After Worker A revises, re-audit changed files and all dependent files. Never carry a PASS forward across a changed file or changed rule.
 
