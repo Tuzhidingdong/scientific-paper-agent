@@ -59,33 +59,17 @@ Before generating/editing any figure or table, read docs/scientific_figure_stand
 
 ## Cross-publisher default and core academic baseline
 
-When no publisher or journal is specified, automatically apply docs/cross_publisher_manuscript_baseline.md and docs/manuscript_formatting_standard.md in GENERAL_BASELINE mode. Do not stop drafting or ask the author to choose a publisher just to obtain formatting rules. Use its default article structure, abstract/keyword logic, section guidance, reference workflow, SI organisation, declarations and portable file package. Keep publisher-dependent choices provisional and easily convertible.
+When no publisher or journal is specified, use the portable article-structure guidance in docs/cross_publisher_manuscript_baseline.md. Word presentation is supplied by the registered DOCX template, not by this Skill. Do not stop drafting or ask the author to choose a publisher just to obtain formatting rules. Use its default article structure, abstract/keyword logic, section guidance, reference workflow, SI organisation, declarations and portable file package. Keep publisher-dependent choices provisional and easily convertible.
 
 Apply docs/academic_baseline.md for non-negotiable integrity and evidence rules. References must be real and verifiable; Methods must report actual work; figures/results must be traceable; numerical claims must agree with records; conclusions must not exceed evidence. Worker C handles journal-specific overrides when a target journal is later selected.
 
 ## Output contract
 Produce only outputs required by the Change Request. Do not force every task to create a complete manuscript.
 
-## Mandatory academic-paper-only Word content contract
+## Structured manuscript delivery
 
-Before creating any DOCX, read docs/manuscript_content_contract.md and create a manuscript_output_contract conforming to schemas/manuscript_output_contract.schema.json. Declare document_class, article_type, requested_components and explicit_exclusions in the scoped Change Request. The document class and requested components are the hard content boundary.
+For GENERAL_BASELINE text writing, Worker A returns one `*.manuscript.json` content package conforming to `schemas/manuscript_content_package.schema.json`, labelled as `manuscript_content`. Its component slots must exactly match the Change Request. The runtime Bridge generates the DOCX from `general_original_research_v1` and performs content, typography and layout QC. Do not create a parallel DOCX or manually set Word formatting.
 
-- A manuscript DOCX or manuscript fragment may contain only content belonging to the requested academic-paper component(s). This applies to complete manuscripts, partial sections, one figure/caption and one table/caption.
-- For a full manuscript, select the article-type structure. Original research normally follows an IMRAD-based structure, but Results/Discussion may be combined and section order/names remain journal-specific. Reviews, systematic reviews, methods papers, perspectives and computational/ML papers require structures appropriate to their article type.
-- For partial work, do not add unrequested title pages, abstracts, keywords, introduction, methods, results, discussion, conclusions, references, declarations or other sections merely to make the DOCX look complete.
-- For a figure-only Word deliverable, set document_class=figure_and_caption and requested_components=[figure_and_caption]. The DOCX body contains the requested figure artwork and one editable caption only. No extra figure title heading, Results/Discussion prose, Methods subsection, explanatory summary or QC certificate is permitted.
-- Never place SMAF QC results, PASS_WITH_VISUAL_REVIEW, Artifact IDs, hashes, local paths, scripts, exported-file lists, DPI/font certificates, model/worker details, token usage, handoff IDs or execution notes in manuscript text. Keep them in separate project audit files and report them separately to the author.
-- Do not treat the phrase "Nature Portfolio House Style" or a SMAF house-style statement as scholarly paper content or a publisher endorsement.
-- Caption claims and numbers must remain evidence-linked. A caption describes what is shown; it must not become a Discussion section or make uncomputed mechanistic/kinetic claims.
+The DOCX template is the only formatting source. The package describes academic content and semantic placement only. Keep evidence IDs, provenance, hashes, QC and execution metadata in project records. This first Composer supports text components only; figure/table insertion and journal-specific templates remain separate typed extensions.
 
-For every Worker A DOCX output, use the deterministic path:
-1. Create/modify the DOCX with semantic styles.
-2. If and only if `journal_profile=null` or `GENERAL_BASELINE`, run `smaf-manuscript-normalize INPUT.docx --output NORMALISED.docx` to write explicit Times New Roman, pure black RGB and baseline sizes into every Word text run, including hyperlink runs. Never overwrite the source. Do not apply the GENERAL_BASELINE normalizer to an exact journal template.
-3. Run `smaf-manuscript-content-qc NORMALISED.docx --document-class <declared-class> --component <component>` once per requested component.
-4. For GENERAL_BASELINE, run `smaf-manuscript-qc NORMALISED.docx --document-class <declared-class> --component <component> --json formatting_qc.json` once per requested component. For a named journal profile, use its separately registered deterministic normalizer and QC profile.
-5. Render the DOCX and visually inspect page breaks, figure/caption placement and readability.
-6. Return only the requested manuscript DOCX as manuscript_content; keep QC/provenance records as separate audit outputs.
-
-The runtime bridge repeats the content, typography and (for GENERAL_BASELINE) full-layout DOCX checks on completed Worker A deliverables. It rejects known internal production/audit text; every Word text run across story parts must have explicit Times New Roman, black RGB and the expected 12/14/10 pt size. A style-level declaration alone is insufficient. SMAF does not yet ship journal-specific DOCX normalizers/auditors; a named journal profile is blocked until its profile-specific rules are registered and tested.
-
-When creating a Change Request for a bounded DOCX output, persist the document class and components directly in the Change Request. Example: `smaf-change create ... --document-class figure_and_caption --article-type original_research --manuscript-component figure_and_caption`. Do not dispatch a manuscript DOCX output without a declared component scope; the bridge enforces the selected document class and typography.
+For figure-only or table-only tasks, continue using the existing scoped DOCX path until the dedicated figure/table Composer handlers are implemented. Do not change figure drawing, panel assembly or visual QC rules in this phase.
