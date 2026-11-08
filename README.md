@@ -100,6 +100,7 @@ Install with python -m pip install -e ".[dev,validation,manuscript]":
 - smaf-dependency add-node|add-edge|remove-edge|mark-current|status — explicit dependency graph.
 - smaf-impact — deterministic STALE propagation to reachable downstream nodes.
 - smaf-bridge prepare|inspect|complete|collect — low-overhead task/result protocol between Antigravity, OpenCode and Workers.
+- smaf-figure-policy resolve — validate a structured FigureSpec and persist one immutable effective figure-policy snapshot from the canonical baseline and any verified journal override. This resolves policy only; it does not yet render or compose the figure.
 - smaf-figure-qc — validate and export publication figures against the SMAF house standard.
 - smaf-manuscript-template — generate the baseline Word style seed.
 - smaf-manuscript-structured-template — generate a DOCX template with semantic slot bookmarks and a paired JSON registry.
