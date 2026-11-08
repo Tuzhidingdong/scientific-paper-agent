@@ -89,7 +89,7 @@ def register_manuscript_package(
     if not root.is_dir():
         raise NotADirectoryError(root)
     try:
-        ProjectState(root).get_change_request(change_request_id)
+        request = ProjectState(root).get_change_request(change_request_id)
     except (OSError, ValueError) as exc:
         raise ManuscriptIntegrationError(
             f"unknown Change Request: {change_request_id}"
@@ -237,6 +237,15 @@ def register_manuscript_package(
             )
         evidence_artifact_ids[evidence_id] = artifact_id
 
+    from smaf.project.blueprint import BlueprintManager, WRITING_TASK_TYPES
+    if request.get("task_type") in WRITING_TASK_TYPES:
+        try:
+            BlueprintManager(root).require_approved()
+        except ValueError as exc:
+            raise ManuscriptIntegrationError(
+                f"manuscript integration is blocked by the approved Blueprint ART snapshot: {exc}"
+            ) from exc
+
     graph = DependencyGraph(root)
     node_map = {node["node_id"]: node for node in graph.list_nodes()}
     allowed_sources = {"source_artifact", "derived_artifact", "analysis"}
@@ -326,11 +335,15 @@ def register_manuscript_package(
             )
             edge_count += 1
 
-    from smaf.project.records import register_passages_from_manuscript
+    from smaf.project.records import (
+        _BLUEPRINT_GATE_PREVALIDATED_TOKEN,
+        register_passages_from_manuscript,
+    )
     try:
         passage_result = register_passages_from_manuscript(
             root, content_path, docx_path, change_request_id=change_request_id,
             prepared_reference_records=prepared_references,
+            _blueprint_gate_token=_BLUEPRINT_GATE_PREVALIDATED_TOKEN,
         )
     except ManuscriptRecordError as exc:
         raise ManuscriptIntegrationError(
