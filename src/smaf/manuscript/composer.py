@@ -83,6 +83,11 @@ def create_structured_template(output: str | Path, *, force: bool = False) -> Pa
             body_anchor = doc.add_paragraph(style=body_style)
             _bookmark(body_anchor, definition["bookmark"], bookmark_id)
             bookmark_id += 1
+        if definition.get("affiliations_bookmark"):
+            affiliation_style = definition.get("affiliation_style", body_style)
+            affiliation_anchor = doc.add_paragraph(style=affiliation_style)
+            _bookmark(affiliation_anchor, definition["affiliations_bookmark"], bookmark_id)
+            bookmark_id += 1
         affiliation_style = definition.get("affiliation_style")
         if affiliation_style:
             affiliation_anchor = doc.add_paragraph(style=affiliation_style)
@@ -249,7 +254,15 @@ def compose_manuscript(package_path: str | Path, template_path: str | Path, outp
             # Style definitions are read from the DOCX package; the registry only
             # maps semantic slots to named template styles.
             body_anchor.style = doc.styles[definition["body_style"]]
-        anchors[slot] = {"body": body_anchor, "heading": heading_anchor}
+        affiliation_anchor = None
+        if definition.get("affiliations_bookmark"):
+            try:
+                affiliation_anchor = _find_anchor(doc, definition["affiliations_bookmark"])
+            except ValueError:
+                affiliation_anchor = body_anchor.insert_paragraph_before()
+                affiliation_anchor.style = doc.styles[definition.get("affiliation_style", definition["body_style"])]
+                _bookmark(affiliation_anchor, definition["affiliations_bookmark"], 9500 + len(anchors))
+        anchors[slot] = {"body": body_anchor, "heading": heading_anchor, "affiliations": affiliation_anchor}
 
     for component in package["document"]["components"]:
         slot = component["slot"]
@@ -273,9 +286,7 @@ def compose_manuscript(package_path: str | Path, template_path: str | Path, outp
             label = component.get("label", definition.get("default_label", ""))
             paragraph = body_anchor.insert_paragraph_before()
             paragraph.style = body_anchor.style
-            if label:
-                paragraph.add_run(label).bold = True
-            paragraph.add_run("; ".join(component["items"]))
+            paragraph.add_run(label + "; ".join(component["items"]))
         else:
             for value in component["paragraphs"]:
                 _insert_from_anchor(body_anchor, value)
