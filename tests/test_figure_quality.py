@@ -230,7 +230,13 @@ def test_export_report_binds_all_four_output_files_to_hashes(monkeypatch, tmp_pa
     monkeypatch.setattr(
         quality,
         "audit_pdf_fonts",
-        lambda _: {"status": "PASS", "tool": "pdffonts", "reason": "fixture", "fonts": []},
+        lambda _: {"status": "PASS", "tool": "pdffonts", "reason": "fixture", "fonts": [{
+                "name": "ABCDEF+Arial",
+                "type": "TrueType",
+                "embedded": True,
+                "is_arial": True,
+                "is_truetype": True,
+            }]},
     )
     fig, _ = plt.subplots(figsize=(89 / 25.4, 45 / 25.4), facecolor="white")
     stem = tmp_path / "Figure_1"
@@ -270,7 +276,13 @@ def test_export_report_is_incomplete_when_pdf_font_checker_is_missing(monkeypatc
             "status": "NEEDS_EXTERNAL_CHECK",
             "tool": "pdffonts",
             "reason": "Poppler was not installed.",
-            "fonts": [],
+            "fonts": [{
+                "name": "ABCDEF+Arial",
+                "type": "TrueType",
+                "embedded": True,
+                "is_arial": True,
+                "is_truetype": True,
+            }],
         },
     )
     fig, _ = plt.subplots(figsize=(89 / 25.4, 45 / 25.4), facecolor="white")
@@ -302,7 +314,13 @@ def test_figure_qc_cli_detects_export_tampering_after_qc(monkeypatch, tmp_path: 
     monkeypatch.setattr(
         quality,
         "audit_pdf_fonts",
-        lambda _: {"status": "PASS", "tool": "pdffonts", "reason": "fixture", "fonts": []},
+        lambda _: {"status": "PASS", "tool": "pdffonts", "reason": "fixture", "fonts": [{
+                "name": "ABCDEF+Arial",
+                "type": "TrueType",
+                "embedded": True,
+                "is_arial": True,
+                "is_truetype": True,
+            }]},
     )
     fig, _ = plt.subplots(figsize=(89 / 25.4, 45 / 25.4), facecolor="white")
     stem = tmp_path / "Figure_3"
