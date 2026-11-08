@@ -13,9 +13,8 @@ Use this skill for scientific interpretation, data analysis, manuscript drafting
 3. Preserve unknown units, conditions, software versions, sample counts and provenance explicitly.
 4. Use deterministic tools for parsing, processing, fitting, statistics and plotting. Do not send large raw arrays to the LLM.
 5. Update evidence and claim records before strengthening manuscript claims.
-6. Before creating or revising a DOCX manuscript, read `docs/manuscript_formatting_standard.md`; use the generated GENERAL_BASELINE template or the selected journal's current official template.
-7. Draft/revise only requested content and re-check affected claims, citations, figure/table references and numerical consistency.
-8. After every full-document generation or style-changing revision, run `smaf-manuscript-qc`. A formatting FAIL blocks a GENERAL_BASELINE-compliant deliverable; do not waive or silently relax a failed rule.
+6. Draft/revise only the requested scholarly content and re-check affected claims, citations, figure/table references and numerical consistency.
+7. For a GENERAL_BASELINE text manuscript, return a JSON content package conforming to `schemas/manuscript_content_package.schema.json`; do not create or format the final DOCX. The package's `template_id` and semantic slots determine placement. SMAF's Composer generates the DOCX from the registered template.
 9. For every new or revised Figure, use the mandatory `export_figure` → `smaf-figure-qc` → bridge result gate. Direct Matplotlib `savefig`/ `plt.savefig` exports are not acceptable deliverables.
 10. Insert a QC-passed Figure immediately after its first in-text citation with `smaf-manuscript-insert-figure`; keep the image and editable caption together. Do not collect figures at the end of the manuscript.
 
@@ -30,17 +29,9 @@ Before generating or revising a title page, author block, affiliation list, auth
 - Check title length/capitalisation, running-title limits, author/affiliation layout, correspondence, footnote symbols, ORCID, CRediT, declarations and anonymisation requirements against dated official journal instructions.
 - Cross-check manuscript files and submission-portal metadata for author order, names and affiliations. Authorship changes require explicit author confirmation and compliance with journal policy.
 
-## Mandatory manuscript text-formatting standard
+## Template-driven manuscript output
 
-Before creating or revising any manuscript DOCX, read `docs/manuscript_formatting_standard.md` and apply its GENERAL_BASELINE profile unless a dated exact-journal profile overrides it.
-
-- Manuscript prose, headings, author block, abstract, references, declarations, captions and editable tables: Times New Roman, 12 pt, pure black (`#000000`); manuscript title 14 pt bold black.
-- Single-column A4, 1-inch margins, double line spacing throughout, paragraph spacing and first-line/hanging indents exactly as specified by the named paragraph styles.
-- Use semantic Word styles only: Title, Heading 1, Heading 2 and Heading 3. Maximum three displayed heading levels; no manually typed section numbering or ad-hoc coloured headings.
-- Keep headings, body paragraphs, hyperlinks, captions, references, headers and footers black. Hyperlinks may remain functional but must not render blue.
-- Continuous line numbering and automatic page numbering are required in GENERAL_BASELINE.
-- Generate from `smaf-manuscript-template` and run `smaf-manuscript-qc` after full-document generation or any style-changing revision. Formatting QC failure blocks delivery as GENERAL_BASELINE compliant.
-- A journal's current official template overrides GENERAL_BASELINE presentation rules; record the exact source, retrieval date, article type and differences. Do not apply a generic publisher assumption to every journal.
+For GENERAL_BASELINE text manuscripts, read `docs/structured_manuscript_generation.md` and return only the structured JSON content package required by `schemas/manuscript_content_package.schema.json`. Do not author, style or normalise the final Word file. The DOCX template is the formatting authority; the deterministic Composer maps semantic slots to template styles and creates the Word document. Do not include internal IDs, provenance, execution notes or QC data in scholarly text. Exact-journal DOCX templates are a later profile-specific extension; do not pretend the general template is journal-compliant.
 
 ## Mandatory figure and table appearance standard
 
