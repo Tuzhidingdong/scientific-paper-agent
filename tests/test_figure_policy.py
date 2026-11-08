@@ -172,6 +172,23 @@ def test_canonical_figure_baseline_is_schema_valid_and_plot_enum_matches() -> No
     assert set(baseline["width_profiles_mm"]) == {"one_third", "single_column", "double_column"}
 
 
+def test_publication_mplstyle_matches_canonical_baseline() -> None:
+    from matplotlib import rc_params_from_file
+
+    baseline = load_figure_baseline()
+    params = rc_params_from_file(
+        ROOT / "styles/smaf_publication.mplstyle",
+        use_default_template=False,
+    )
+    assert params["font.family"] == [baseline["typography"]["font_family"]]
+    assert params["font.size"] == baseline["typography"]["text_pt"]
+    assert params["axes.labelsize"] == baseline["typography"]["text_pt"]
+    assert params["xtick.labelsize"] == baseline["typography"]["text_pt"]
+    assert params["ytick.labelsize"] == baseline["typography"]["text_pt"]
+    assert params["savefig.dpi"] == baseline["raster"]["default_dpi"]
+    assert len(params["axes.prop_cycle"].by_key()["color"]) == len(baseline["palette"]["colours"])
+
+
 def test_policy_resolver_persists_a_repeatable_immutable_snapshot(tmp_path: Path) -> None:
     root, selected, _, _, _ = _project_with_blueprint(tmp_path)
     spec = _figure_spec(selected[0])
