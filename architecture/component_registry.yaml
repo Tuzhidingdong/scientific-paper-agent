@@ -265,7 +265,7 @@ components:
     must_not: [overwrite_immutable_reference_records, claim_that_crossref_metadata_proves_source_support, equate_crossref_lookup_miss_with_invalid_doi]
   - id: figure_policy_resolver
     layer: contracts_and_policies
-    type: deterministic_policy_resolver
+    type: policy_registry
     sources: [src/smaf/figures/policy.py, policies/figure_visual_baseline.yaml, schemas/figure_visual_baseline.schema.json, schemas/figure_spec.schema.json, schemas/panel_spec.schema.json, schemas/journal_figure_override.schema.json, schemas/effective_figure_policy.schema.json, schemas/compliance_report.schema.json]
     status: partial
     owner: python
