@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/workflow_run.schema.json",
+  "title": "SMAF immutable workflow run",
+  "type": "object",
+  "required": [
+    "workflow_run_id",
+    "request_id",
+    "task_type",
+    "workflow_id",
+    "workflow_registry_version",
+    "workflow_registry_sha256",
+    "workflow_source",
+    "created_at",
+    "stages"
+  ],
+  "properties": {
+    "workflow_run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "request_id": {
+      "type": "string",
+      "pattern": "^CR-[A-Za-z0-9._-]+$"
+    },
+    "task_type": {
+      "type": "string"
+    },
+    "workflow_id": {
+      "type": "string"
+    },
+    "workflow_registry_version": {
+      "type": "string"
+    },
+    "workflow_registry_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "workflow_source": {
+      "type": "string"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "stages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "actor",
+          "mode",
+          "required",
+          "gate"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "control",
+              "deterministic",
+              "agent",
+              "author"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "when": {
+            "type": "string"
+          },
+          "gate": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

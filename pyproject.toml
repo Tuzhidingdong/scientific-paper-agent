@@ -9,10 +9,10 @@ description = "Iterative, evidence-governed scientific manuscript project framew
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "No license selected; all rights reserved by default" }
-dependencies = []
+dependencies = ["PyYAML>=6.0"]
 
 [project.optional-dependencies]
-validation = ["jsonschema>=4.20", "PyYAML>=6.0"]
+validation = ["jsonschema>=4.20"]
 plotting = ["matplotlib>=3.8", "Pillow>=10.0"]
 manuscript = ["python-docx>=1.1.2"]
 dev = ["pytest>=8.0", "ruff>=0.6", "python-docx>=1.1.2"]
@@ -29,6 +29,7 @@ smaf-interpretation = "smaf.project.interpretations:main"
 smaf-dependency = "smaf.project.dependencies:main"
 smaf-impact = "smaf.project.dependencies:impact_main"
 smaf-bridge = "smaf.runtime.bridge:main"
+smaf-workflow = "smaf.runtime.workflow:main"
 smaf-figure-qc = "smaf.figures.quality:main"
 smaf-manuscript-template = "smaf.manuscript.formatting:template_main"
 smaf-manuscript-structured-template = "smaf.manuscript.composer:template_main"
@@ -40,6 +41,9 @@ smaf-manuscript-insert-figure = "smaf.manuscript.formatting:insert_figure_main"
 
 [tool.setuptools.package-data]
 "smaf.manuscript" = ["templates/*.docx", "templates/*.json"]
+
+[tool.setuptools.data-files]
+"share/smaf/architecture" = ["architecture/task_workflow_registry.yaml"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

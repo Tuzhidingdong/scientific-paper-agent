@@ -58,6 +58,12 @@ workflows:
         mode: deterministic
         required: true
         gate: every_supplied_file_has_inventory_status_and_unsupported_items_are_reported
+      - id: resolve_ambiguous_reader
+        actor: opencode
+        mode: agent
+        required: false
+        when: deterministic_reader_selection_cannot_resolve_an_ambiguous_or_unsupported_export
+        gate: reader_recommendation_is_limited_to_registered_tools_and_supported_formats
       - id: interpret_selected_assets
         actor: worker_a
         mode: agent

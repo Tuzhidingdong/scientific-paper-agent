@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/workflow_event.schema.json",
+  "title": "SMAF append-only workflow event",
+  "type": "object",
+  "required": [
+    "event_id",
+    "sequence",
+    "request_id",
+    "recorded_at",
+    "event_type",
+    "actor"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "pattern": "^WFE-[a-f0-9]{32}$"
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "request_id": {
+      "type": "string",
+      "pattern": "^CR-[A-Za-z0-9._-]+$"
+    },
+    "recorded_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "event_type": {
+      "enum": [
+        "workflow_started",
+        "stage_dispatched",
+        "stage_completed",
+        "stage_skipped",
+        "stage_blocked",
+        "stage_failed",
+        "stage_resumed"
+      ]
+    },
+    "actor": {
+      "type": "string"
+    },
+    "stage_id": {
+      "type": "string"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "handoff_id": {
+      "type": "string"
+    },
+    "mode": {
+      "type": "string"
+    },
+    "gate": {
+      "type": "string"
+    },
+    "result_status": {
+      "enum": [
+        "completed",
+        "blocked",
+        "failed"
+      ]
+    },
+    "result_path": {
+      "type": "string"
+    },
+    "result_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "workflow_registry_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "condition": {
+      "type": "string"
+    },
+    "condition_result": {
+      "type": "boolean"
+    },
+    "evidence_file": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "evidence_note_only": {
+      "type": "boolean"
+    },
+    "evidence": {
+      "type": "object"
+    },
+    "cancelled_handoff_id": {
+      "type": "string"
+    },
+    "abandoned_handoff_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "note": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": true
+}
