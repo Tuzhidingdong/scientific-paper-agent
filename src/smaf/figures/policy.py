@@ -148,9 +148,17 @@ def _read_json_input(value: dict[str, Any] | str | Path, label: str) -> tuple[di
         payload = value
         raw_hash = _sha256_bytes(_canonical_bytes(value))
     else:
-        path = Path(value).expanduser().resolve()
-        if not path.is_file() or path.is_symlink():
-            raise FigurePolicyError(f"{label} must be a regular, non-symlink JSON file: {path}")
+        supplied = Path(value).expanduser()
+        cursor = supplied
+        while True:
+            if cursor.is_symlink():
+                raise FigurePolicyError(f"{label} path must not traverse symbolic links: {supplied}")
+            if cursor.parent == cursor:
+                break
+            cursor = cursor.parent
+        path = supplied.resolve()
+        if not path.is_file():
+            raise FigurePolicyError(f"{label} must be a regular JSON file: {path}")
         raw = path.read_bytes()
         try:
             payload = json.loads(raw.decode("utf-8"))
@@ -160,6 +168,144 @@ def _read_json_input(value: dict[str, Any] | str | Path, label: str) -> tuple[di
     if not isinstance(payload, dict):
         raise FigurePolicyError(f"{label} must be a JSON object")
     return payload, raw_hash
+
+
+def _project_relative_file(project_root: Path, relative_path: Any, label: str) -> Path:
+    if (
+        not isinstance(relative_path, str)
+        or not relative_path
+        or "\\" in relative_path
+        or Path(relative_path).is_absolute()
+        or ".." in Path(relative_path).parts
+    ):
+        raise FigurePolicyError(f"{label} must be a safe project-relative path")
+    candidate = project_root / relative_path
+    cursor = project_root
+    for part in Path(relative_path).parts:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            raise FigurePolicyError(f"{label} path must not traverse symbolic links: {relative_path}")
+    try:
+        resolved = candidate.resolve(strict=True)
+        resolved.relative_to(project_root)
+    except (OSError, ValueError) as exc:
+        raise FigurePolicyError(f"{label} is missing or outside the project: {relative_path}") from exc
+    if not resolved.is_file():
+        raise FigurePolicyError(f"{label} is not a regular project file: {relative_path}")
+    return resolved
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _verify_worker_c_compliance_evidence(
+    project_root: Path, override: dict[str, Any]
+) -> dict[str, Any]:
+    """Authenticate a journal override against a completed Worker C handoff result."""
+    handoff_id = override["compliance_handoff_id"]
+    request_path = _project_relative_file(
+        project_root,
+        f"tasks/handoffs/requests/{handoff_id}.json",
+        "Worker C handoff request",
+    )
+    result_path = _project_relative_file(
+        project_root,
+        f"tasks/handoffs/results/{handoff_id}.json",
+        "Worker C handoff result",
+    )
+    try:
+        request = json.loads(request_path.read_text(encoding="utf-8"))
+        result = json.loads(result_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise FigurePolicyError(f"cannot read Worker C compliance handoff: {exc}") from exc
+
+    if (
+        request.get("handoff_id") != handoff_id
+        or request.get("target") != "worker_c"
+        or result.get("handoff_id") != handoff_id
+        or result.get("request_id") != request.get("request_id")
+        or result.get("worker") != "worker_c"
+        or result.get("execution_lane") != request.get("execution_lane")
+        or result.get("status") != "completed"
+    ):
+        raise FigurePolicyError(
+            "journal figure override must reference one completed Worker C compliance handoff"
+        )
+
+    report_path = _project_relative_file(
+        project_root,
+        override["compliance_report_path"],
+        "Worker C compliance report",
+    )
+    expected_relative = report_path.relative_to(project_root).as_posix()
+    outputs = result.get("output_files")
+    if not isinstance(outputs, list):
+        raise FigurePolicyError("Worker C result has no output-file list")
+    matched = [
+        item for item in outputs
+        if isinstance(item, dict)
+        and item.get("kind") == "compliance_report"
+        and item.get("relative_path") == expected_relative
+    ]
+    if len(matched) != 1:
+        raise FigurePolicyError(
+            "compliance report path must match exactly one compliance_report output in the Worker C result"
+        )
+    output = matched[0]
+    actual_hash = _sha256_file(report_path)
+    if (
+        actual_hash.lower() != override["compliance_report_sha256"].lower()
+        or actual_hash.lower() != str(output.get("sha256", "")).lower()
+        or report_path.stat().st_size != output.get("size_bytes")
+    ):
+        raise FigurePolicyError(
+            "Worker C compliance report bytes do not match the handoff result and override hash"
+        )
+
+    try:
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise FigurePolicyError(f"Worker C compliance report is invalid JSON: {exc}") from exc
+    _validate(report, "compliance_report.schema.json", "Worker C compliance report")
+    if (
+        report["journal"] != override["journal"]
+        or report["article_type"] != override["article_type"]
+        or report["submission_stage"] != override["submission_stage"]
+    ):
+        raise FigurePolicyError(
+            "Worker C compliance report journal/article type/submission stage does not match the override"
+        )
+
+    sources = report["sources"]
+    source_urls = {item["url"] for item in sources}
+    if override["source_url"] not in source_urls:
+        raise FigurePolicyError(
+            "journal figure override source URL is absent from the Worker C compliance report source register"
+        )
+    for rule_name, rule_value in override["rules"].items():
+        matching_checks = [
+            check for check in report["checks"]
+            if check.get("status") == "pass"
+            and check.get("official_source_url") in source_urls
+            and check.get("verified_figure_rules", {}).get(rule_name, object()) == rule_value
+        ]
+        if not matching_checks:
+            raise FigurePolicyError(
+                f"Worker C report has no passing official-source check that verifies figure rule {rule_name!r}"
+            )
+    return {
+        "report": report,
+        "report_sha256": actual_hash,
+        "report_relative_path": expected_relative,
+        "handoff_id": handoff_id,
+        "request_sha256": _sha256_file(request_path),
+        "result_sha256": _sha256_file(result_path),
+    }
 
 
 def _verify_project_artifacts(project_root: Path, figure_spec: dict[str, Any]) -> None:
@@ -275,8 +421,9 @@ class FigurePolicyResolver:
                 "journal_figure_override.schema.json",
                 "journal figure override",
             )
-            if journal_override["verification_status"] != "VERIFIED":
-                raise FigurePolicyError("NEEDS_SOURCE_VERIFICATION: journal figure overrides are not verified")
+            compliance_evidence = _verify_worker_c_compliance_evidence(
+                self.project_root, journal_override
+            )
 
         typography = baseline["typography"]
         raster = baseline["raster"]
@@ -349,7 +496,12 @@ class FigurePolicyResolver:
                 "retrieved_at": journal_override["retrieved_at"],
                 "article_type": journal_override["article_type"],
                 "submission_stage": journal_override["submission_stage"],
-                "sha256": journal_hash,
+                "override_sha256": journal_hash,
+                "compliance_report_sha256": compliance_evidence["report_sha256"],
+                "compliance_report_path": compliance_evidence["report_relative_path"],
+                "compliance_handoff_id": compliance_evidence["handoff_id"],
+                "handoff_request_sha256": compliance_evidence["request_sha256"],
+                "handoff_result_sha256": compliance_evidence["result_sha256"],
             })
 
         resolved_values = {
