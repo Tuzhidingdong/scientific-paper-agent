@@ -1,0 +1,401 @@
+"""Deterministic resolution of the framework and verified journal figure policies.
+
+Agents supply a closed FigureSpec. They do not supply visual geometry, colours,
+fonts, or arbitrary renderer parameters. This module resolves those settings
+from the canonical framework baseline and an optional verified journal source.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import sysconfig
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import jsonschema
+import yaml
+
+
+class FigurePolicyError(ValueError):
+    """A FigureSpec or applicable figure policy cannot be resolved safely."""
+
+
+def _repo_root() -> Path:
+    return Path(__file__).resolve().parents[3]
+
+
+def figure_policy_baseline_path() -> Path:
+    source = _repo_root() / "policies" / "figure_visual_baseline.yaml"
+    installed = (
+        Path(sysconfig.get_path("data"))
+        / "share" / "smaf" / "policies" / "figure_visual_baseline.yaml"
+    )
+    for candidate in (source, installed):
+        if candidate.is_file():
+            return candidate
+    raise FigurePolicyError(
+        "canonical figure visual baseline is unavailable; install SMAF with policy data"
+    )
+
+
+def _schema_path(name: str) -> Path:
+    source = _repo_root() / "schemas" / name
+    installed = Path(sysconfig.get_path("data")) / "share" / "smaf" / "schemas" / name
+    for candidate in (source, installed):
+        if candidate.is_file():
+            return candidate
+    raise FigurePolicyError(f"canonical SMAF schema is unavailable: {name}")
+
+
+def _sha256_bytes(value: bytes) -> str:
+    return hashlib.sha256(value).hexdigest()
+
+
+def _canonical_bytes(value: Any) -> bytes:
+    return json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+
+
+def _write_new_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    encoded = (json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
+    try:
+        with path.open("xb") as stream:
+            stream.write(encoded)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except FileExistsError:
+        existing = path.read_bytes()
+        if existing != encoded:
+            raise FigurePolicyError(
+                f"immutable figure policy ID already exists with different content: {path.name}"
+            )
+
+
+def load_figure_baseline() -> dict[str, Any]:
+    """Load the one canonical framework visual-policy file."""
+    path = figure_policy_baseline_path()
+    try:
+        baseline = yaml.safe_load(path.read_bytes())
+    except (OSError, yaml.YAMLError) as exc:
+        raise FigurePolicyError(f"cannot load figure visual baseline: {exc}") from exc
+    if not isinstance(baseline, dict) or baseline.get("authority") != "framework_default":
+        raise FigurePolicyError("figure visual baseline has an invalid authority declaration")
+    required = {
+        "policy_version", "width_profiles_mm", "max_height_mm", "typography",
+        "line", "palette", "continuous_colormaps", "raster", "layout_templates",
+        "supported_plot_types",
+    }
+    if required - set(baseline):
+        raise FigurePolicyError(
+            f"figure visual baseline is missing fields: {sorted(required - set(baseline))}"
+        )
+    return baseline
+
+
+def _load_schema(name: str) -> dict[str, Any]:
+    try:
+        return json.loads(_schema_path(name).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise FigurePolicyError(f"cannot load schema {name}: {exc}") from exc
+
+
+def _validate(value: Any, schema_name: str, label: str) -> None:
+    schema = _load_schema(schema_name)
+    try:
+        jsonschema.Draft202012Validator(
+            schema, format_checker=jsonschema.FormatChecker()
+        ).validate(value)
+    except jsonschema.ValidationError as exc:
+        location = ".".join(str(item) for item in exc.absolute_path) or "<root>"
+        raise FigurePolicyError(
+            f"{label} violates {schema_name} at {location}: {exc.message}"
+        ) from exc
+
+
+def _read_json_input(value: dict[str, Any] | str | Path, label: str) -> tuple[dict[str, Any], str]:
+    if isinstance(value, dict):
+        payload = value
+        raw_hash = _sha256_bytes(_canonical_bytes(value))
+    else:
+        path = Path(value).expanduser().resolve()
+        if not path.is_file() or path.is_symlink():
+            raise FigurePolicyError(f"{label} must be a regular, non-symlink JSON file: {path}")
+        raw = path.read_bytes()
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise FigurePolicyError(f"{label} is not valid UTF-8 JSON: {exc}") from exc
+        raw_hash = _sha256_bytes(raw)
+    if not isinstance(payload, dict):
+        raise FigurePolicyError(f"{label} must be a JSON object")
+    return payload, raw_hash
+
+
+def _verify_project_artifacts(project_root: Path, figure_spec: dict[str, Any]) -> None:
+    from smaf.project.blueprint import BlueprintManager
+
+    try:
+        snapshot = BlueprintManager(project_root)._capture_artifact_snapshot(set())
+    except (OSError, ValueError) as exc:
+        raise FigurePolicyError(f"registered ART source integrity check failed: {exc}") from exc
+    registered = {item["artifact_id"] for item in snapshot["artifacts"]}
+    declared = set(figure_spec["source_artifact_ids"])
+    missing = sorted(declared - registered)
+    if missing:
+        raise FigurePolicyError(f"FigureSpec references unregistered or invalid ART IDs: {missing}")
+    for panel in figure_spec["panels"]:
+        panel_sources = set(panel["source_artifact_ids"])
+        unknown = sorted(panel_sources - declared)
+        if unknown:
+            raise FigurePolicyError(
+                f"panel {panel['panel_id']} references source ART IDs absent from FigureSpec: {unknown}"
+            )
+        for series in panel.get("series", []):
+            if series["source_artifact_id"] not in panel_sources:
+                raise FigurePolicyError(
+                    f"panel {panel['panel_id']} series {series['series_id']} references an unlisted source ART"
+                )
+        image = panel.get("image")
+        if image and image["source_artifact_id"] not in panel_sources:
+            raise FigurePolicyError(
+                f"panel {panel['panel_id']} image binding references an unlisted source ART"
+            )
+
+
+class FigurePolicyResolver:
+    """Resolve one immutable policy snapshot for one structured FigureSpec."""
+
+    def __init__(self, project_root: str | Path):
+        self.project_root = Path(project_root).expanduser().resolve()
+        if not self.project_root.is_dir():
+            raise NotADirectoryError(self.project_root)
+
+    def resolve(
+        self,
+        figure_spec_input: dict[str, Any] | str | Path,
+        *,
+        journal_override_input: dict[str, Any] | str | Path | None = None,
+        persist: bool = True,
+    ) -> dict[str, Any]:
+        figure_spec, figure_spec_hash = _read_json_input(figure_spec_input, "FigureSpec")
+        _validate(figure_spec, "figure_spec.schema.json", "FigureSpec")
+        baseline_path = figure_policy_baseline_path()
+        baseline_raw = baseline_path.read_bytes()
+        baseline = load_figure_baseline()
+        baseline_hash = _sha256_bytes(baseline_raw)
+
+        panel_ids = [item["panel_id"] for item in figure_spec["panels"]]
+        if len(panel_ids) != len(set(panel_ids)):
+            raise FigurePolicyError("FigureSpec panel_id values must be unique")
+        for panel in figure_spec["panels"]:
+            if panel["plot_type"] not in baseline["supported_plot_types"]:
+                raise FigurePolicyError(
+                    f"plot type {panel['plot_type']!r} is not supported by the canonical renderer registry"
+                )
+            for axis_name in ("x_axis", "y_axis"):
+                axis = panel.get(axis_name)
+                if axis is None:
+                    continue
+                minimum, maximum = axis.get("minimum"), axis.get("maximum")
+                if (minimum is None) != (maximum is None):
+                    raise FigurePolicyError(
+                        f"panel {panel['panel_id']} {axis_name} limits require both minimum and maximum"
+                    )
+                if minimum is not None and minimum >= maximum:
+                    raise FigurePolicyError(
+                        f"panel {panel['panel_id']} {axis_name} minimum must be lower than maximum"
+                    )
+                if axis["scale"] == "log10" and minimum is not None and minimum <= 0:
+                    raise FigurePolicyError(
+                        f"panel {panel['panel_id']} {axis_name} log10 limits must be positive"
+                    )
+
+        _verify_project_artifacts(self.project_root, figure_spec)
+        profile = figure_spec["width_profile"]
+        width_mm = baseline["width_profiles_mm"].get(profile)
+        if width_mm is None:
+            raise FigurePolicyError(f"unknown width profile: {profile}")
+        layout = baseline["layout_templates"].get(figure_spec["layout_template"])
+        if layout is None:
+            raise FigurePolicyError(f"unknown layout template: {figure_spec['layout_template']}")
+        if len(figure_spec["panels"]) > layout["max_panels"]:
+            raise FigurePolicyError(
+                f"layout {figure_spec['layout_template']} supports at most {layout['max_panels']} panels; "
+                f"FigureSpec declares {len(figure_spec['panels'])}"
+            )
+
+        journal_override: dict[str, Any] | None = None
+        journal_hash: str | None = None
+        if journal_override_input is not None:
+            journal_override, journal_hash = _read_json_input(
+                journal_override_input, "journal figure override"
+            )
+            _validate(
+                journal_override,
+                "journal_figure_override.schema.json",
+                "journal figure override",
+            )
+            if journal_override["verification_status"] != "VERIFIED":
+                raise FigurePolicyError("NEEDS_SOURCE_VERIFICATION: journal figure overrides are not verified")
+
+        typography = baseline["typography"]
+        raster = baseline["raster"]
+        palette = list(baseline["palette"]["colours"])
+        colormaps = list(baseline["continuous_colormaps"])
+        output_formats = list(raster["output_formats"])
+        max_height_mm = float(baseline["max_height_mm"])
+        font_family = typography["font_family"]
+        text_pt = float(typography["text_pt"])
+        panel_label_pt = float(typography["panel_label_pt"])
+        raster_dpi = max(int(raster["default_dpi"]), int(raster["minimum_dpi"]))
+        override_used = False
+        source_verification_state = "NOT_REQUIRED"
+        source_register: list[dict[str, Any]] = [{
+            "source_id": baseline["policy_id"],
+            "authority": "framework_default",
+            "sha256": baseline_hash,
+            "path": baseline_path.name,
+        }]
+
+        if journal_override is not None:
+            rules = journal_override["rules"]
+            source_verification_state = "VERIFIED"
+            override_used = bool(rules)
+            if "max_height_mm" in rules:
+                max_height_mm = float(rules["max_height_mm"])
+            if "minimum_raster_dpi" in rules:
+                raster_dpi = max(raster_dpi, int(rules["minimum_raster_dpi"]))
+            if "font_family" in rules:
+                font_family = rules["font_family"]
+            if "text_pt" in rules:
+                text_pt = float(rules["text_pt"])
+            if "panel_label_pt" in rules:
+                panel_label_pt = float(rules["panel_label_pt"])
+            if "allowed_output_formats" in rules:
+                output_formats = [
+                    item for item in output_formats if item in rules["allowed_output_formats"]
+                ]
+                if not output_formats:
+                    raise FigurePolicyError(
+                        "UNSATISFIABLE_CONSTRAINTS: no common supported output format remains"
+                    )
+            if "allowed_palette_colours" in rules:
+                allowed = {item.upper() for item in rules["allowed_palette_colours"]}
+                palette = [item for item in palette if item.upper() in allowed]
+                if not palette:
+                    raise FigurePolicyError(
+                        "UNSATISFIABLE_CONSTRAINTS: journal and framework categorical palettes do not intersect"
+                    )
+            if "allowed_continuous_colormaps" in rules:
+                allowed_maps = set(rules["allowed_continuous_colormaps"])
+                colormaps = [item for item in colormaps if item in allowed_maps]
+                if not colormaps:
+                    raise FigurePolicyError(
+                        "UNSATISFIABLE_CONSTRAINTS: journal and framework continuous colormaps do not intersect"
+                    )
+            width_range = rules.get("width_range_mm")
+            if width_range:
+                if width_range["minimum"] > width_range["maximum"]:
+                    raise FigurePolicyError(
+                        "UNSATISFIABLE_CONSTRAINTS: journal figure width range is inverted"
+                    )
+                if not width_range["minimum"] <= width_mm <= width_range["maximum"]:
+                    raise FigurePolicyError(
+                        f"UNSATISFIABLE_CONSTRAINTS: {profile} width {width_mm:g} mm is outside "
+                        f"the verified journal range {width_range['minimum']:g}–{width_range['maximum']:g} mm"
+                    )
+            source_register.append({
+                "source_id": journal_override["journal"],
+                "authority": "verified_external_source",
+                "source_url": journal_override["source_url"],
+                "retrieved_at": journal_override["retrieved_at"],
+                "article_type": journal_override["article_type"],
+                "submission_stage": journal_override["submission_stage"],
+                "sha256": journal_hash,
+            })
+
+        resolved_values = {
+            "width_profile": profile,
+            "width_mm": float(width_mm),
+            "height_limit_mm": max_height_mm,
+            "layout_template": figure_spec["layout_template"],
+            "layout_rows": int(layout["rows"]),
+            "layout_columns": int(layout["columns"]),
+            "font_family": font_family,
+            "text_pt": text_pt,
+            "panel_label_pt": panel_label_pt,
+            "text_colour": typography["text_colour"],
+            "background_colour": typography["background_colour"],
+            "allow_overall_title": bool(typography["allow_overall_title"]),
+            "minimum_line_width_pt": float(baseline["line"]["minimum_width_pt"]),
+            "categorical_palette": palette,
+            "continuous_colormaps": colormaps,
+            "raster_dpi": raster_dpi,
+            "tiff_colour_mode": raster["tiff_colour_mode"],
+            "output_formats": output_formats,
+            "supported_plot_types": list(baseline["supported_plot_types"]),
+        }
+        canonical_inputs = {
+            "baseline_sha256": baseline_hash,
+            "figure_spec_sha256": figure_spec_hash,
+            "journal_override_sha256": journal_hash,
+        }
+        digest_payload = {
+            "canonical_input_hashes": canonical_inputs,
+            "resolved_values": resolved_values,
+            "source_verification_state": source_verification_state,
+        }
+        policy_digest = _sha256_bytes(_canonical_bytes(digest_payload))
+        record = {
+            "schema_version": "1.0",
+            "policy_id": f"FPOL-{policy_digest[:16]}",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "status": "RESOLVED",
+            "resolution_outcomes": (
+                ["OVERRIDDEN_DEFAULT"] if override_used else ["RESOLVED"]
+            ),
+            "figure_id": figure_spec["figure_id"],
+            "resolved_values": resolved_values,
+            "source_verification_state": source_verification_state,
+            "canonical_input_hashes": canonical_inputs,
+            "source_register": source_register,
+        }
+        _validate(record, "effective_figure_policy.schema.json", "effective figure policy")
+        if persist:
+            target = (
+                self.project_root / "plans" / "figure_policies" / "records"
+                / f"{record['policy_id']}.json"
+            )
+            _write_new_json(target, record)
+            record["record_relative_path"] = target.relative_to(self.project_root).as_posix()
+        return record
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Resolve an immutable effective SMAF figure policy.")
+    sub = parser.add_subparsers(dest="command", required=True)
+    resolve = sub.add_parser("resolve", help="Resolve a FigureSpec and optional verified journal override.")
+    resolve.add_argument("--project-root", required=True, type=Path)
+    resolve.add_argument("--figure-spec", required=True, type=Path)
+    resolve.add_argument("--journal-override", type=Path)
+    args = parser.parse_args()
+    try:
+        result = FigurePolicyResolver(args.project_root).resolve(
+            args.figure_spec,
+            journal_override_input=args.journal_override,
+        )
+    except (OSError, ValueError, jsonschema.ValidationError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
