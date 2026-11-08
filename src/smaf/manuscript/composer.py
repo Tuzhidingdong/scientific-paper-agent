@@ -141,10 +141,6 @@ def _validate_package(package: dict[str, Any], registry: dict[str, Any]) -> None
     unknown = set(slots) - set(registry["slot_registry"])
     if unknown:
         raise ValueError(f"Unknown template slots: {sorted(unknown)}")
-    slot_order = list(registry["slot_registry"])
-    positions = [slot_order.index(slot) for slot in slots]
-    if positions != sorted(positions):
-        raise ValueError("Components must follow the slot order defined by the paired template registry.")
 
     for item in components:
         slot = item["slot"]
@@ -291,9 +287,7 @@ def compose_manuscript(package_path: str | Path, template_path: str | Path, outp
             label = component.get("label", definition.get("default_label", ""))
             paragraph = body_anchor.insert_paragraph_before()
             paragraph.style = body_anchor.style
-            if label:
-                paragraph.add_run(label).bold = True
-            paragraph.add_run("; ".join(component["items"]))
+            paragraph.add_run(label + "; ".join(component["items"]))
         else:
             for value in component["paragraphs"]:
                 _insert_from_anchor(body_anchor, value)
