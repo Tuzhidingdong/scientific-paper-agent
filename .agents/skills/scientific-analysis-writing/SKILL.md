@@ -17,13 +17,13 @@ Use this Skill for scientific interpretation, data analysis, manuscript drafting
 6. Do not draft or produce final figures before the latest manuscript blueprint is approved.
 7. Work only on the requested components. Preserve unaffected manuscript content and project artifacts.
 
-## Text manuscript output
+## Manuscript content output
 
-For GENERAL_BASELINE text manuscripts, Worker A returns one `*.manuscript.json` package conforming to `schemas/manuscript_content_package.schema.json`, labelled as `manuscript_content`. Its component slots must exactly match the Change Request. The runtime Bridge generates the DOCX from the registered `general_original_research_v1` Word template and performs deterministic QC.
+For supported GENERAL_BASELINE text tasks, return one `*.manuscript.json` package conforming to `schemas/manuscript_content_package.schema.json`. Its semantic slots must match the Change Request exactly. Do not author the final DOCX or specify Word formatting.
 
-The package contains academic text and semantic slots only. Do not create or format the final DOCX. Do not put artifact IDs, evidence IDs, hashes, file paths, execution notes or QC information into academic prose; those remain in project records.
+The paired DOCX template and slot registry define the document layout and style mapping. The runtime Bridge composes the DOCX using `smaf-manuscript-compose`. Read `docs/structured_manuscript_generation.md` for the package and template pair.
 
-Read `docs/structured_manuscript_generation.md` for the package shape and template workflow. The Composer v1 supports text components only. Figure/table insertion and exact-journal template profiles are separate extensions. For a named journal profile, do not silently substitute GENERAL_BASELINE.
+Return academic content only in the package. Artifact provenance, evidence links, hashes, execution notes and QC results belong in project records, not manuscript prose. Scientific validity and evidence support remain subject to the existing claim/evidence workflow and author review.
 
 ## Author and front matter
 
@@ -31,13 +31,8 @@ Before creating or revising author metadata, affiliations, correspondence or dec
 
 ## Figures and tables
 
-Before generating or editing any figure or table, read `docs/scientific_figure_standard.md` and follow the existing exporter/QC workflow. These figure appearance and panel-composition rules are intentionally unchanged in this phase.
-
-- Use `export_figure` and `smaf-figure-qc`; do not deliver raw Matplotlib exports.
-- Include source scripts, FigureSpec, source artifact IDs and hashes in the separate project handoff/audit records.
-- Place a QC-passed manuscript figure immediately after its first in-text citation using `smaf-manuscript-insert-figure`; keep the image and editable caption together.
-- Keep editable review-draft tables distinct from publication-ready standalone tables.
+The single-figure drawing and multi-panel composition standards are a separate workflow increment and are not changed by the text Composer. Continue using the existing exporter/QC workflow until those standards are revised.
 
 ## Final integration
 
-Return the structured content package and other explicitly requested outputs. The Bridge creates and verifies the GENERAL_BASELINE DOCX. Scientific validity, claim support, visual figure quality and page-rendering appearance still require their appropriate evidence checks and author review.
+Return the structured content package and other explicitly requested outputs. The Bridge creates and verifies the DOCX. Do not add unrequested manuscript sections or production/audit material to the academic document.
