@@ -137,6 +137,11 @@ def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]
             raise PermissionError(
                 f"FIGURE_QC_GATE: {qc_relative} status must be PASS_WITH_VISUAL_REVIEW."
             )
+        font_audit = report.get("pdf_font_audit")
+        if not isinstance(font_audit, dict) or font_audit.get("status") != "PASS":
+            raise PermissionError(
+                f"FIGURE_QC_GATE: {qc_relative} has no confirmed embedded Arial TrueType PDF font audit."
+            )
         profile = report.get("profile")
         if profile not in FIGURE_WIDTHS_MM:
             raise ValueError(f"FIGURE_QC_GATE: invalid width profile in {qc_relative}: {profile!r}")
@@ -173,6 +178,25 @@ def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]
             raise ValueError(f"FIGURE_QC_GATE: source_script is missing in {qc_relative}")
         source_script = _safe_report_path(project_root, source_script_value)
         source_script_relative = source_script.relative_to(project_root).as_posix()
+        source_script_output = next(
+            (item for item in outputs if item["relative_path"] == source_script_relative),
+            None,
+        )
+        if source_script_output is None:
+            raise PermissionError(
+                f"FIGURE_QC_GATE: plotting script {source_script_relative} must be included in the worker result."
+            )
+        if (
+            report.get("source_script_sha256") != source_script_output.get("sha256")
+            or source_script.stat().st_size != source_script_output.get("size_bytes")
+        ):
+            raise ValueError(
+                f"FIGURE_QC_GATE: plotting script bytes do not match the QC report: {source_script_relative}"
+            )
+        if _sha256(source_script) != report.get("source_script_sha256"):
+            raise ValueError(
+                f"FIGURE_QC_GATE: plotting script changed after QC: {source_script_relative}"
+            )
         if source_script_relative not in output_paths:
             raise PermissionError(
                 f"FIGURE_QC_GATE: plotting script {source_script_relative} must be included in the worker result."
@@ -243,8 +267,11 @@ def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]
             )
 
         files = report.get("files")
+        hashes = report.get("output_hashes")
         if not isinstance(files, dict):
             raise ValueError(f"FIGURE_QC_GATE: files map is missing in {qc_relative}")
+        if not isinstance(hashes, dict):
+            raise ValueError(f"FIGURE_QC_GATE: output_hashes map is missing in {qc_relative}")
         for extension in ("pdf", "svg", "tif", "png"):
             expected = stem.with_suffix(f".{extension}").as_posix()
             if expected not in output_paths:
@@ -261,6 +288,25 @@ def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]
                 )
             if not reported_path.is_file() or reported_path.stat().st_size == 0:
                 raise ValueError(f"FIGURE_QC_GATE: missing/empty {extension} output: {expected}")
+            declared_hash = hashes.get(extension)
+            delivered = next(
+                (item for item in outputs if item["relative_path"] == expected),
+                None,
+            )
+            if (
+                not isinstance(declared_hash, dict)
+                or not isinstance(declared_hash.get("sha256"), str)
+                or not re.fullmatch(r"[a-fA-F0-9]{64}", declared_hash["sha256"])
+                or not isinstance(declared_hash.get("size_bytes"), int)
+                or delivered is None
+                or delivered.get("sha256", "").lower() != declared_hash["sha256"].lower()
+                or delivered.get("size_bytes") != declared_hash["size_bytes"]
+                or reported_path.stat().st_size != declared_hash["size_bytes"]
+                or _sha256(reported_path).lower() != declared_hash["sha256"].lower()
+            ):
+                raise ValueError(
+                    f"FIGURE_QC_GATE: {extension.upper()} bytes do not match the QC report: {expected}"
+                )
 
         tif_path = _safe_file(project_root, stem.with_suffix(".tif"))
         try:
