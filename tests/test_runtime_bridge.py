@@ -8,6 +8,7 @@ import pytest
 
 from smaf.project.state import ProjectState
 from smaf.runtime.bridge import SMAFBridge
+from smaf.runtime.workflow import WorkflowManager
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,14 +29,16 @@ def _blank_baseline_document(template_path: Path):
 
 
 def _project(
-    tmp_path: Path, manuscript_output_contract: dict | None = None
+    tmp_path: Path,
+    manuscript_output_contract: dict | None = None,
+    task_type: str = "data_analysis",
 ) -> tuple[Path, str]:
     root = tmp_path / "paper"
     root.mkdir()
     manager = ProjectState(root)
     request = manager.create_change_request(
         user_request="Analyse the new XRD file and update the requested analysis only.",
-        task_type="data_analysis",
+        task_type=task_type,
         scope={"artifact_ids": ["ART-XRD-1"], "manuscript_locations": []},
         expected_outputs=["analysis report"],
         constraints=["Do not modify manuscript content."],
@@ -45,6 +48,72 @@ def _project(
         request["request_id"], new_status="in_progress", reason="Dispatching the requested task."
     )
     return root, request["request_id"]
+
+
+def _advance_to_handoff_stage(
+    root: Path, request_id: str, *, target: str, lane: str
+) -> None:
+    """Run only registered control/deterministic prerequisites in a bridge test."""
+    bridge = SMAFBridge(root)
+    manager = WorkflowManager(root)
+    expected_actor = target
+    expected_mode = (
+        "deterministic" if lane == "deterministic_local"
+        else "agent" if lane == "direct_agent" or target != "opencode"
+        else "deterministic"
+    )
+    for _ in range(12):
+        try:
+            status = manager.status(request_id)
+        except FileNotFoundError:
+            status = manager.start(request_id)
+        stage = status["current_stage"]
+        if stage is None:
+            raise AssertionError("workflow completed before requested test handoff")
+        if stage["actor"] == expected_actor and stage["mode"] == expected_mode:
+            return
+        if (
+            stage["actor"] == "runtime_bridge"
+            and stage["gate"] == "latest_blueprint_is_approved_and_pinned"
+            and target == "worker_a"
+        ):
+            return
+        if stage["actor"] == "antigravity" and stage["mode"] == "control":
+            manager.complete_manual_stage(
+                request_id,
+                stage_id=stage["id"],
+                actor="antigravity",
+                reason="Test fixture completed this registered control stage.",
+            )
+            continue
+        if stage["actor"] == "opencode" and stage["mode"] == "deterministic":
+            receipt = bridge.prepare(
+                request_id=request_id,
+                target="opencode",
+                execution_lane="deterministic_local",
+                objective=f"Complete fixture prerequisite stage {stage['id']}.",
+            )
+            evidence = root / "analysis" / f"workflow_fixture_{stage['id']}.json"
+            evidence.parent.mkdir(parents=True, exist_ok=True)
+            evidence.write_text(
+                json.dumps({"stage_id": stage["id"], "fixture": True}) + "\\n",
+                encoding="utf-8",
+            )
+            bridge.complete(
+                handoff_id=receipt["handoff_id"],
+                status="completed",
+                summary=f"Fixture completed {stage['id']}.",
+                output_files=[f"analysis={evidence.relative_to(root).as_posix()}"],
+            )
+            bridge.collect(receipt["handoff_id"])
+            continue
+        raise AssertionError(
+            f"cannot reach {target}/{lane}; current stage is "
+            f"{stage['id']} ({stage['actor']}/{stage['mode']})"
+        )
+    raise AssertionError("too many workflow prerequisites while preparing test handoff")
+
+
 
 
 
@@ -159,7 +228,7 @@ def test_worker_a_handoff_preserves_explicit_figure_caption_contract(tmp_path: P
     state = ProjectState(root)
     request = state.create_change_request(
         user_request="Create Figure 4 and its caption in a new Word file only.",
-        task_type="other",
+        task_type="manuscript_blueprint",
         scope={"figure_table_ids": ["Figure 4"]},
         manuscript_output_contract=contract,
     )
@@ -167,6 +236,9 @@ def test_worker_a_handoff_preserves_explicit_figure_caption_contract(tmp_path: P
         request["request_id"], new_status="in_progress", reason="Dispatching the scoped figure task."
     )
     bridge = SMAFBridge(root)
+    _advance_to_handoff_stage(
+        root, request["request_id"], target="worker_a", lane="model_worker"
+    )
     receipt = bridge.prepare(
         request_id=request["request_id"], target="worker_a",
         objective="Prepare Figure 4 and caption only.",
@@ -185,6 +257,7 @@ def test_worker_a_handoff_preserves_explicit_figure_caption_contract(tmp_path: P
 def test_prepare_worker_a_handoff_uses_model_lane_but_only_short_brief(tmp_path: Path) -> None:
     root, request_id = _project(tmp_path)
     bridge = SMAFBridge(root)
+    _advance_to_handoff_stage(root, request_id, target="worker_a", lane="model_worker")
     receipt = bridge.prepare(
         request_id=request_id,
         target="worker_a",
@@ -279,7 +352,21 @@ def test_role_capabilities_prevent_opencode_and_reviewer_manuscript_writes(tmp_p
             output_files=["manuscript_content=manuscript.md"],
         )
 
-    worker_b = bridge.prepare(request_id=request_id, target="worker_b", objective="Review only.")
+    review_request = ProjectState(root).create_change_request(
+        user_request="Run an independent scientific review.",
+        task_type="scientific_review",
+    )
+    ProjectState(root).transition_change_request(
+        review_request["request_id"],
+        new_status="in_progress",
+        reason="Review route fixture is ready.",
+    )
+    _advance_to_handoff_stage(
+        root, review_request["request_id"], target="worker_b", lane="model_worker"
+    )
+    worker_b = bridge.prepare(
+        request_id=review_request["request_id"], target="worker_b", objective="Review only."
+    )
     with pytest.raises(PermissionError, match="review_report or other"):
         bridge.complete(
             handoff_id=worker_b["handoff_id"], status="completed", summary="Review done.",
@@ -294,7 +381,7 @@ def test_collect_checks_worker_and_request_correlation(tmp_path: Path) -> None:
     result_path = root / "tasks" / "handoffs" / "results" / f"{receipt['handoff_id']}.json"
     result_path.parent.mkdir(parents=True, exist_ok=True)
     result_path.write_text(json.dumps({
-        "protocol_version": "1.0",
+        "protocol_version": "1.1",
         "handoff_id": receipt["handoff_id"],
         "request_id": request_id,
         "worker": "worker_a",
@@ -323,6 +410,7 @@ def test_handoff_limits_file_count_and_total_transfer_size(tmp_path: Path) -> No
 def test_result_records_actual_token_usage_only_when_provided(tmp_path: Path) -> None:
     root, request_id = _project(tmp_path)
     bridge = SMAFBridge(root)
+    _advance_to_handoff_stage(root, request_id, target="worker_a", lane="model_worker")
     receipt = bridge.prepare(
         request_id=request_id, target="worker_a", objective="Interpret evidence."
     )
@@ -343,8 +431,11 @@ def test_result_records_actual_token_usage_only_when_provided(tmp_path: Path) ->
 
 
 def test_opencode_direct_agent_lane_uses_one_direct_model_handoff_without_worker_manager(tmp_path: Path) -> None:
-    root, request_id = _project(tmp_path)
+    root, request_id = _project(tmp_path, task_type="register_new_material")
     bridge = SMAFBridge(root)
+    _advance_to_handoff_stage(
+        root, request_id, target="opencode", lane="direct_agent"
+    )
     receipt = bridge.prepare(
         request_id=request_id,
         target="opencode",
@@ -392,8 +483,11 @@ def test_invalid_lane_combinations_and_blocked_requests_are_rejected(tmp_path: P
 
 
 def test_model_token_usage_must_be_paired_nonnegative_and_not_fabricated_for_local_lane(tmp_path: Path) -> None:
-    root, request_id = _project(tmp_path)
+    root, request_id = _project(tmp_path, task_type="register_new_material")
     bridge = SMAFBridge(root)
+    _advance_to_handoff_stage(
+        root, request_id, target="opencode", lane="direct_agent"
+    )
     direct = bridge.prepare(
         request_id=request_id,
         target="opencode",
@@ -416,13 +510,17 @@ def test_model_token_usage_must_be_paired_nonnegative_and_not_fabricated_for_loc
             output_tokens=10,
         )
 
-    local = bridge.prepare(
-        request_id=request_id,
+    local_base = tmp_path / "local-project"
+    local_base.mkdir()
+    local_root, local_request_id = _project(local_base)
+    local_bridge = SMAFBridge(local_root)
+    local = local_bridge.prepare(
+        request_id=local_request_id,
         target="opencode",
         objective="A deterministic local task.",
     )
     with pytest.raises(ValueError, match="deterministic local lane"):
-        bridge.complete(
+        local_bridge.complete(
             handoff_id=local["handoff_id"],
             status="completed",
             summary="Done.",
@@ -578,6 +676,9 @@ def test_blueprint_planning_handoff_cannot_return_manuscript_content(tmp_path: P
         request["request_id"], new_status="in_progress", reason="Planning task is ready."
     )
     bridge = SMAFBridge(root)
+    _advance_to_handoff_stage(
+        root, request["request_id"], target="worker_a", lane="model_worker"
+    )
     receipt = bridge.prepare(
         request_id=request["request_id"],
         target="worker_a",
@@ -727,6 +828,7 @@ def test_figure_qc_gate_rejects_a_failed_report(tmp_path: Path) -> None:
 def test_worker_handoff_exposes_mandatory_figure_quality_gate(tmp_path: Path) -> None:
     root, request_id = _project(tmp_path)
     bridge = SMAFBridge(root)
+    _advance_to_handoff_stage(root, request_id, target="worker_a", lane="model_worker")
     receipt = bridge.prepare(
         request_id=request_id, target="worker_a",
         objective="Draft the requested Results update.",
@@ -841,6 +943,7 @@ def test_worker_a_text_docx_is_rejected_even_when_labelled_other(tmp_path: Path)
     }
     root, request_id = _project(tmp_path, contract)
     bridge = SMAFBridge(root)
+    _advance_to_handoff_stage(root, request_id, target="worker_a", lane="model_worker")
     receipt = bridge.prepare(
         request_id=request_id, target="worker_a", objective="Create a scoped manuscript fragment."
     )
@@ -873,6 +976,7 @@ def test_worker_a_docx_rejects_blue_or_non_tnr_runs(tmp_path: Path) -> None:
     }
     root, request_id = _project(tmp_path, contract)
     bridge = SMAFBridge(root)
+    _advance_to_handoff_stage(root, request_id, target="worker_a", lane="model_worker")
     receipt = bridge.prepare(
         request_id=request_id, target="worker_a", objective="Create a scoped manuscript fragment."
     )
@@ -904,6 +1008,7 @@ def test_worker_a_composes_structured_academic_package_and_records_both_gates(tm
     }
     root, request_id = _project(tmp_path, contract)
     bridge = SMAFBridge(root)
+    _advance_to_handoff_stage(root, request_id, target="worker_a", lane="model_worker")
     receipt = bridge.prepare(
         request_id=request_id, target="worker_a", objective="Create a scoped manuscript fragment."
     )
@@ -947,6 +1052,7 @@ def test_worker_a_figure_caption_docx_passes_exact_content_and_typography_gates(
     }
     root, request_id = _project(tmp_path, contract)
     bridge = SMAFBridge(root)
+    _advance_to_handoff_stage(root, request_id, target="worker_a", lane="model_worker")
     receipt = bridge.prepare(
         request_id=request_id, target="worker_a",
         objective="Create Figure 4 and its caption only.",
@@ -995,6 +1101,7 @@ def test_worker_a_docx_blocks_unregistered_journal_format_profile(tmp_path: Path
     }
     root, request_id = _project(tmp_path, contract)
     bridge = SMAFBridge(root)
+    _advance_to_handoff_stage(root, request_id, target="worker_a", lane="model_worker")
     receipt = bridge.prepare(
         request_id=request_id, target="worker_a",
         objective="Prepare the requested journal-specific section.",

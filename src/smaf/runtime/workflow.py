@@ -201,6 +201,8 @@ class WorkflowManager:
         active_handoffs: dict[str, str] = {}
         event_by_handoff: dict[str, dict[str, Any]] = {}
         for event in events:
+            if event.get("handoff_id"):
+                event_by_handoff[event["handoff_id"]] = event
             stage_id = event.get("stage_id")
             if stage_id in states:
                 kind = event.get("event_type")
@@ -210,8 +212,6 @@ class WorkflowManager:
                 elif kind == "stage_completed":
                     states[stage_id] = "completed"
                     active_handoffs.pop(stage_id, None)
-                    if event.get("handoff_id"):
-                        event_by_handoff[event["handoff_id"]] = event
                 elif kind == "stage_skipped":
                     states[stage_id] = "skipped"
                 elif kind in {"stage_blocked", "stage_failed"}:
@@ -252,6 +252,10 @@ class WorkflowManager:
 
     def start(self, request_id: str) -> dict[str, Any]:
         request = self.project_state.get_change_request(request_id)
+        if request.get("status") not in {"pending", "in_progress"}:
+            raise WorkflowError(
+                f"cannot start workflow for a Change Request in status {request.get('status')!r}"
+            )
         workflow_id = self.registry["task_routes"].get(request["task_type"])
         if not workflow_id:
             raise WorkflowError(
