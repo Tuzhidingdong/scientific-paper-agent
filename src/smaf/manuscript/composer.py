@@ -202,6 +202,10 @@ def compose_manuscript(package_path: str | Path, template_path: str | Path, outp
                 heading_anchor = body_anchor.insert_paragraph_before()
                 heading_anchor.style = doc.styles[definition["heading_style"]]
                 _bookmark(heading_anchor, definition["heading_bookmark"], 9000 + len(anchors))
+        if body_anchor is not None and definition.get("body_style"):
+            # Style definitions are read from the DOCX package; the registry only
+            # maps semantic slots to named template styles.
+            body_anchor.style = doc.styles[definition["body_style"]]
         anchors[slot] = {"body": body_anchor, "heading": heading_anchor}
 
     for component in package["document"]["components"]:
