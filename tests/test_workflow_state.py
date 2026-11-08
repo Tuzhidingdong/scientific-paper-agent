@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+import hashlib
+import json
 
 import pytest
 
@@ -119,11 +121,36 @@ def test_mandatory_stage_cannot_be_skipped_and_optional_stage_requires_false_con
             reason="No interpretation requested.",
             condition_false=False,
         )
+    request_path = root / "tasks" / "change_requests" / "records" / f"{request_id}.json"
+    condition_evidence_path = root / "decisions" / "scientific_interpretation_skip.json"
+    condition_evidence_path.parent.mkdir(parents=True, exist_ok=True)
+    condition_evidence_path.write_text(
+        json.dumps({
+            "condition_id": status["current_stage"]["when"],
+            "condition_result": False,
+            "evaluated_by": "antigravity",
+            "basis": "The request asks only for deterministic numerical outputs and does not request scientific interpretation.",
+            "source_refs": [{
+                "relative_path": request_path.relative_to(root).as_posix(),
+                "sha256": hashlib.sha256(request_path.read_bytes()).hexdigest(),
+            }],
+        }, indent=2),
+        encoding="utf-8",
+    )
+    with pytest.raises(WorkflowError, match="cannot read structured condition evidence"):
+        manager.skip_optional_stage(
+            request_id,
+            stage_id="scientific_interpretation",
+            reason="A reason without evidence is insufficient.",
+            condition_false=True,
+            evidence_file=root / "missing-condition-evidence.json",
+        )
     skipped = manager.skip_optional_stage(
         request_id,
         stage_id="scientific_interpretation",
         reason="The request asks only for deterministic numerical outputs.",
         condition_false=True,
+        evidence_file=condition_evidence_path,
     )
     assert skipped["current_stage"]["id"] == "register_outputs_and_dependencies"
     assert skipped["stages"][2]["status"] == "skipped"
@@ -161,3 +188,65 @@ def test_workflow_start_refuses_terminal_change_requests(tmp_path: Path) -> None
     )
     with pytest.raises(WorkflowError, match="status"):
         WorkflowManager(root).start(request_id)
+
+
+def test_skip_condition_evidence_must_match_registered_condition_and_source_hashes(tmp_path: Path) -> None:
+    root, request_id = _request(tmp_path)
+    manager = WorkflowManager(root)
+    manager.start(request_id)
+    _complete_opencode_stage(root, request_id)
+    _complete_opencode_stage(root, request_id)
+    stage = manager.status(request_id)["current_stage"]
+
+    source = root / "analysis" / "condition_basis.txt"
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.write_text("Evidence used to evaluate the optional condition.", encoding="utf-8")
+    evidence_path = root / "decisions" / "condition_evidence.json"
+    evidence_path.parent.mkdir(parents=True, exist_ok=True)
+
+    evidence_path.write_text(json.dumps({
+        "condition_id": "a-different-condition",
+        "condition_result": False,
+        "evaluated_by": "antigravity",
+        "basis": "Condition is false.",
+    }), encoding="utf-8")
+    with pytest.raises(WorkflowError, match="does not match the exact condition"):
+        manager.skip_optional_stage(
+            request_id, stage_id=stage["id"], reason="Skip.", condition_false=True,
+            evidence_file=evidence_path,
+        )
+
+    evidence_path.write_text(json.dumps({
+        "condition_id": stage["when"],
+        "condition_result": False,
+        "evaluated_by": "antigravity",
+        "basis": "The request does not require scientific interpretation.",
+        "source_refs": [{
+            "relative_path": source.relative_to(root).as_posix(),
+            "sha256": "0" * 64,
+        }],
+    }), encoding="utf-8")
+    with pytest.raises(WorkflowError, match="source reference hash"):
+        manager.skip_optional_stage(
+            request_id, stage_id=stage["id"], reason="Skip.", condition_false=True,
+            evidence_file=evidence_path,
+        )
+
+
+def test_runtime_registry_rejects_invalid_actor_mode_and_optional_condition():
+    manager = WorkflowManager(Path(__file__).resolve().parents[1])
+    original = manager.registry
+    try:
+        manager.registry = json.loads(json.dumps(original))
+        workflow = next(item for item in manager.registry["workflows"] if item["id"] == "scientific_analysis")
+        workflow["stages"][0]["mode"] = "agent"
+        with pytest.raises(WorkflowError, match="invalid actor/mode pair"):
+            manager._validate_registry()
+
+        manager.registry = json.loads(json.dumps(original))
+        workflow = next(item for item in manager.registry["workflows"] if item["id"] == "scientific_analysis")
+        workflow["stages"][2]["when"] = ""
+        with pytest.raises(WorkflowError, match="must declare a non-empty"):
+            manager._validate_registry()
+    finally:
+        manager.registry = original

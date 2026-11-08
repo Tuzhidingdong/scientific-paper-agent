@@ -1,4 +1,4 @@
-registry_version: "1.0"
+registry_version: "1.1"
 authority: design_time_static
 change_policy: human_maintained_only
 agent_can_create_or_skip_stages: false
@@ -150,16 +150,11 @@ workflows:
         mode: deterministic
         required: true
         gate: latest_blueprint_is_approved_and_pinned
-      - id: evidence_and_claim_review
+      - id: evidence_grounded_structured_content
         actor: worker_a
         mode: agent
         required: true
-        gate: relevant_claims_are_linked_to_current_evidence_or_marked_unresolved
-      - id: structured_content_package
-        actor: worker_a
-        mode: agent
-        required: true
-        gate: package_conforms_to_manuscript_content_schema_and_exact_change_request_scope
+        gate: claims_are_evidence_linked_and_content_package_conforms_to_schema_and_exact_change_request_scope
       - id: deterministic_docx_composition
         actor: python
         mode: deterministic
@@ -248,16 +243,11 @@ workflows:
     status: role_defined_runtime_dispatch_external
     purpose: Audit non-scientific requirements for the exact journal, article type and submission stage.
     stages:
-      - id: resolve_official_requirements
+      - id: verify_and_audit_official_requirements
         actor: worker_c
         mode: agent
         required: true
-        gate: exact_applicable_official_sources_and_retrieval_details_are_recorded
-      - id: audit_submission_package
-        actor: worker_c
-        mode: agent
-        required: true
-        gate: every_applicable_requirement_has_a_verification_status
+        gate: exact_applicable_official_sources_are_recorded_and_each_requirement_has_a_verification_status
       - id: author_resolves_open_items
         actor: author
         mode: author
@@ -287,7 +277,7 @@ workflows:
       - submit_without_explicit_author_instruction
       - auto_purchase_or_pay_for_submission_services
   - id: full_project_review
-    status: design_defined
+    status: partially_enforced
     purpose: Review a specified project snapshot without implying project completion.
     stages:
       - id: freeze_project_snapshot
@@ -313,7 +303,7 @@ workflows:
         when: explicitly_requested_by_author
         gate: exact_journal_and_stage_are_known
   - id: classify_or_block
-    status: design_defined
+    status: active_guard
     purpose: Prevent an unclassified generic task from becoming an unrestricted worker dispatch.
     stages:
       - id: map_to_supported_task

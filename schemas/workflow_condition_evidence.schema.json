@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/workflow_condition_evidence.schema.json",
+  "title": "SMAF conditional stage decision evidence",
+  "type": "object",
+  "required": [
+    "condition_id",
+    "condition_result",
+    "evaluated_by",
+    "basis"
+  ],
+  "properties": {
+    "condition_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "condition_result": {
+      "const": false
+    },
+    "evaluated_by": {
+      "const": "antigravity"
+    },
+    "basis": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_refs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "relative_path",
+          "sha256"
+        ],
+        "properties": {
+          "relative_path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

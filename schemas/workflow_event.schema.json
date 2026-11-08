@@ -104,6 +104,49 @@
     },
     "note": {
       "type": "string"
+    },
+    "condition_evaluation": {
+      "type": "object",
+      "required": [
+        "evaluated_by",
+        "basis",
+        "source_refs"
+      ],
+      "properties": {
+        "evaluated_by": {
+          "const": "antigravity"
+        },
+        "basis": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_refs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "relative_path",
+              "size_bytes",
+              "sha256"
+            ],
+            "properties": {
+              "relative_path": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": true

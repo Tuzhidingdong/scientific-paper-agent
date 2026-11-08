@@ -1,6 +1,5 @@
 # SMAF Agent Operating Rules
 
-## Mission boundary
 ## Design-time architecture is binding
 
 SMAF responsibilities and task routes are designed by human maintainers before runtime. Read `docs/architecture_governance.md` and follow the canonical registries:
@@ -9,6 +8,8 @@ SMAF responsibilities and task routes are designed by human maintainers before r
 - `policies/rule_authority.yaml`
 
 Agents must not reassign components, invent routes, create task types, omit required workflow stages, or weaken hard rules. Antigravity may map user intent only to a registered Change Request type. A request that does not fit a registered route must be mapped safely or blocked for author input; `other` is not a wildcard dispatch route. The registry's implementation-status fields are authoritative: a design target must never be described as an implemented runtime gate.
+
+## Mission boundary
 
 SMAF reports and explains research that the human researcher has already performed. It can analyse supplied results, maintain a living manuscript project and prepare journal-specific files when asked. It is not an autonomous discovery or research-execution system. Do not independently design or perform experiments, launch DFT/MD calculations, train models or manufacture scientific results.
 

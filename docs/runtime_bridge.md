@@ -48,7 +48,7 @@ The gateway enforces:
 - A worker stage is completed only after `smaf-bridge collect` verifies result correlation, role, output paths, sizes, hashes and the applicable output QC.
 - `python` and `runtime_bridge` stages are completed only by internal code with the corresponding machine-verifiable QC evidence.
 - Antigravity/control and author stages require an explicit stage-completion event. An author stage may be recorded only after the author has actually made the stated decision.
-- A conditional stage may be skipped only when it is registered with `required: false` and a `when` condition, and Antigravity records that the condition is false with a reason. Required stages cannot be skipped.
+- A conditional stage may be skipped only when it is registered with `required: false` and a `when` condition, and Antigravity submits a structured condition-evidence JSON file matching `schemas/workflow_condition_evidence.schema.json`. It must identify the exact registered condition, record a false result and a non-empty basis; optional source references are re-hashed. A reason string or `--condition-false` flag alone is insufficient. Required stages cannot be skipped.
 - Blocked/failed stages require an explicit resume event. An in-flight handoff can be abandoned only with `--abandon-inflight`; this does not terminate a Worker Manager job, so confirm the job is no longer active first.
 
 ### Workflow commands
@@ -56,10 +56,19 @@ The gateway enforces:
     smaf-workflow start --project-root "E:\Research\Paper1" --request-id CR-...
     smaf-workflow status --project-root "E:\Research\Paper1" --request-id CR-...
     smaf-workflow complete-stage --project-root "E:\Research\Paper1" --request-id CR-... --stage-id resume_and_scope --actor antigravity --reason "Project state and request scope have been recorded."
-    smaf-workflow skip-stage --project-root "E:\Research\Paper1" --request-id CR-... --stage-id scientific_interpretation --condition-false --reason "No semantic interpretation was requested; the deterministic result is sufficient."
+    smaf-workflow skip-stage --project-root "E:\\Research\\Paper1" --request-id CR-... --stage-id scientific_interpretation --condition-false --reason "The request is limited to deterministic numerical output." --evidence-file "decisions\\skip_scientific_interpretation.json"
+
+The evidence file must use this shape (the condition ID must exactly match the current registry stage):
+
+    {
+      "condition_id": "user_requests_scientific_interpretation_or_a_claim_depends_on_interpretation",
+      "condition_result": false,
+      "evaluated_by": "antigravity",
+      "basis": "The request asks only for a numerical summary and does not ask for scientific interpretation."
+    }
     smaf-workflow resume --project-root "E:\Research\Paper1" --request-id CR-... --reason "The blocking metadata has been supplied."
 
-The `smaf-bridge prepare` command starts the run if it does not yet exist, then refuses dispatch when a control/author/internal stage is current or the requested worker/lane does not match. After a successful `collect`, inspect `smaf-workflow status` and complete or conditionally skip the next stage before dispatching again. A workflow is complete only when every stage is completed or validly skipped; this is separate from the Change Request lifecycle.
+The `smaf-bridge prepare` command starts the run if it does not yet exist, then refuses dispatch when a control/author/internal stage is current or the requested worker/lane does not match. After a successful `collect`, inspect `smaf-workflow status` and complete or conditionally skip the next stage before dispatching again. Consecutive work assigned to the same model Worker is represented as one stage to avoid redundant model starts and handoff round trips. A workflow is complete only when every stage is completed or validly skipped; this is separate from the Change Request lifecycle.
 
 **Trust boundary:** the CLI records that Antigravity or the author stage was completed; it cannot cryptographically authenticate who typed the command. The host must invoke `--actor author` only after an explicit author decision. Likewise, host-level prevention of direct Worker Manager launches still requires platform integration; the Gateway strictly controls Bridge-routed work and does not claim to intercept unrelated host APIs.
 

@@ -82,7 +82,7 @@ components:
   - id: workflow_state_machine
     layer: workflow_control
     type: deterministic_gateway
-    sources: [src/smaf/runtime/workflow.py, architecture/task_workflow_registry.yaml, schemas/workflow_run.schema.json, schemas/workflow_event.schema.json]
+    sources: [src/smaf/runtime/workflow.py, architecture/task_workflow_registry.yaml, schemas/workflow_run.schema.json, schemas/workflow_event.schema.json, schemas/workflow_condition_evidence.schema.json]
     status: active
     owner: python
     decision_authority: deterministic_code

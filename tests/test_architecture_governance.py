@@ -100,3 +100,26 @@ def test_architecture_registries_are_design_time_authorities_not_agent_generated
     assert workflow_registry["agent_can_create_or_skip_stages"] is False
     assert rule_registry["authority"] == "design_time_static"
     assert rule_registry["agent_may_relax_hard_rules"] is False
+
+
+def test_workflow_run_event_and_condition_evidence_schemas_are_valid():
+    for path in (
+        "schemas/workflow_run.schema.json",
+        "schemas/workflow_event.schema.json",
+        "schemas/workflow_condition_evidence.schema.json",
+    ):
+        schema = json.loads((ROOT / path).read_text(encoding="utf-8"))
+        Draft202012Validator.check_schema(schema)
+
+
+def test_one_model_worker_call_is_not_split_into_adjacent_stages():
+    registry = _load_yaml("architecture/task_workflow_registry.yaml")
+    for workflow in registry["workflows"]:
+        for previous, current in zip(workflow["stages"], workflow["stages"][1:]):
+            assert not (
+                previous["mode"] == current["mode"] == "agent"
+                and previous["actor"] == current["actor"]
+            ), (
+                f"{workflow['id']} splits consecutive work for {current['actor']} "
+                "into multiple model handoffs"
+            )
