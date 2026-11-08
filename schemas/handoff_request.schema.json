@@ -29,7 +29,10 @@
   ],
   "properties": {
     "protocol_version": {
-      "const": "1.1"
+      "enum": [
+        "1.1",
+        "1.2"
+      ]
     },
     "handoff_id": {
       "type": "string",
@@ -469,10 +472,41 @@
         },
         "stage_gate": {
           "type": "string"
+        },
+        "gate_evaluator_registry_version": {
+          "type": "string"
+        },
+        "gate_evaluator_registry_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
         }
       },
       "additionalProperties": false
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "protocol_version": {
+            "const": "1.2"
+          }
+        },
+        "required": [
+          "protocol_version"
+        ]
+      },
+      "then": {
+        "properties": {
+          "workflow": {
+            "required": [
+              "gate_evaluator_registry_version",
+              "gate_evaluator_registry_sha256"
+            ]
+          }
+        }
+      }
+    }
+  ]
 }

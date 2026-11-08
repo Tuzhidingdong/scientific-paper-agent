@@ -36,7 +36,7 @@ def _complete_opencode_stage(root: Path, request_id: str) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"fixture": True}), encoding="utf-8")
     evidence = {
-        "gate_id": receipt["workflow"]["gate"],
+        "gate_id": receipt["workflow"]["stage_gate"],
         "kind": "worker_evidence",
         "outcome": "EVIDENCE_RECORDED",
         "basis": "The deterministic fixture wrote the expected stage output.",

@@ -40,7 +40,7 @@ class SMAFBridge(_SMAFBridge):
                         "sha256": hashlib.sha256(resolved.read_bytes()).hexdigest(),
                     })
             evidence = {
-                "gate_id": packet["workflow"]["gate"],
+                "gate_id": packet["workflow"]["stage_gate"],
                 "kind": "worker_evidence",
                 "outcome": "EVIDENCE_RECORDED",
                 "basis": "Test fixture: output references are supplied to exercise the evidence contract.",

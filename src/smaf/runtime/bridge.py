@@ -851,7 +851,7 @@ class SMAFBridge:
             if not isinstance(gate_evidence, dict):
                 raise ValueError("gate evidence JSON must contain an object")
             workflow_context = packet.get("workflow") or {}
-            if gate_evidence.get("gate_id") != workflow_context.get("gate"):
+            if gate_evidence.get("gate_id") != workflow_context.get("stage_gate"):
                 raise PermissionError("GATE_EVIDENCE_MISMATCH: evidence gate_id does not match the handoff stage")
             gate_evidence_meta = {
                 "relative_path": _relative(self.project_root, evidence_path),
