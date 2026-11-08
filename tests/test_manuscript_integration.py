@@ -17,22 +17,14 @@ def _package(tmp_path: Path):
     request = ProjectState(root).create_change_request(
         user_request="Draft evidence-linked results.", task_type="draft_section"
     )
-    source_node_id = "ART-integration-test-001"
-    source = root / "data" / "original_received" / "fixture.csv"
-    source.parent.mkdir(parents=True, exist_ok=True)
-    source.write_text("x,y\n1,2\n", encoding="utf-8")
-    artifact_registry = root / "data" / "registry" / "artifacts"
-    artifact_registry.mkdir(parents=True, exist_ok=True)
-    artifact_record = {
-        "artifact_id": source_node_id,
-        "relative_path": source.relative_to(root).as_posix(),
-        "size_bytes": source.stat().st_size,
-        "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
-        "custody_class": "original_as_received",
-    }
-    (artifact_registry / f"{source_node_id}.json").write_text(
-        json.dumps(artifact_record), encoding="utf-8"
-    )
+    source = root / "fixture.csv"
+    source.write_text("x,y\\n1,2\\n", encoding="utf-8")
+    from smaf.project.registry import DataRegistry
+
+    artifact_record = DataRegistry(root).register(
+        [source], source_class="instrument_export"
+    )[0]
+    source_node_id = artifact_record["artifact_id"]
     content = {
         "schema_version": "1.0",
         "document": {
@@ -84,7 +76,64 @@ def _package(tmp_path: Path):
     }
     sidecar = root / "draft.provenance.json"
     sidecar.write_text(json.dumps(provenance), encoding="utf-8")
+    _approve_test_blueprint(root)
     return root, request["request_id"], content_path, sidecar, provenance, docx_path
+
+
+def _approve_test_blueprint(root: Path) -> dict:
+    from smaf.project.blueprint import BlueprintManager
+    from smaf.project.registry import DataRegistry
+
+    artifacts = DataRegistry(root).list_artifacts()
+    artifact_ids = [item["artifact_id"] for item in artifacts]
+    if not artifact_ids:
+        raise AssertionError("test Blueprint requires at least one ART record")
+    assignments = []
+    for artifact in artifacts:
+        is_literature = artifact["source_class"] == "literature_document"
+        assignments.append({
+            "artifact_id": artifact["artifact_id"],
+            "asset_kind": "literature" if is_literature else "dataset",
+            "proposed_role": "literature_background" if is_literature else "raw_data",
+            "rationale": "Deterministic test fixture; all fixture assets are explicitly selected.",
+            "confidence": "medium",
+        })
+    proposal = {
+        "working_title": "Evidence-linked integration test",
+        "research_question": "Does the registered test evidence support the test claim?",
+        "research_gap": "Test fixture only.",
+        "proposed_thesis": "The test fixtures provide a source-linked example.",
+        "narrative_arc": [{
+            "step": "Connect registered sources to a manuscript claim.",
+            "argument": "Each supplied fixture asset is included in the deterministic integration test.",
+            "supporting_artifact_ids": artifact_ids,
+            "limitations": ["This is not a scientific conclusion."],
+        }],
+        "registered_artifact_ids": artifact_ids,
+        "author_selected_artifact_ids": artifact_ids,
+        "potential_contributions": [],
+        "artifact_assignments": assignments,
+        "methods_map": [],
+        "figure_plan": [],
+        "paper_outline": [{
+            "section": "Results",
+            "purpose": "Exercise structured manuscript integration.",
+            "supporting_artifact_ids": artifact_ids,
+        }],
+        "unassigned_artifact_ids": [],
+        "open_questions": [],
+        "limitations": ["Test fixture only."],
+    }
+    proposal_path = root / "test-blueprint-proposal.json"
+    proposal_path.write_text(json.dumps(proposal, ensure_ascii=False, indent=2), encoding="utf-8")
+    manager = BlueprintManager(root)
+    proposed = manager.propose(proposal_path)
+    return manager.approve(
+        proposed["blueprint_id"],
+        decided_by="author",
+        author_approval=True,
+        reason="Approve the exact ART snapshot for this integration fixture.",
+    )
 
 
 def test_registers_manuscript_package_and_links_source_evidence_claim_and_passage(tmp_path: Path):
@@ -192,21 +241,15 @@ def _attach_literature_evidence(root: Path, content_path: Path, sidecar: Path, d
     docx_path.unlink()
     compose_manuscript(content_path,root/"template.docx",docx_path)
 
-    source_file = root/"data"/"original_received"/"smith2020.pdf"
-    source_file.parent.mkdir(parents=True,exist_ok=True)
-    source_bytes = b"%PDF-1.4\nSMAF test-only registered source copy\n%%EOF\n"
+    source_file = root/"smith2020.pdf"
+    source_bytes = b"%PDF-1.4\\nSMAF test-only registered source copy\\n%%EOF\\n"
     source_file.write_bytes(source_bytes)
-    artifact_id = "ART-literature-smith2020"
-    artifact = {
-        "artifact_id":artifact_id,
-        "relative_path":source_file.relative_to(root).as_posix(),
-        "size_bytes":len(source_bytes),
-        "sha256":hashlib.sha256(source_bytes).hexdigest(),
-        "custody_class":"original_as_received"
-    }
-    artifact_dir=root/"data"/"registry"/"artifacts"
-    artifact_dir.mkdir(parents=True,exist_ok=True)
-    (artifact_dir/f"{artifact_id}.json").write_text(json.dumps(artifact),encoding="utf-8")
+    from smaf.project.registry import DataRegistry
+
+    artifact = DataRegistry(root).register(
+        [source_file], source_class="literature_document"
+    )[0]
+    artifact_id = artifact["artifact_id"]
 
     provenance=json.loads(sidecar.read_text(encoding="utf-8"))
     literature_record={
@@ -231,6 +274,7 @@ def _attach_literature_evidence(root: Path, content_path: Path, sidecar: Path, d
     provenance["claim_records"][0]["supporting_evidence_ids"].append("EVD-literature-smith2020")
     provenance["content_package"]["sha256"]=hashlib.sha256(content_path.read_bytes()).hexdigest()
     sidecar.write_text(json.dumps(provenance,ensure_ascii=False),encoding="utf-8")
+    _approve_test_blueprint(root)
     return artifact_id
 
 
