@@ -109,7 +109,8 @@ Install with python -m pip install -e ".[dev,validation,manuscript]":
 - smaf-manuscript-qc — mechanically audit DOCX fonts, colour, spacing, margins, line/page numbering, heading hierarchy and figure/caption placement.
 - smaf-manuscript-insert-figure — insert a QC-passed figure after its first in-text citation and keep it with its caption.
 - smaf-reference-verify — compare registered DOI metadata with Crossref using a 30-day local cache; writes an audit report and never edits Reference records.
-- smaf-review-validate — validate Worker B's per-Claim literature assessments against immutable Claim/EVD/REF/ART records, source hashes, excerpts and locators; reports structure, not scientific validity.
+- smaf-review-register — validate Worker B's report and persist an immutable REV record with Claim/EVD/REF/ART scope, report hashes and reviewed_by graph edges.
+- smaf-review-validate — re-validate Worker B's per-Claim literature assessments against immutable Claim/EVD/REF/ART records, source hashes, excerpts and locators; reports structure, not scientific validity.
 
 The author and front-matter standard covers title, author order/names, affiliations, author markers and notes, corresponding authors, ORCID and author declarations. The canonical metadata record is separate from journal-specific display rules; Worker C must check the exact journal and article type against current official instructions. The template contains placeholders only and must never be treated as real author information.\n\nThe manuscript formatter generates editable DOCX drafts and mechanically audits formatting; it does not replace visual review or the exact journal template. The figure style is a reusable Matplotlib profile; it does not yet constitute a standalone plotting engine or an automatic visual-layout validator. See docs/scientific_figure_standard.md for the required workflow and quality-control checklist.
 
@@ -174,4 +175,4 @@ See [the evidence integration contract](docs/structured_manuscript_evidence_inte
 
 
 ### Literature source-to-claim review
-See [Literature source-to-claim review](docs/literature_source_review.md) for Worker B's required claim-by-claim literature assessments and the deterministic `smaf-review-validate` audit.
+See [Literature source-to-claim review](docs/literature_source_review.md) for Worker B's claim-by-claim assessments, immutable Review registration and deterministic re-validation.

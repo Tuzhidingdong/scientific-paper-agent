@@ -355,13 +355,13 @@ def _registered_literature_project(tmp_path: Path):
         (root / "data/registry/manuscript_records/evidence/EVD-literature-smith2020.json")
         .read_text(encoding="utf-8")
     )
-    return root, artifact_id, evidence["source"]["sha256"], result
+    return root, request_id, artifact_id, evidence["source"]["sha256"], result
 
 
 def test_worker_b_literature_assessment_is_bound_to_claim_reference_and_source_art(tmp_path: Path):
     from smaf.project.review_validation import audit_review_report
 
-    root, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
+    root, request_id, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
     audit, audit_hash = _save_crossref_update_audit(root, update_to=[])
     result = audit_review_report(root, _literature_review_report(artifact_id, source_hash, audit, audit_hash))
     assert result["validation_status"] == "STRUCTURALLY_VALID"
@@ -483,6 +483,95 @@ def test_worker_b_must_match_crossref_update_notice_doi_list(tmp_path: Path):
     })
     with pytest.raises(ReviewValidationError, match="notice_dois"):
         audit_review_report(root, report)
+
+
+
+def test_worker_b_review_is_registered_as_immutable_record_and_reviewed_by_edges(tmp_path: Path):
+    from smaf.project.review_validation import register_review_report
+
+    root, request_id, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
+    audit, audit_hash = _save_crossref_update_audit(root, update_to=[])
+    report = _literature_review_report(artifact_id, source_hash, audit, audit_hash)
+    report_path = root / "data" / "reviews" / "worker_b_review.json"
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    result = register_review_report(root, report_path, change_request_id=request_id)
+    review_id = "REV-literature-source-001"
+    review_path = root / "data/registry/manuscript_records/reviews" / f"{review_id}.json"
+    review = json.loads(review_path.read_text(encoding="utf-8"))
+    assert result["review_record"]["record_id"] == review_id
+    assert review["reviewed_claim_ids"] == ["CLM-integration-001"]
+    assert review["reviewed_evidence_ids"] == ["EVD-integration-001", "EVD-literature-smith2020"]
+    assert review["reference_ids"] == ["REF-smith2020"]
+    assert review["source_artifact_ids"] == [artifact_id]
+    assert review["validation_status"] == "STRUCTURALLY_VALID"
+    assert review["scientific_verdict"] == "not_assessed"
+
+    edges = DependencyGraph(root).list_edges()
+    expected_parents = {
+        "CLM-integration-001", "EVD-integration-001",
+        "EVD-literature-smith2020", "REF-smith2020", artifact_id,
+    }
+    actual_parents = {
+        edge["upstream_id"] for edge in edges
+        if edge["downstream_id"] == review_id and edge["edge_type"] == "reviewed_by"
+    }
+    assert actual_parents == expected_parents
+    assert review["review_report_file"]["sha256"] == hashlib.sha256(report_path.read_bytes()).hexdigest()
+    assert result["persistent_record_checks"]["review_record_ids_verified"] == [review_id]
+
+
+def test_registered_review_record_detects_review_json_tampering(tmp_path: Path):
+    from smaf.project.review_validation import register_review_report
+    from smaf.project.records import ManuscriptRecordError, verify_registered_manuscript_records
+
+    root, request_id, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
+    audit, audit_hash = _save_crossref_update_audit(root, update_to=[])
+    report = _literature_review_report(artifact_id, source_hash, audit, audit_hash)
+    report_path = root / "data" / "reviews" / "worker_b_review.json"
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(json.dumps(report), encoding="utf-8")
+    register_review_report(root, report_path, change_request_id=request_id)
+
+    report_path.write_text(report_path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    graph = DependencyGraph(root)
+    with pytest.raises(ManuscriptRecordError, match="bytes no longer match"):
+        verify_registered_manuscript_records(
+            root,
+            node_records={node["node_id"]: node for node in graph.list_nodes()},
+            relevant_node_ids={"REV-literature-source-001"},
+            active_edges=graph.list_edges(),
+        )
+
+
+def test_registered_review_record_requires_every_reviewed_by_parent(tmp_path: Path):
+    from smaf.project.review_validation import register_review_report
+    from smaf.project.records import ManuscriptRecordError, verify_registered_manuscript_records
+
+    root, request_id, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
+    audit, audit_hash = _save_crossref_update_audit(root, update_to=[])
+    report = _literature_review_report(artifact_id, source_hash, audit, audit_hash)
+    report_path = root / "data" / "reviews" / "worker_b_review.json"
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(json.dumps(report), encoding="utf-8")
+    register_review_report(root, report_path, change_request_id=request_id)
+
+    graph = DependencyGraph(root)
+    edge = next(
+        item for item in graph.list_edges()
+        if item["upstream_id"] == "REF-smith2020"
+        and item["downstream_id"] == "REV-literature-source-001"
+        and item["edge_type"] == "reviewed_by"
+    )
+    graph.retire_edge(edge["edge_id"], reason="Regression test removes the reviewed Reference edge.")
+    with pytest.raises(ManuscriptRecordError, match="every and only incoming reviewed_by"):
+        verify_registered_manuscript_records(
+            root,
+            node_records={node["node_id"]: node for node in graph.list_nodes()},
+            relevant_node_ids={"REV-literature-source-001"},
+            active_edges=graph.list_edges(),
+        )
 
 
 def test_rejects_content_package_hash_mismatch_before_any_registration(tmp_path: Path):

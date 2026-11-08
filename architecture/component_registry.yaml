@@ -257,7 +257,7 @@ components:
   - id: bibliographic_reference_verification
     layer: deterministic_execution
     type: execution_runtime
-    sources: [src/smaf/project/records.py, src/smaf/project/references.py, src/smaf/project/reference_verification.py, src/smaf/project/review_validation.py, schemas/reference_record.schema.json, schemas/reference_verification_report.schema.json, schemas/review_report.schema.json, schemas/review_validation_report.schema.json]
+    sources: [src/smaf/project/records.py, src/smaf/project/references.py, src/smaf/project/reference_verification.py, src/smaf/project/review_validation.py, schemas/reference_record.schema.json, schemas/reference_verification_report.schema.json, schemas/review_report.schema.json, schemas/review_validation_report.schema.json, schemas/review_record.schema.json]
     status: active
     owner: python
     decision_authority: deterministic_code
