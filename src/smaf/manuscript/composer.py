@@ -52,49 +52,21 @@ def _bookmark(paragraph: Any, name: str, bookmark_id: int) -> None:
 
 
 def create_structured_template(output: str | Path, *, force: bool = False) -> Path:
-    """Create a structured template from the bundled style seed and slot registry."""
-    from smaf.manuscript.formatting import create_template
-
+    """Copy the checked-in DOCX template and its registry; never regenerate formatting in code."""
     target = Path(output).expanduser().resolve()
     if target.exists() and not force:
         raise FileExistsError(f"Refusing to overwrite {target}; use --force.")
     target.parent.mkdir(parents=True, exist_ok=True)
-    registry_path = Path(str(files("smaf.manuscript").joinpath(REGISTRY_RESOURCE)))
-    registry = json.loads(registry_path.read_text(encoding="utf-8"))
-    seed = target.with_name(target.stem + ".seed.docx")
-    create_template(seed, force=True)
-    doc = Document(seed)
-    seed.unlink(missing_ok=True)
-    body = doc._element.body
-    from docx.oxml.ns import qn
-    for child in list(body):
-        if child.tag != qn("w:sectPr"):
-            body.remove(child)
-
-    bookmark_id = 1
-    for slot, definition in registry["slot_registry"].items():
-        heading_style = definition.get("heading_style")
-        body_style = definition.get("body_style")
-        if heading_style:
-            heading = doc.add_paragraph(style=heading_style)
-            _bookmark(heading, definition["heading_bookmark"], bookmark_id)
-            bookmark_id += 1
-        if body_style:
-            body_anchor = doc.add_paragraph(style=body_style)
-            _bookmark(body_anchor, definition["bookmark"], bookmark_id)
-            bookmark_id += 1
-        if definition.get("affiliations_bookmark"):
-            affiliation_style = definition.get("affiliation_style", body_style)
-            affiliation_anchor = doc.add_paragraph(style=affiliation_style)
-            _bookmark(affiliation_anchor, definition["affiliations_bookmark"], bookmark_id)
-            bookmark_id += 1
-    doc.core_properties.title = f"SMAF {TEMPLATE_ID} Word Template"
-    doc.core_properties.subject = f"{TEMPLATE_ID} / {registry['version']}"
-    doc.save(target)
-    # Keep the registry adjacent to the generated template so it can be customised/versioned with it.
+    bundled_docx = files("smaf.manuscript").joinpath("templates/general_original_research_v1.docx")
+    bundled_registry = files("smaf.manuscript").joinpath(REGISTRY_RESOURCE)
+    if not bundled_docx.is_file() or not bundled_registry.is_file():
+        raise FileNotFoundError("The bundled DOCX template or its slot registry is missing from the SMAF package.")
+    with bundled_docx.open("rb") as source:
+        target.write_bytes(source.read())
     paired_registry = target.with_suffix(".json")
-    if force or not paired_registry.exists():
-        paired_registry.write_text(json.dumps(registry, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if not paired_registry.exists():
+        with bundled_registry.open("r", encoding="utf-8") as source:
+            paired_registry.write_text(source.read(), encoding="utf-8")
     return target
 
 
