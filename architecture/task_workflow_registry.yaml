@@ -1,0 +1,328 @@
+registry_version: "1.0"
+authority: design_time_static
+change_policy: human_maintained_only
+agent_can_create_or_skip_stages: false
+purpose: >-
+  Canonical task-type to workflow mapping. Each Change Request type maps to one
+  predefined workflow. Agents may resolve user intent to an existing task type,
+  but may not create a route, reorder mandatory stages, or omit a required gate.
+change_request_types:
+  - project_initialization
+  - register_new_material
+  - data_triage
+  - data_analysis
+  - data_comparison
+  - draft_section
+  - revise_section
+  - replace_evidence
+  - update_figure_table
+  - update_claims
+  - integrate_changes
+  - manuscript_blueprint
+  - scientific_review
+  - journal_compliance
+  - submission_preparation
+  - full_project_review
+  - other
+workflows:
+  - id: project_setup
+    status: partially_enforced
+    purpose: Initialise or resume one durable manuscript project.
+    stages:
+      - id: resume_and_scope
+        actor: antigravity
+        mode: control
+        required: true
+        gate: project_identity_and_request_scope_are_recorded
+      - id: initialise_or_reconcile_workspace
+        actor: opencode
+        mode: deterministic
+        required: true
+        gate: project_manifest_and_required_state_directories_are_valid
+      - id: verify_project_state
+        actor: antigravity
+        mode: control
+        required: true
+        gate: current_snapshot_and_open_change_requests_are_known
+  - id: data_intake
+    status: partially_enforced
+    purpose: Register supplied files without changing their bytes and extract supported content deterministically.
+    stages:
+      - id: register_immutable_inputs
+        actor: opencode
+        mode: deterministic
+        required: true
+        gate: source_and_registered_copy_hashes_match
+      - id: inventory_and_extract
+        actor: opencode
+        mode: deterministic
+        required: true
+        gate: every_supplied_file_has_inventory_status_and_unsupported_items_are_reported
+      - id: interpret_selected_assets
+        actor: worker_a
+        mode: agent
+        required: false
+        when: selected_assets_need_semantic_or_visual_interpretation_and_no_valid_cache_exists
+        gate: interpretation_is_source_hash_and_schema_linked
+      - id: decide_data_use
+        actor: author
+        mode: author
+        required: false
+        when: data_exclusion_or_manuscript_use_decision_is_required
+        gate: decision_is_explicitly_recorded
+  - id: data_triage
+    status: partially_enforced
+    purpose: Assess objective file/data quality and escalate scientific eligibility or exclusion decisions.
+    stages:
+      - id: objective_data_checks
+        actor: opencode
+        mode: deterministic
+        required: true
+        gate: objective_checks_and_limitations_are_recorded
+      - id: scientific_role_assessment
+        actor: worker_a
+        mode: agent
+        required: false
+        when: scientific_context_is_needed_to_assess_analysis_or_manuscript_relevance
+        gate: observations_are_separated_from_scientific_interpretation
+      - id: author_exclusion_decision
+        actor: author
+        mode: author
+        required: false
+        when: any_data_will_be_excluded_from_analysis_or_manuscript_use
+        gate: explicit_decision_and_reason_are_recorded
+  - id: scientific_analysis
+    status: partially_enforced
+    purpose: Compute reproducible numerical results first, then apply bounded scientific interpretation where required.
+    stages:
+      - id: resolve_sources_and_conditions
+        actor: opencode
+        mode: deterministic
+        required: true
+        gate: source_ids_fields_units_and_known_conditions_are_registered
+      - id: deterministic_computation
+        actor: opencode
+        mode: deterministic
+        required: true
+        gate: script_parameters_software_version_and_output_hashes_are_recorded
+      - id: scientific_interpretation
+        actor: worker_a
+        mode: agent
+        required: false
+        when: user_requests_scientific_interpretation_or_a_claim_depends_on_interpretation
+        gate: interpretation_is_proportional_to_linked_evidence_and_uncertainty_is_explicit
+      - id: register_outputs_and_dependencies
+        actor: antigravity
+        mode: control
+        required: true
+        gate: derived_artifacts_and_real_dependency_edges_are_registered
+  - id: manuscript_blueprint
+    status: partially_enforced
+    purpose: Propose an evidence-linked manuscript argument before prose or final figure production.
+    stages:
+      - id: deterministic_asset_map
+        actor: opencode
+        mode: deterministic
+        required: true
+        gate: registered_asset_inventory_and_cached_interpretations_are_current
+      - id: scientific_logic_proposal
+        actor: worker_a
+        mode: agent
+        required: true
+        gate: all_registered_artifacts_are_assigned_or_explicitly_unassigned_and_unknowns_are_visible
+      - id: author_blueprint_decision
+        actor: author
+        mode: author
+        required: true
+        gate: latest_blueprint_is_explicitly_approved_before_dependent_writing_or_production
+  - id: manuscript_writing
+    status: partially_enforced
+    purpose: Make a scoped scholarly content change against an approved argument and evidence base.
+    stages:
+      - id: approved_blueprint_gate
+        actor: runtime_bridge
+        mode: deterministic
+        required: true
+        gate: latest_blueprint_is_approved_and_pinned
+      - id: evidence_and_claim_review
+        actor: worker_a
+        mode: agent
+        required: true
+        gate: relevant_claims_are_linked_to_current_evidence_or_marked_unresolved
+      - id: structured_content_package
+        actor: worker_a
+        mode: agent
+        required: true
+        gate: package_conforms_to_manuscript_content_schema_and_exact_change_request_scope
+      - id: deterministic_docx_composition
+        actor: python
+        mode: deterministic
+        required: true
+        gate: template_conformance_and_docx_qc_pass
+      - id: author_review
+        actor: author
+        mode: author
+        required: true
+        gate: author_has_reviewed_changed_content_before_final_acceptance
+  - id: figure_table_update
+    status: transitional_legacy_route
+    purpose: Update a figure/table within the approved scientific argument.
+    current_route:
+      - blueprint_gate
+      - worker_a_scientific_figure_or_table_work
+      - legacy_matplotlib_export_and_qc
+      - runtime_bridge_delivery_gate
+      - author_visual_and_scientific_review
+    target_route:
+      - blueprint_gate
+      - worker_a_structured_scientific_decision
+      - schema_validation
+      - policy_resolution
+      - deterministic_panel_rendering
+      - deterministic_figure_composition
+      - panel_figure_and_manuscript_consistency_qc
+      - author_visual_and_scientific_review
+    required_invariants:
+      - no_unregistered_or_untraceable_source_data
+      - no_agent_authored_layout_coordinates
+      - no_agent_owned_font_colour_line_width_or_panel_spacing
+      - manuscript_visual_semantics_are_project_wide
+      - no_automatic_scientific_claim_or_author_approval
+    note: >-
+      The target route is architectural intent, not implemented capability.
+      Until PanelSpec, FigureSpec, the renderer/composer and policy resolver exist,
+      the current exporter/QC route remains in force and is explicitly transitional.
+  - id: scientific_review
+    status: role_defined_runtime_dispatch_external
+    purpose: Produce an independent scientific review report without editing the manuscript.
+    stages:
+      - id: freeze_review_scope
+        actor: antigravity
+        mode: control
+        required: true
+        gate: exact_manuscript_version_and_review_scope_are_pinned
+      - id: independent_review
+        actor: worker_b
+        mode: agent
+        required: true
+        gate: report_contains_evidence_linked_findings_and_unavailable_material
+      - id: integrate_review_findings
+        actor: worker_a
+        mode: agent
+        required: false
+        when: author_requests_revision_based_on_review_findings
+        gate: only_author_selected_findings_are_integrated
+  - id: journal_compliance
+    status: role_defined_runtime_dispatch_external
+    purpose: Audit non-scientific requirements for the exact journal, article type and submission stage.
+    stages:
+      - id: resolve_official_requirements
+        actor: worker_c
+        mode: agent
+        required: true
+        gate: exact_applicable_official_sources_and_retrieval_details_are_recorded
+      - id: audit_submission_package
+        actor: worker_c
+        mode: agent
+        required: true
+        gate: every_applicable_requirement_has_a_verification_status
+      - id: author_resolves_open_items
+        actor: author
+        mode: author
+        required: false
+        when: required_author_information_or_permission_is_missing
+        gate: decisions_are_recorded_and_audit_is_rerun
+  - id: submission_preparation
+    status: partially_enforced
+    purpose: Prepare and audit a submission package; external submission itself is a separate author action.
+    stages:
+      - id: assemble_candidate_package
+        actor: opencode
+        mode: deterministic
+        required: true
+        gate: package_manifest_and_file_hashes_are_complete
+      - id: journal_compliance_audit
+        actor: worker_c
+        mode: agent
+        required: true
+        gate: no_unresolved_mandatory_journal_requirement_is_reported_as_pass
+      - id: author_final_release
+        actor: author
+        mode: author
+        required: true
+        gate: explicit_author_release_approval_exists
+    prohibited_actions:
+      - submit_without_explicit_author_instruction
+      - auto_purchase_or_pay_for_submission_services
+  - id: full_project_review
+    status: design_defined
+    purpose: Review a specified project snapshot without implying project completion.
+    stages:
+      - id: freeze_project_snapshot
+        actor: antigravity
+        mode: control
+        required: true
+        gate: scope_and_snapshot_are_pinned
+      - id: deterministic_integrity_audit
+        actor: opencode
+        mode: deterministic
+        required: true
+        gate: registry_hash_dependency_and_file_checks_are_reported
+      - id: scientific_review
+        actor: worker_b
+        mode: agent
+        required: false
+        when: explicitly_requested_by_author
+        gate: review_report_is_tied_to_the_frozen_snapshot
+      - id: journal_review
+        actor: worker_c
+        mode: agent
+        required: false
+        when: explicitly_requested_by_author
+        gate: exact_journal_and_stage_are_known
+  - id: classify_or_block
+    status: active_guard
+    purpose: Prevent an unclassified generic task from becoming an unrestricted worker dispatch.
+    stages:
+      - id: map_to_supported_task
+        actor: antigravity
+        mode: control
+        required: true
+        gate: request_is_mapped_to_an_existing_task_type_or_marked_blocked
+      - id: author_clarification_when_needed
+        actor: author
+        mode: author
+        required: false
+        when: no_safe_existing_task_type_matches
+        gate: new_or_reframed_scope_is_explicitly_recorded
+task_routes:
+  project_initialization: project_setup
+  register_new_material: data_intake
+  data_triage: data_triage
+  data_analysis: scientific_analysis
+  data_comparison: scientific_analysis
+  draft_section: manuscript_writing
+  revise_section: manuscript_writing
+  replace_evidence: manuscript_writing
+  update_figure_table: figure_table_update
+  update_claims: manuscript_writing
+  integrate_changes: manuscript_writing
+  manuscript_blueprint: manuscript_blueprint
+  scientific_review: scientific_review
+  journal_compliance: journal_compliance
+  submission_preparation: submission_preparation
+  full_project_review: full_project_review
+  other: classify_or_block
+global_invariants:
+  - deterministic_work_precedes_model_interpretation
+  - agent_decisions_are_limited_to_registered_contracts
+  - no_agent_may_reassign_component_responsibility
+  - no_agent_may_create_or_skip_mandatory_workflow_stages
+  - original_as_received_files_are_immutable
+  - no_fabricated_data_methods_statistics_or_references
+  - exclusions_require_author_or_preapproved_study_rule
+  - author_approval_is_required_at_defined_gates
+  - worker_a_is_the_only_manuscript_content_writer
+  - worker_b_and_worker_c_are_report_only
+  - existing_worker_manager_remains_the_only_worker_scheduler
+  - no_external_submission_without_explicit_author_release

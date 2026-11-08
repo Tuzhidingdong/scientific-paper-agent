@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/component_registry.schema.json",
+  "title": "SMAF Static Component Registry",
+  "type": "object",
+  "required": [
+    "registry_version",
+    "authority",
+    "change_policy",
+    "agent_can_reassign_responsibilities",
+    "principles",
+    "layers",
+    "components"
+  ],
+  "properties": {
+    "registry_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "authority": {
+      "const": "design_time_static"
+    },
+    "change_policy": {
+      "const": "human_maintained_only"
+    },
+    "agent_can_reassign_responsibilities": {
+      "const": false
+    },
+    "purpose": {
+      "type": "string"
+    },
+    "principles": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    },
+    "layers": {
+      "type": "array",
+      "minItems": 5,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "order",
+          "purpose",
+          "runtime_agent_may_reassign"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "order": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "runtime_agent_may_reassign": {
+            "const": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "components": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "layer",
+          "type",
+          "sources",
+          "status",
+          "owner",
+          "decision_authority",
+          "owns",
+          "must_not"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "layer": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "machine_registry",
+              "global_instruction",
+              "runtime_role",
+              "skill",
+              "deterministic_gateway",
+              "external_scheduler",
+              "worker_contract",
+              "schema_registry",
+              "policy_registry",
+              "external_rule_profiles",
+              "execution_runtime",
+              "deterministic_composer",
+              "deterministic_renderer_and_validator",
+              "validator"
+            ]
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "enum": [
+              "active",
+              "partial",
+              "planned",
+              "external"
+            ]
+          },
+          "owner": {
+            "type": "string"
+          },
+          "decision_authority": {
+            "enum": [
+              "system_design",
+              "orchestrator_within_registry",
+              "worker_within_contract",
+              "deterministic_code",
+              "external_scheduler"
+            ]
+          },
+          "owns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "must_not": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

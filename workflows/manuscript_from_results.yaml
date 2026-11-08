@@ -1,6 +1,6 @@
 workflow_id: manuscript_project
 name: Iterative Manuscript Project Workflow
-version: 0.6.0
+version: 0.7.0\nauthority: descriptive_reference_only\ncanonical_task_registry: architecture/task_workflow_registry.yaml\narchitecture_governance: docs/architecture_governance.md\nroute_authority_note: >-\n  This file documents the broad project lifecycle. It is not an independent\n  authority for task routing, component ownership, or rule precedence. If any\n  route or role description conflicts, the canonical architecture registries govern.
 purpose: >-
   Maintain a long-lived, evidence-grounded manuscript project that supports
   incremental data intake, partial analysis, partial drafting, repeated revision,
@@ -21,6 +21,7 @@ project_model:
   project_completion_is_not_implied_by_task_completion: true
   full_manuscript_rewrite_requires_explicit_scope: true
   submission_requires_explicit_author_instruction_and_final_approval: true
+# Role names below are descriptive. Canonical component ownership is defined in architecture/component_registry.yaml.
 roles:
   orchestrator: antigravity
   data_engineering: opencode_local_execution
@@ -56,6 +57,7 @@ execution_policy:
   auto_prepare_submission: false
   require_author_approved_blueprint_for_writing: true
   blueprint_decisions_are_author_only: true
+# This list is retained for workflow readability; tests enforce exact parity with the canonical task registry.
 change_request_types:
   - project_initialization
   - register_new_material

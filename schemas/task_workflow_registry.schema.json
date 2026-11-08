@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/task_workflow_registry.schema.json",
+  "title": "SMAF Static Task Workflow Registry",
+  "type": "object",
+  "required": [
+    "registry_version",
+    "authority",
+    "change_policy",
+    "agent_can_create_or_skip_stages",
+    "change_request_types",
+    "workflows",
+    "task_routes",
+    "global_invariants"
+  ],
+  "properties": {
+    "registry_version": {
+      "type": "string"
+    },
+    "authority": {
+      "const": "design_time_static"
+    },
+    "change_policy": {
+      "const": "human_maintained_only"
+    },
+    "agent_can_create_or_skip_stages": {
+      "const": false
+    },
+    "purpose": {
+      "type": "string"
+    },
+    "change_request_types": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    },
+    "workflows": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "purpose",
+          "stages"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "partially_enforced",
+              "transitional_legacy_route",
+              "role_defined_runtime_dispatch_external",
+              "design_defined",
+              "active_guard"
+            ]
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "stages": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "actor",
+                "mode",
+                "required",
+                "gate"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "actor": {
+                  "type": "string"
+                },
+                "mode": {
+                  "enum": [
+                    "control",
+                    "deterministic",
+                    "agent",
+                    "author"
+                  ]
+                },
+                "required": {
+                  "type": "boolean"
+                },
+                "when": {
+                  "type": "string"
+                },
+                "gate": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "current_route": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "target_route": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required_invariants": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "prohibited_actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "task_routes": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "global_invariants": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false
+}

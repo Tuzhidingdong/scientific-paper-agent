@@ -1,0 +1,101 @@
+registry_version: "1.0"
+authority: design_time_static
+change_policy: human_maintained_only
+agent_may_relax_hard_rules: false
+purpose: >-
+  Canonical classification, authority and conflict-resolution model for SMAF
+  rules. Numeric defaults and external journal constraints must not be copied
+  into independent Skills, bridge constants, stylesheets or renderer modules.
+rule_classes:
+  - id: core_integrity
+    precedence: 0
+    authority: non_overridable
+    examples: [no_fabrication, immutable_originals, provenance, truthful_reporting, no_silent_exclusion]
+    may_be_overridden: false
+    canonical_sources: [AGENTS.md, docs/academic_baseline.md, docs/data_governance.md]
+  - id: external_mandatory
+    precedence: 1
+    authority: verified_external_source
+    examples: [journal_artwork_dimensions, mandatory_formats, mandatory_declarations, article_type_limits]
+    may_be_overridden: false
+    canonical_sources: [publisher_guides/source_registry.yaml, publisher_guides/journals/]
+    applicability_required: true
+  - id: author_project_decision
+    precedence: 2
+    authority: author_approved
+    examples: [manuscript_visual_registry, semantic_series_mapping, author_selected_figure_plan, documented_study_rules]
+    may_be_overridden: true
+    change_requires: explicit_author_decision_and_versioned_record
+  - id: framework_default
+    precedence: 3
+    authority: framework_default
+    examples: [default_font, default_font_size, default_panel_gap, default_palette, default_canvas_profile]
+    may_be_overridden: true
+    change_requires: resolved_policy_and_profile_snapshot
+  - id: agent_decision
+    precedence: 4
+    authority: constrained_agent_choice
+    examples: [chart_type_from_enum, layout_template_from_enum, supported_data_transform, panel_order_proposal]
+    may_be_overridden: false
+    limits: [must_match_schema_enum, must_satisfy_all_higher_constraints, must_include_rationale_for_scientific_choices]
+source_specificity:
+  order:
+    - exact_journal_article_type_submission_stage
+    - exact_journal
+    - publisher_wide_official_requirement
+    - cross_publisher_framework_default
+  tie_rule: >-
+    Two applicable official sources at the same specificity that impose
+    incompatible mandatory requirements produce SOURCE_CONFLICT. Do not guess
+    which one is current or silently select one.
+resolution:
+  algorithm:
+    - Identify the property or constraint and the exact output/task to which it applies.
+    - Verify source authority, retrieval state, applicability, article type and submission stage.
+    - Apply non-overridable core integrity constraints first.
+    - Resolve applicable official journal requirements using source specificity.
+    - Resolve author-approved project settings within the remaining permitted space.
+    - Apply SMAF defaults only where no higher-authority rule specifies or constrains the property.
+    - Accept an Agent choice only when it is a registered option satisfying every higher-level constraint.
+    - For numeric ranges, use the intersection of applicable ranges; use the configured default only when it lies inside that intersection.
+    - For finite option sets, use the intersection of allowed sets; an empty intersection is unsatisfiable.
+    - Emit one immutable effective-policy snapshot and pass its ID/hash to every downstream renderer, composer and validator.
+  default_override: >-
+    A higher-authority value or range may override a framework default without
+    a conflict. Record the selected value and the rule that determined it.
+  author_deviation: >-
+    An author may request an explicitly non-compliant draft for review, but this
+    does not waive a mandatory external requirement or permit the package to
+    receive a compliance PASS.
+  no_silent_fallback: true
+conflict_outcomes:
+  - id: RESOLVED
+    action: continue
+  - id: OVERRIDDEN_DEFAULT
+    action: continue_and_record
+  - id: SOURCE_CONFLICT
+    action: stop_and_report_sources
+  - id: POLICY_CONFLICT
+    action: stop_and_report_incompatible_mandatory_rules
+  - id: UNSATISFIABLE_CONSTRAINTS
+    action: stop_and_provide_minimal_conflict_set
+  - id: NEEDS_SOURCE_VERIFICATION
+    action: stop_compliance_claim
+  - id: NEEDS_AUTHOR_DECISION
+    action: stop_affected_operation
+  - id: UNSUPPORTED_OPERATION
+    action: stop_and_request_framework_extension
+effective_policy_requirements:
+  must_include:
+    - policy_id
+    - registry_versions
+    - applicable_rule_ids
+    - resolved_values
+    - source_verification_state
+    - resolution_outcomes
+    - canonical_input_hashes
+  consumers:
+    - renderer
+    - composer
+    - quality_control
+    - runtime_bridge

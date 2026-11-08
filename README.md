@@ -31,6 +31,17 @@ Task completion does not close a manuscript project, imply that the paper is com
 
 See docs/iterative_project_workflow.md and .agents/skills/manuscript-project-management/SKILL.md.
 
+## Architecture governance
+
+SMAF uses a **human-designed, static architecture**. Runtime Agents do not divide work, choose their own collaborators or create workflow routes. Component ownership, task routes and rule authority are fixed in machine-readable registries and checked by CI:
+
+- [Architecture Governance](docs/architecture_governance.md)
+- [Component Registry](architecture/component_registry.yaml)
+- [Task Workflow Registry](architecture/task_workflow_registry.yaml)
+- [Rule Authority Registry](policies/rule_authority.yaml)
+
+Each Change Request type maps to a predefined route. Agent autonomy is limited to scientific/semantic decisions declared in the relevant contract. The registries distinguish implemented, partially enforced, legacy and planned capabilities; a design declaration is not evidence of runtime enforcement.
+
 ## Architecture
 
 | Role | Responsibility |
@@ -42,7 +53,7 @@ See docs/iterative_project_workflow.md and .agents/skills/manuscript-project-man
 | **Worker C — Journal Compliance Editor** | Journal-specific official formatting/submission audit when requested; reports only |
 | **Python tools** | Deterministic inventory, hashes, schemas, graph updates, lifecycle events and mechanical checks |
 
-The existing Worker Manager remains the execution backend. SMAF does not create a parallel job/session database.
+The existing Worker Manager remains the execution backend. SMAF does not create a parallel job/session database. Agent responsibilities and routing are fixed by the architecture registries, not negotiated by Agents.
 
 ## Communication and runtime routing
 
@@ -129,7 +140,7 @@ External readers remain optional and are not installed automatically. The existe
 
 - .agents/skills/ — project management, manuscript logic design, scientific data ingestion, analysis/writing and review skills.
 - agents/ — role definitions.
-- workflows/ — request-scoped manuscript project workflow.
+- architecture/ — design-time component and task workflow registries.\n- policies/ — rule authority and conflict-resolution registry.\n- workflows/ — descriptive end-to-end manuscript lifecycle reference.
 - schemas/ — contracts for project, data, change requests, handoffs, evidence, claims, review, compliance and tool/format registries.
 - integrations/ — third-party tool and file-format routing registries.
 - src/smaf/project/ — append-only data registry, project snapshots, Change Requests and dependency graph.

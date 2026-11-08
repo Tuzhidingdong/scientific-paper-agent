@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/rule_authority.schema.json",
+  "title": "SMAF Rule Authority and Conflict Registry",
+  "type": "object",
+  "required": [
+    "registry_version",
+    "authority",
+    "change_policy",
+    "agent_may_relax_hard_rules",
+    "rule_classes",
+    "source_specificity",
+    "resolution",
+    "conflict_outcomes",
+    "effective_policy_requirements"
+  ],
+  "properties": {
+    "registry_version": {
+      "type": "string"
+    },
+    "authority": {
+      "const": "design_time_static"
+    },
+    "change_policy": {
+      "const": "human_maintained_only"
+    },
+    "agent_may_relax_hard_rules": {
+      "const": false
+    },
+    "purpose": {
+      "type": "string"
+    },
+    "rule_classes": {
+      "type": "array",
+      "minItems": 5,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "precedence",
+          "authority",
+          "examples",
+          "may_be_overridden"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "precedence": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "authority": {
+            "type": "string"
+          },
+          "examples": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "may_be_overridden": {
+            "type": "boolean"
+          },
+          "canonical_sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "applicability_required": {
+            "type": "boolean"
+          },
+          "change_requires": {
+            "type": "string"
+          },
+          "limits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "source_specificity": {
+      "type": "object",
+      "required": [
+        "order",
+        "tie_rule"
+      ],
+      "properties": {
+        "order": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "tie_rule": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "resolution": {
+      "type": "object",
+      "required": [
+        "algorithm",
+        "default_override",
+        "author_deviation",
+        "no_silent_fallback"
+      ],
+      "properties": {
+        "algorithm": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "default_override": {
+          "type": "string"
+        },
+        "author_deviation": {
+          "type": "string"
+        },
+        "no_silent_fallback": {
+          "const": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "conflict_outcomes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "action"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "effective_policy_requirements": {
+      "type": "object",
+      "required": [
+        "must_include",
+        "consumers"
+      ],
+      "properties": {
+        "must_include": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "consumers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,220 @@
+registry_version: "1.0"
+authority: design_time_static
+change_policy: human_maintained_only
+agent_can_reassign_responsibilities: false
+purpose: >-
+  Canonical ownership map for SMAF components. This registry is designed and
+  versioned by maintainers; agents may follow it and propose changes, but may
+  not reinterpret, extend, or rewrite component responsibilities at runtime.
+principles:
+  - deterministic_first
+  - constrained_intelligence
+  - single_source_of_truth
+  - fail_explicitly
+  - human_authority
+layers:
+  - id: architecture_definition
+    order: 0
+    purpose: Define fixed components, roles, routes, authorities, and invariants before execution.
+    runtime_agent_may_reassign: false
+  - id: workflow_control
+    order: 1
+    purpose: Classify requests into predefined task types and execute their registered routes.
+    runtime_agent_may_reassign: false
+  - id: constrained_decision
+    order: 2
+    purpose: Make only the semantic and scientific decisions assigned to a worker contract.
+    runtime_agent_may_reassign: false
+  - id: contracts_and_policies
+    order: 3
+    purpose: Validate data structures, applicable rules, permissions, and effective configurations.
+    runtime_agent_may_reassign: false
+  - id: deterministic_execution
+    order: 4
+    purpose: Perform reproducible file, data, calculation, composition, rendering, and validation operations.
+    runtime_agent_may_reassign: false
+components:
+  - id: architecture_registry
+    layer: architecture_definition
+    type: machine_registry
+    sources: [architecture/component_registry.yaml, architecture/task_workflow_registry.yaml, policies/rule_authority.yaml]
+    status: active
+    owner: human_maintainers
+    decision_authority: system_design
+    owns: [fixed_component_responsibilities, static_workflow_routes, rule_authority_model]
+    must_not: [runtime_task_execution, scientific_interpretation]
+  - id: agent_entry_contract
+    layer: architecture_definition
+    type: global_instruction
+    sources: [AGENTS.md]
+    status: active
+    owner: human_maintainers
+    decision_authority: system_design
+    owns: [global_agent_invariants, role_boundaries, mandatory_registry_lookup]
+    must_not: [duplicate_full_skill_procedures, invent_new_workflow_routes]
+  - id: workflow_orchestrator
+    layer: workflow_control
+    type: runtime_role
+    sources: [AGENTS.md, docs/runtime_bridge.md]
+    status: active
+    owner: antigravity
+    decision_authority: orchestrator_within_registry
+    owns: [request_scope, task_type_classification, workflow_invocation, integration, author_gate_coordination]
+    must_not: [reassign_component_ownership, skip_mandatory_stages, replace_deterministic_tools_with_model_calls]
+  - id: project_management_skill
+    layer: workflow_control
+    type: skill
+    sources: [.agents/skills/manuscript-project-management/SKILL.md, src/smaf/project/state.py, src/smaf/project/dependencies.py]
+    status: active
+    owner: antigravity
+    decision_authority: orchestrator_within_registry
+    owns: [project_resume, change_request_lifecycle, dependency_impact_coordination, task_scope]
+    must_not: [scientific_story_design, figure_rendering_rules, journal_rule_authoring]
+  - id: runtime_bridge
+    layer: workflow_control
+    type: deterministic_gateway
+    sources: [src/smaf/runtime/bridge.py, docs/runtime_bridge.md, schemas/handoff_request.schema.json, schemas/handoff_result.schema.json]
+    status: partial
+    owner: python
+    decision_authority: deterministic_code
+    owns: [handoff_contract_validation, role_output_permissions, file_containment, output_hash_validation, implemented_blueprint_and_figure_gates]
+    must_not: [launch_worker_manager_jobs, infer_scientific_scope, replace_the_worker_manager_scheduler]
+  - id: worker_manager
+    layer: workflow_control
+    type: external_scheduler
+    sources: [docs/runtime_bridge.md, AGENTS.md]
+    status: external
+    owner: existing_worker_manager
+    decision_authority: external_scheduler
+    owns: [worker_a_b_c_job_start_and_wait]
+    must_not: [scientific_decision, project_policy_definition, duplicate_smaf_job_database]
+  - id: data_ingestion_skill
+    layer: constrained_decision
+    type: skill
+    sources: [.agents/skills/scientific-data-ingestion/SKILL.md, src/smaf/ingestion/inventory.py, src/smaf/ingestion/cache.py, src/smaf/ingestion/openreadout.py]
+    status: active
+    owner: opencode
+    decision_authority: worker_within_contract
+    owns: [source_intake_procedure, reader_selection_within_registered_tool_registry, unsupported_format_escalation]
+    must_not: [modify_original_inputs, invent_binary_parsers, decide_scientific_data_exclusion]
+  - id: manuscript_logic_skill
+    layer: constrained_decision
+    type: skill
+    sources: [.agents/skills/manuscript-logic-design/SKILL.md, schemas/manuscript_blueprint.schema.json, src/smaf/project/blueprint.py]
+    status: active
+    owner: worker_a
+    decision_authority: worker_within_contract
+    owns: [research_narrative_proposal, evidence_to_claim_mapping, section_and_figure_planning]
+    must_not: [write_prose_during_blueprint_stage, bypass_author_approval, implement_figure_renderers]
+  - id: scientific_analysis_writing_skill
+    layer: constrained_decision
+    type: skill
+    sources: [.agents/skills/scientific-analysis-writing/SKILL.md, schemas/manuscript_content_package.schema.json, docs/manuscript_content_contract.md]
+    status: active
+    owner: worker_a
+    decision_authority: worker_within_contract
+    owns: [scientific_interpretation, literature_synthesis, scoped_manuscript_content]
+    must_not: [invent_evidence, modify_original_data, format_final_docx_directly, reassign_workflow_routes]
+  - id: figure_production_skill
+    layer: constrained_decision
+    type: skill
+    sources: []
+    status: planned
+    owner: worker_a
+    decision_authority: worker_within_contract
+    owns: [structured_scientific_figure_decisions_only]
+    must_not: [write_arbitrary_plotting_code, override_visual_registry, place_panels_manually, bypass_policy_resolver]
+    note: >-
+      This component is not implemented yet. Until its contracts and renderer
+      pipeline are built, the existing legacy Matplotlib exporter and Bridge
+      gate remain the only supported publication-figure delivery route.
+  - id: worker_a_role
+    layer: constrained_decision
+    type: worker_contract
+    sources: [agents/worker-a-scientific-analyst-writer.md]
+    status: active
+    owner: worker_a
+    decision_authority: worker_within_contract
+    owns: [scientific_analysis, interpretation, literature, manuscript_content_writes]
+    must_not: [write_during_blueprint_planning, bypass_python_for_deterministic_tasks, edit_unrequested_content]
+  - id: worker_b_role
+    layer: constrained_decision
+    type: worker_contract
+    sources: [agents/worker-b-critical-reviewer.md, .agents/skills/independent-scientific-review/SKILL.md]
+    status: active
+    owner: worker_b
+    decision_authority: worker_within_contract
+    owns: [independent_scientific_review_reports]
+    must_not: [edit_manuscript_content, perform_journal_compliance]
+  - id: worker_c_role
+    layer: constrained_decision
+    type: worker_contract
+    sources: [agents/worker-c-journal-compliance-editor.md, .agents/skills/journal-compliance/SKILL.md]
+    status: active
+    owner: worker_c
+    decision_authority: worker_within_contract
+    owns: [current_official_journal_compliance_reports]
+    must_not: [judge_scientific_validity, edit_scientific_content, assess_ai_use_or_disclosure]
+  - id: schema_contracts
+    layer: contracts_and_policies
+    type: schema_registry
+    sources: [schemas/]
+    status: active
+    owner: human_maintainers
+    decision_authority: system_design
+    owns: [machine_readable_input_output_shapes, enum_domains, structural_validation]
+    must_not: [scientific_semantic_truth, runtime_scheduling]
+  - id: rule_authority_registry
+    layer: contracts_and_policies
+    type: policy_registry
+    sources: [policies/rule_authority.yaml, docs/academic_baseline.md, publisher_guides/]
+    status: active
+    owner: human_maintainers
+    decision_authority: system_design
+    owns: [rule_classes, precedence, source_applicability, conflict_outcomes]
+    must_not: [invent_external_requirements, silently_relax_mandatory_rules]
+  - id: journal_profile_registry
+    layer: contracts_and_policies
+    type: external_rule_profiles
+    sources: [schemas/journal_profile.schema.json, publisher_guides/journals/]
+    status: active
+    owner: worker_c_for_audit_human_maintainers_for_profile
+    decision_authority: worker_within_contract
+    owns: [journal_specific_rule_evidence_and_applicability]
+    must_not: [treat_unverified_profiles_as_enforced_numeric_limits, override_core_integrity]
+  - id: deterministic_local_execution
+    layer: deterministic_execution
+    type: execution_runtime
+    sources: [src/smaf/ingestion/, src/smaf/project/, src/smaf/manuscript/, src/smaf/figures/]
+    status: active
+    owner: opencode_and_python
+    decision_authority: deterministic_code
+    owns: [hashing, inventory, parsing, numeric_processing, schema_validation, docx_composition, figure_export_and_qc]
+    must_not: [infer_scientific_meaning_without_authorized_model_decision, fabricate_missing_values]
+  - id: manuscript_docx_composer
+    layer: deterministic_execution
+    type: deterministic_composer
+    sources: [src/smaf/manuscript/composer.py, templates/manuscript_templates/]
+    status: active
+    owner: python
+    decision_authority: deterministic_code
+    owns: [template_based_docx_composition, template_conformance_checks]
+    must_not: [rewrite_scientific_content, invent_missing_components, own_template_style_definitions]
+  - id: legacy_figure_export_qc
+    layer: deterministic_execution
+    type: deterministic_renderer_and_validator
+    sources: [src/smaf/figures/quality.py, styles/smaf_publication.mplstyle, docs/scientific_figure_standard.md, docs/scientific_figure_qc.md]
+    status: partial
+    owner: python
+    decision_authority: deterministic_code
+    owns: [current_matplotlib_appearance_checks, publication_file_exports,_provenance_bundle_qc]
+    must_not: [claim_full_layout_validation, infer_scientific_correctness, replace_future_panel_and_figure_composer]
+  - id: python_quality_gates
+    layer: deterministic_execution
+    type: validator
+    sources: [src/smaf/runtime/bridge.py, tests/]
+    status: partial
+    owner: python
+    decision_authority: deterministic_code
+    owns: [implemented_hard_gates_and_regression_checks]
+    must_not: [approve_scientific_claims_or_visual_quality_without_human_review]
