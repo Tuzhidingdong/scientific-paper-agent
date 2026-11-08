@@ -54,3 +54,10 @@ Crossref is one DOI registration agency, not the universal DOI authority for all
 - The report records whether each result came from \`network\`, \`cache\`, or \`not_attempted\`.
 - The optional \`mailto\` value is sent to Crossref only when provided by the author or the environment variable.
 - Reference records remain append-only; corrections require a new Reference ID and a revised manuscript package/DOCX with new Passage IDs.
+
+
+## Post-publication updates, corrections and retractions
+
+For DOI-bearing References, inspect `update_status` and `update_notices` in each `smaf-reference-verify` result. Crossref exposes update relationships, including publisher- and Retraction Watch-sourced retractions. The report preserves the linked notice DOI, update type, source and update date when supplied. A retraction or expression of concern is a high-priority review item; a correction notice must be read to decide whether it affects the specific claim.
+
+`no_update_recorded` means only that the queried Crossref response contained no `update-to` notice. It is **not** a clearance verdict: Crossref records can be incomplete, other registration agencies may hold the DOI, and notices may not have been deposited or linked. Always inspect the publisher's Crossmark/update page and available original-source notices when the claim is important. The tool does not automatically change Reference verification status or exclude a source.

@@ -88,6 +88,55 @@ def _metadata(message: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _update_notices(message: dict[str, Any]) -> list[dict[str, Any]]:
+    """Extract Crossref/Retraction Watch post-publication update notices."""
+    notices = message.get("update-to", [])
+    if not isinstance(notices, list):
+        return []
+    result: list[dict[str, Any]] = []
+    seen: set[tuple[str, str, str]] = set()
+    for item in notices:
+        if not isinstance(item, dict):
+            continue
+        doi = _first(item.get("DOI"))
+        update_type = _first(item.get("type"))
+        source = _first(item.get("source"))
+        if not doi or not update_type:
+            continue
+        key = (_doi_key(doi), update_type.casefold(), (source or "").casefold())
+        if key in seen:
+            continue
+        seen.add(key)
+        updated = item.get("updated")
+        date_time = _first(updated.get("date-time")) if isinstance(updated, dict) else None
+        result.append({
+            "doi": doi,
+            "type": update_type.casefold().replace("-", "_"),
+            "label": _first(item.get("label")),
+            "source": source,
+            "updated_at": date_time,
+            "record_id": item.get("record-id") if isinstance(item.get("record-id"), int) else None,
+        })
+    return result
+
+
+def _update_status(notices: list[dict[str, Any]]) -> str:
+    types = {item["type"] for item in notices}
+    if "retraction" in types:
+        return "retraction_notice_found"
+    if "partial_retraction" in types:
+        return "partial_retraction_notice_found"
+    if "expression_of_concern" in types:
+        return "expression_of_concern_found"
+    if types & {"correction", "corrigendum", "erratum", "addendum", "clarification"}:
+        return "correction_notice_found"
+    if types & {"withdrawal", "removal"}:
+        return "withdrawal_notice_found"
+    if notices:
+        return "other_update_found"
+    return "no_update_recorded"
+
+
 def _author_families(author: Any) -> set[str]:
     if not isinstance(author, str) or not author.strip():
         return set()
@@ -267,6 +316,8 @@ class CrossrefMetadataVerifier:
             "retrieved_at": None,
             "crossref_metadata": None,
             "field_checks": [],
+            "update_notices": [],
+            "update_status": "not_checked",
         }
         if not isinstance(doi, str) or not doi.strip():
             return {
@@ -298,6 +349,8 @@ class CrossrefMetadataVerifier:
                 "message": "Crossref returned HTTP 200 without a valid message object.",
             }
         metadata = _metadata(message)
+        notices = _update_notices(message)
+        update_status = _update_status(notices)
         checks = self._compare(record, metadata)
         results = {item["result"] for item in checks}
         title_result = next(item["result"] for item in checks if item["field"] == "title")
@@ -311,9 +364,19 @@ class CrossrefMetadataVerifier:
         else:
             outcome = "metadata_partial"
             note = "The DOI resolves in Crossref but title/year coverage is incomplete; manual verification remains necessary."
+        if update_status == "no_update_recorded":
+            note += " No update notice is present in this Crossref response; this is not proof that no correction or retraction exists elsewhere."
+        elif update_status in {
+            "retraction_notice_found", "partial_retraction_notice_found",
+            "expression_of_concern_found", "withdrawal_notice_found",
+        }:
+            note += f" IMPORTANT: Crossref reports {update_status}; inspect the linked notice and original source before relying on this work."
+        elif update_status == "correction_notice_found":
+            note += " Crossref reports a correction/update notice; inspect the linked notice to determine its effect on the cited statement."
         return {
             **common, "outcome": outcome, "crossref_metadata": metadata,
-            "field_checks": checks, "message": note,
+            "field_checks": checks, "update_notices": notices,
+            "update_status": update_status, "message": note,
         }
 
     def verify_records(self, records: list[dict[str, Any]]) -> dict[str, Any]:

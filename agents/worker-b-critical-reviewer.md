@@ -28,3 +28,7 @@ Do not edit manuscript files. Do not perform journal-format checks. Do not inven
 
 ## Runtime handoff
 When assigned through a SMAF handoff, read the exact snapshot/version and scope in the task packet. Return one result with smaf-bridge complete and output kind review_report (or other for a non-report attachment). Never return manuscript_content, edit manuscript files, or report estimated token usage.
+
+## Literature update-status review
+
+Worker B must inspect any available Crossref `update-to` notices for DOI-bearing sources, including Retraction Watch-sourced notices. Report the notice DOI/type/source and state whether it changes the evidential status of the particular claim. A metadata match is not a source-support verdict, and `no_update_recorded` is not proof that no correction/retraction exists. Inspect publisher update pages when needed and list inaccessible notices under unavailable evidence.

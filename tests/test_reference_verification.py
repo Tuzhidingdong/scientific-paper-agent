@@ -34,6 +34,7 @@ def _payload():
         "container-title": ["Journal of Tests"],
         "volume": "12", "issue": "3", "page": "101-110",
         "type": "journal-article",
+        "update-to": [],
     }}
 
 
@@ -98,3 +99,59 @@ def test_reference_without_doi_does_not_call_crossref(tmp_path: Path):
     result = verifier.verify_one(_record(doi=None))
     assert result["outcome"] == "not_checked_no_doi"
     assert result["lookup_source"] == "not_attempted"
+
+
+def test_crossref_retraction_notice_is_flagged_and_linked(tmp_path: Path):
+    payload = _payload()
+    payload["message"]["update-to"] = [
+        {
+            "DOI": "10.1177/17588359231172420",
+            "type": "retraction",
+            "source": "retraction-watch",
+            "label": "Retraction",
+            "updated": {"date-time": "2023-04-22T00:00:00Z"},
+            "record-id": 44124,
+        },
+        {
+            "DOI": "10.1177/17588359231172420",
+            "type": "retraction",
+            "source": "publisher",
+            "label": "Retraction",
+        },
+    ]
+    verifier = CrossrefMetadataVerifier(
+        tmp_path, fetcher=lambda doi, **kwargs: (200, payload, None),
+        request_interval_seconds=0,
+    )
+    record = _record(verification_status="unverified")
+    result = verifier.verify_one(record)
+    assert result["update_status"] == "retraction_notice_found"
+    assert len(result["update_notices"]) == 2
+    assert {item["source"] for item in result["update_notices"]} == {"publisher", "retraction-watch"}
+    assert "IMPORTANT" in result["message"]
+    assert record["verification_status"] == "unverified"
+
+
+def test_crossref_correction_notice_is_separate_from_metadata_match(tmp_path: Path):
+    payload = _payload()
+    payload["message"]["update-to"] = [
+        {"DOI": "10.1000/correction", "type": "correction", "source": "publisher", "label": "Correction"}
+    ]
+    verifier = CrossrefMetadataVerifier(
+        tmp_path, fetcher=lambda doi, **kwargs: (200, payload, None),
+        request_interval_seconds=0,
+    )
+    result = verifier.verify_one(_record())
+    assert result["outcome"] == "metadata_consistent"
+    assert result["update_status"] == "correction_notice_found"
+    assert result["update_notices"][0]["doi"] == "10.1000/correction"
+
+
+def test_no_update_recorded_is_not_a_clearance_verdict(tmp_path: Path):
+    verifier = CrossrefMetadataVerifier(
+        tmp_path, fetcher=lambda doi, **kwargs: (200, _payload(), None),
+        request_interval_seconds=0,
+    )
+    result = verifier.verify_one(_record())
+    assert result["update_status"] == "no_update_recorded"
+    assert "not proof" in result["message"]

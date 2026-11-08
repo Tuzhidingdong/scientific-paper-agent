@@ -49,7 +49,9 @@
           "field_checks",
           "outcome",
           "lookup_source",
-          "message"
+          "message",
+          "update_notices",
+          "update_status"
         ],
         "properties": {
           "reference_id": {
@@ -210,6 +212,65 @@
           },
           "message": {
             "type": "string"
+          },
+          "update_status": {
+            "enum": [
+              "retraction_notice_found",
+              "partial_retraction_notice_found",
+              "expression_of_concern_found",
+              "correction_notice_found",
+              "withdrawal_notice_found",
+              "other_update_found",
+              "no_update_recorded",
+              "not_checked"
+            ]
+          },
+          "update_notices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "doi",
+                "type",
+                "label",
+                "source",
+                "updated_at",
+                "record_id"
+              ],
+              "properties": {
+                "doi": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "record_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
           }
         },
         "additionalProperties": false
