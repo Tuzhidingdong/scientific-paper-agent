@@ -1065,7 +1065,8 @@ class GateEvaluatorRegistry:
                 visited.add(current)
                 descendants.add(current)
                 frontier.extend(sorted(adjacency.get(current, ())))
-        expected_stale = descendants - claimed_changed
+        dependency_impact = descendants - output_artifact_ids
+        expected_stale = dependency_impact - claimed_changed
         # A node that was stale earlier in this Change Request but was later
         # recomputed and declared changed is CURRENT at the end of the request.
         claimed_stale.difference_update(claimed_changed)
@@ -1099,7 +1100,7 @@ class GateEvaluatorRegistry:
                 "registered_output_artifact_ids": sorted(artifact_ids),
                 "changed_node_ids_verified": sorted(claimed_changed),
                 "stale_node_ids_verified": sorted(expected_stale),
-                "dependency_impact_count": len(descendants),
+                "dependency_impact_count": len(dependency_impact),
                 "run_records_and_edges_verified": True,
                 "change_request_binding_verified": True,
                 "scientific_validity_assessed": False,
@@ -1109,7 +1110,7 @@ class GateEvaluatorRegistry:
                 "stale_artifact_ids": stale_artifact_ids,
                 "changed_node_ids": sorted(claimed_changed),
                 "stale_node_ids": sorted(expected_stale),
-                "dependency_impact": sorted(descendants),
+                "dependency_impact": sorted(dependency_impact),
                 "registered_run_ids": sorted(runs),
                 "output_paths": sorted(path for path in output_paths if path),
             },
