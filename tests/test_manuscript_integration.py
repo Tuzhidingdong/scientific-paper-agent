@@ -263,6 +263,113 @@ def test_literature_evidence_cannot_be_registered_without_bound_reference_and_ar
     assert not (root/"data/registry/manuscript_records/evidence/EVD-integration-001.json").exists()
 
 
+
+def _literature_review_report(artifact_id: str, artifact_hash: str):
+    return {
+        "review_id": "REV-literature-source-001",
+        "reviewer_role": "worker_b_critical_reviewer",
+        "manuscript_version": "draft-v1",
+        "overall_assessment": "The claim is traceable and the cited primary source was inspected.",
+        "major_issues": [],
+        "minor_issues": [],
+        "strengths": ["The exact source excerpt is registered."],
+        "unavailable_evidence": [],
+        "recommendation": "minor_revision",
+        "reviewed_claim_ids": ["CLM-integration-001"],
+        "literature_assessments": [{
+            "claim_id": "CLM-integration-001",
+            "evidence_id": "EVD-literature-smith2020",
+            "reference_id": "REF-smith2020",
+            "source_artifact_id": artifact_id,
+            "source_artifact_sha256": artifact_hash,
+            "assessment": "supports",
+            "source_access": "full_text",
+            "source_location": {"page": "4", "section": "Results"},
+            "quoted_text": "The conductivity increased from 12 to 18 mS cm-1 under the stated condition.",
+            "reasoning": "The excerpt reports the same measured change under the stated condition.",
+            "limitations": ["This source supports the narrow conductivity statement only."]
+        }]
+    }
+
+
+def _registered_literature_project(tmp_path: Path):
+    root, request_id, content, sidecar, _, docx = _package(tmp_path)
+    artifact_id = _attach_literature_evidence(root, content, sidecar, docx)
+    result = register_manuscript_package(
+        root, change_request_id=request_id,
+        content_relative_path="draft.manuscript.json",
+        provenance_relative_path="draft.provenance.json",
+        docx_relative_path="draft.docx",
+    )
+    evidence = json.loads(
+        (root / "data/registry/manuscript_records/evidence/EVD-literature-smith2020.json")
+        .read_text(encoding="utf-8")
+    )
+    return root, artifact_id, evidence["source"]["sha256"], result
+
+
+def test_worker_b_literature_assessment_is_bound_to_claim_reference_and_source_art(tmp_path: Path):
+    from smaf.project.review_validation import audit_review_report
+
+    root, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
+    result = audit_review_report(root, _literature_review_report(artifact_id, source_hash))
+    assert result["validation_status"] == "STRUCTURALLY_VALID"
+    assert result["literature_assessments_validated"] == 1
+    assert result["validated_reference_ids"] == ["REF-smith2020"]
+    assert result["validated_source_artifact_ids"] == [artifact_id]
+    assert result["scientific_verdict"] == "not_assessed"
+
+
+def test_worker_b_must_assess_every_reviewed_claim_literature_pair(tmp_path: Path):
+    from smaf.project.review_validation import ReviewValidationError, audit_review_report
+
+    root, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
+    report = _literature_review_report(artifact_id, source_hash)
+    report["literature_assessments"] = []
+    with pytest.raises(ReviewValidationError, match="cover every and only"):
+        audit_review_report(root, report)
+
+
+def test_worker_b_cannot_claim_full_text_support_from_abstract_only_access(tmp_path: Path):
+    from smaf.project.review_validation import ReviewValidationError, audit_review_report
+
+    root, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
+    report = _literature_review_report(artifact_id, source_hash)
+    report["literature_assessments"][0]["source_access"] = "abstract_only"
+    with pytest.raises(ReviewValidationError, match="review report violates"):
+        audit_review_report(root, report)
+
+
+def test_worker_b_quote_must_match_registered_literature_excerpt(tmp_path: Path):
+    from smaf.project.review_validation import ReviewValidationError, audit_review_report
+
+    root, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
+    report = _literature_review_report(artifact_id, source_hash)
+    report["literature_assessments"][0]["quoted_text"] = "Different source text that is not the recorded excerpt."
+    with pytest.raises(ReviewValidationError, match="review quote differs"):
+        audit_review_report(root, report)
+
+
+def test_worker_b_unavailable_source_is_reported_as_unverifiable(tmp_path: Path):
+    from smaf.project.review_validation import audit_review_report
+
+    root, artifact_id, source_hash, _ = _registered_literature_project(tmp_path)
+    report = _literature_review_report(artifact_id, source_hash)
+    item = report["literature_assessments"][0]
+    item.update({
+        "assessment": "unverifiable",
+        "source_access": "metadata_only",
+        "source_location": {},
+        "quoted_text": "",
+        "limitations": ["The source copy is registered but its full text was unavailable to the reviewer."]
+    })
+    result = audit_review_report(root, report)
+    assert result["validation_status"] == "VALID_WITH_UNVERIFIABLE_SOURCES"
+    assert result["unverifiable_pairs"] == [{
+        "claim_id": "CLM-integration-001", "evidence_id": "EVD-literature-smith2020"
+    }]
+
+
 def test_rejects_content_package_hash_mismatch_before_any_registration(tmp_path: Path):
     root, request_id, content, sidecar, _, docx = _package(tmp_path)
     content.write_text(content.read_text(encoding="utf-8").replace("increased", "decreased"), encoding="utf-8")

@@ -220,7 +220,8 @@ def register_manuscript_package(
             )
         source_doi = source.get("doi")
         reference_doi = reference.get("doi")
-        if source_doi and reference_doi and re.sub(r"^https?://(?:dx\\.)?doi\\.org/", "", source_doi, flags=re.IGNORECASE).casefold() != re.sub(r"^https?://(?:dx\\.)?doi\\.org/", "", reference_doi, flags=re.IGNORECASE).casefold():
+        from smaf.project.records import _normalise_doi
+        if reference_doi and _normalise_doi(source_doi) != _normalise_doi(reference_doi):
             raise ManuscriptIntegrationError(
                 f"literature evidence DOI differs from its Reference record: {evidence_id}"
             )

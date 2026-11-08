@@ -257,11 +257,11 @@ components:
   - id: bibliographic_reference_verification
     layer: deterministic_execution
     type: execution_runtime
-    sources: [src/smaf/project/records.py, src/smaf/project/references.py, src/smaf/project/reference_verification.py, schemas/reference_record.schema.json, schemas/reference_verification_report.schema.json]
+    sources: [src/smaf/project/records.py, src/smaf/project/references.py, src/smaf/project/reference_verification.py, src/smaf/project/review_validation.py, schemas/reference_record.schema.json, schemas/reference_verification_report.schema.json, schemas/review_report.schema.json, schemas/review_validation_report.schema.json]
     status: active
     owner: python
     decision_authority: deterministic_code
-    owns: [immutable_reference_records, structured_citation_link_validation, cached_crossref_doi_metadata_comparison, field_level_reference_audit_reports]
+    owns: [immutable_reference_records, structured_citation_link_validation, cached_crossref_doi_metadata_comparison, field_level_reference_audit_reports, worker_b_literature_assessment_link_validation]
     must_not: [overwrite_immutable_reference_records, claim_that_crossref_metadata_proves_source_support, equate_crossref_lookup_miss_with_invalid_doi]
   - id: legacy_figure_export_qc
     layer: deterministic_execution

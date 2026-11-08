@@ -250,6 +250,10 @@ gates:
     workflow_id: "scientific_review"
     stage_id: "independent_review"
     evaluator_profile: worker_evidence
+  - gate_id: "literature_assessments_are_bound_to_registered_sources_and_claims"
+    workflow_id: "scientific_review"
+    stage_id: "audit_literature_source_assessments"
+    evaluator_profile: deterministic_evidence
   - gate_id: "only_author_selected_findings_are_integrated"
     workflow_id: "scientific_review"
     stage_id: "integrate_review_findings"

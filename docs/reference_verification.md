@@ -4,7 +4,7 @@ SMAF separates three distinct questions:
 
 1. **Structural citation binding:** does each in-text citation resolve to exactly one persistent \`REF-...\` record and one bibliography paragraph? The Composer, Bridge and final reconciliation Gate enforce this deterministically.
 2. **Bibliographic metadata consistency:** do supplied DOI/title/year/author/journal/volume/issue/pages fields agree with a DOI registry? The optional Crossref checker provides a report-only comparison.
-3. **Scientific source support:** does the original source actually support the sentence to which it is attached? This remains an author/Worker C source-review task. Neither structural links nor Crossref metadata can establish it.
+3. **Scientific source support:** does the original source actually support the sentence to which it is attached? Worker A records the excerpt and locator; Worker B independently assesses it claim by claim. Worker C remains limited to journal and submission compliance. Neither structural links nor Crossref metadata can establish source support.
 
 ## Command
 
@@ -61,3 +61,8 @@ Crossref is one DOI registration agency, not the universal DOI authority for all
 For DOI-bearing References, inspect `update_status` and `update_notices` in each `smaf-reference-verify` result. Crossref exposes update relationships, including publisher- and Retraction Watch-sourced retractions. The report preserves the linked notice DOI, update type, source and update date when supplied. A retraction or expression of concern is a high-priority review item; a correction notice must be read to decide whether it affects the specific claim.
 
 `no_update_recorded` means only that the queried Crossref response contained no `update-to` notice. It is **not** a clearance verdict: Crossref records can be incomplete, other registration agencies may hold the DOI, and notices may not have been deposited or linked. Always inspect the publisher's Crossmark/update page and available original-source notices when the claim is important. The tool does not automatically change Reference verification status or exclude a source.
+
+
+## Worker B source-support audit
+
+Worker B's structured report records one literature assessment for every reviewed Claim/Literature-EVD pair. It binds the stable REF ID, source ART ID/hash, registered excerpt and locator, and distinguishes full-text from abstract/metadata-only access. The deterministic command `smaf-review-validate` checks coverage and immutable links but does not decide whether Worker B's scientific reasoning is correct.

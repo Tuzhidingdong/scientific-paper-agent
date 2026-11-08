@@ -233,6 +233,11 @@ workflows:
         mode: agent
         required: true
         gate: report_contains_evidence_linked_findings_and_unavailable_material
+      - id: audit_literature_source_assessments
+        actor: opencode
+        mode: deterministic
+        required: true
+        gate: literature_assessments_are_bound_to_registered_sources_and_claims
       - id: integrate_review_findings
         actor: worker_a
         mode: agent

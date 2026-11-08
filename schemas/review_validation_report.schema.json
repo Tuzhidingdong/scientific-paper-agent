@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/review_validation_report.schema.json",
+  "title": "SMAF Literature Review Structural Validation Report",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "tool_version",
+    "checked_at",
+    "review_id",
+    "reviewer_role",
+    "reviewed_claim_ids",
+    "literature_assessments_expected",
+    "literature_assessments_validated",
+    "assessment_counts",
+    "unverifiable_pairs",
+    "validated_reference_ids",
+    "validated_source_artifact_ids",
+    "validation_status",
+    "scientific_verdict",
+    "message"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "tool_version": {
+      "type": "string"
+    },
+    "checked_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "review_id": {
+      "type": "string"
+    },
+    "reviewer_role": {
+      "const": "worker_b_critical_reviewer"
+    },
+    "review_report_file": {
+      "type": "object",
+      "required": [
+        "relative_path",
+        "sha256",
+        "size_bytes"
+      ],
+      "properties": {
+        "relative_path": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "reviewed_claim_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "literature_assessments_expected": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "literature_assessments_validated": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "assessment_counts": {
+      "type": "object",
+      "properties": {
+        "supports": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "partially_supports": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "does_not_support": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "contradicts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unverifiable": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "unverifiable_pairs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "claim_id",
+          "evidence_id"
+        ],
+        "properties": {
+          "claim_id": {
+            "type": "string"
+          },
+          "evidence_id": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "validated_reference_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "validated_source_artifact_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "validation_status": {
+      "enum": [
+        "STRUCTURALLY_VALID",
+        "VALID_WITH_UNVERIFIABLE_SOURCES"
+      ]
+    },
+    "scientific_verdict": {
+      "const": "not_assessed"
+    },
+    "message": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false
+}

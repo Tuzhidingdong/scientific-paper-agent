@@ -25,6 +25,7 @@ smaf-computation = "smaf.project.computational_provenance:register_main"
 smaf-manuscript-register = "smaf.manuscript.integration:main"
 smaf-manuscript-record = "smaf.project.records:main"
 smaf-reference-verify = "smaf.project.reference_verification:main"
+smaf-review-validate = "smaf.project.review_validation:main"
 smaf-data-decide = "smaf.project.registry:decide_main"
 smaf-data-status = "smaf.project.registry:status_main"
 smaf-change = "smaf.project.state:main"
@@ -48,7 +49,7 @@ smaf-manuscript-insert-figure = "smaf.manuscript.formatting:insert_figure_main"
 
 [tool.setuptools.data-files]
 "share/smaf/architecture" = ["architecture/task_workflow_registry.yaml", "architecture/gate_evaluator_registry.yaml"]
-"share/smaf/schemas" = ["schemas/claim_record.schema.json", "schemas/evidence_record.schema.json", "schemas/figure_record.schema.json", "schemas/passage_record.schema.json", "schemas/manuscript_content_package.schema.json", "schemas/manuscript_provenance_package.schema.json", "schemas/reference_record.schema.json", "schemas/reference_verification_report.schema.json"]
+"share/smaf/schemas" = ["schemas/claim_record.schema.json", "schemas/evidence_record.schema.json", "schemas/figure_record.schema.json", "schemas/passage_record.schema.json", "schemas/manuscript_content_package.schema.json", "schemas/manuscript_provenance_package.schema.json", "schemas/reference_record.schema.json", "schemas/reference_verification_report.schema.json", "schemas/review_report.schema.json", "schemas/review_validation_report.schema.json"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -3,30 +3,432 @@
   "$id": "https://example.org/smaf/schemas/review_report.schema.json",
   "title": "SMAF Scientific Review Report",
   "type": "object",
-  "required": ["review_id", "reviewer_role", "overall_assessment", "major_issues", "minor_issues", "recommendation"],
+  "required": [
+    "review_id",
+    "reviewer_role",
+    "overall_assessment",
+    "major_issues",
+    "minor_issues",
+    "recommendation",
+    "reviewed_claim_ids",
+    "literature_assessments"
+  ],
   "properties": {
-    "review_id": {"type": "string"},
-    "reviewer_role": {"const": "worker_b_critical_reviewer"},
-    "manuscript_version": {"type": "string"},
-    "overall_assessment": {"type": "string"},
-    "major_issues": {"type": "array", "items": {"$ref": "#/$defs/issue"}},
-    "minor_issues": {"type": "array", "items": {"$ref": "#/$defs/issue"}},
-    "strengths": {"type": "array", "items": {"type": "string"}},
-    "unavailable_evidence": {"type": "array", "items": {"type": "string"}},
-    "recommendation": {"enum": ["major_revision", "minor_revision", "no_major_scientific_issues_identified"]}
+    "review_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "reviewer_role": {
+      "const": "worker_b_critical_reviewer"
+    },
+    "manuscript_version": {
+      "type": "string"
+    },
+    "overall_assessment": {
+      "type": "string"
+    },
+    "major_issues": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/issue"
+      }
+    },
+    "minor_issues": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/issue"
+      }
+    },
+    "strengths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "unavailable_evidence": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "recommendation": {
+      "enum": [
+        "major_revision",
+        "minor_revision",
+        "no_major_scientific_issues_identified"
+      ]
+    },
+    "reviewed_claim_ids": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^CLM-[A-Za-z0-9._-]+$"
+      }
+    },
+    "literature_assessments": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/literature_assessment"
+      }
+    }
   },
   "$defs": {
     "issue": {
       "type": "object",
-      "required": ["issue_id", "location", "finding", "recommendation"],
+      "required": [
+        "issue_id",
+        "location",
+        "finding",
+        "recommendation"
+      ],
       "properties": {
-        "issue_id": {"type": "string"},
-        "location": {"type": "string"},
-        "finding": {"type": "string"},
-        "evidence_or_reason": {"type": "string"},
-        "recommendation": {"type": "string"},
-        "severity": {"enum": ["blocker", "major", "minor"]}
+        "issue_id": {
+          "type": "string"
+        },
+        "location": {
+          "type": "string"
+        },
+        "finding": {
+          "type": "string"
+        },
+        "evidence_or_reason": {
+          "type": "string"
+        },
+        "recommendation": {
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "blocker",
+            "major",
+            "minor"
+          ]
+        }
       },
+      "additionalProperties": false
+    },
+    "source_location": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": [
+            "string",
+            "integer"
+          ]
+        },
+        "section": {
+          "type": "string"
+        },
+        "figure": {
+          "type": "string"
+        },
+        "table": {
+          "type": "string"
+        },
+        "supporting_information_location": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "literature_assessment": {
+      "type": "object",
+      "required": [
+        "claim_id",
+        "evidence_id",
+        "reference_id",
+        "source_artifact_id",
+        "source_artifact_sha256",
+        "assessment",
+        "source_access",
+        "source_location",
+        "quoted_text",
+        "reasoning",
+        "limitations"
+      ],
+      "properties": {
+        "claim_id": {
+          "type": "string",
+          "pattern": "^CLM-[A-Za-z0-9._-]+$"
+        },
+        "evidence_id": {
+          "type": "string",
+          "pattern": "^EVD-[A-Za-z0-9._-]+$"
+        },
+        "reference_id": {
+          "type": "string",
+          "pattern": "^REF-[A-Za-z0-9_]{1,24}$"
+        },
+        "source_artifact_id": {
+          "type": "string",
+          "pattern": "^ART-[A-Za-z0-9._-]+$"
+        },
+        "source_artifact_sha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "assessment": {
+          "enum": [
+            "supports",
+            "partially_supports",
+            "does_not_support",
+            "contradicts",
+            "unverifiable"
+          ]
+        },
+        "source_access": {
+          "enum": [
+            "full_text",
+            "abstract_only",
+            "metadata_only",
+            "unavailable"
+          ]
+        },
+        "source_location": {
+          "$ref": "#/$defs/source_location"
+        },
+        "quoted_text": {
+          "type": "string"
+        },
+        "reasoning": {
+          "type": "string",
+          "minLength": 1
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "assessment": {
+                "const": "supports"
+              }
+            },
+            "required": [
+              "assessment"
+            ]
+          },
+          "then": {
+            "properties": {
+              "source_access": {
+                "const": "full_text"
+              },
+              "quoted_text": {
+                "minLength": 15
+              },
+              "source_location": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "page"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "section"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "figure"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "table"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "supporting_information_location"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "assessment": {
+                "enum": [
+                  "does_not_support",
+                  "contradicts"
+                ]
+              }
+            },
+            "required": [
+              "assessment"
+            ]
+          },
+          "then": {
+            "properties": {
+              "source_access": {
+                "const": "full_text"
+              },
+              "quoted_text": {
+                "minLength": 15
+              },
+              "source_location": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "page"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "section"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "figure"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "table"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "supporting_information_location"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "assessment": {
+                "const": "partially_supports"
+              }
+            },
+            "required": [
+              "assessment"
+            ]
+          },
+          "then": {
+            "properties": {
+              "source_access": {
+                "enum": [
+                  "full_text",
+                  "abstract_only"
+                ]
+              },
+              "quoted_text": {
+                "minLength": 15
+              },
+              "source_location": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "page"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "section"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "figure"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "table"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "supporting_information_location"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source_access": {
+                "enum": [
+                  "metadata_only",
+                  "unavailable"
+                ]
+              }
+            },
+            "required": [
+              "source_access"
+            ]
+          },
+          "then": {
+            "properties": {
+              "assessment": {
+                "const": "unverifiable"
+              },
+              "limitations": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source_access": {
+                "const": "abstract_only"
+              }
+            },
+            "required": [
+              "source_access"
+            ]
+          },
+          "then": {
+            "properties": {
+              "assessment": {
+                "enum": [
+                  "partially_supports",
+                  "unverifiable"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "assessment": {
+                "const": "unverifiable"
+              }
+            },
+            "required": [
+              "assessment"
+            ]
+          },
+          "then": {
+            "properties": {
+              "limitations": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ],
       "additionalProperties": false
     }
   },

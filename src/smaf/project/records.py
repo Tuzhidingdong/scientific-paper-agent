@@ -70,6 +70,17 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _normalise_doi(value: Any) -> str | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    value = value.strip()
+    for prefix in ("https://doi.org/", "http://doi.org/", "https://dx.doi.org/", "http://dx.doi.org/"):
+        if value.casefold().startswith(prefix):
+            value = value[len(prefix):]
+            break
+    return value.casefold()
+
+
 def _new_id() -> str:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     return f"EVT-{stamp}-{uuid.uuid4().hex[:8]}"
