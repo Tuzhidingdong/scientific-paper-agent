@@ -61,3 +61,17 @@ If a conditional requirement's applicability is unknown, use NEEDS_AUTHOR_INPUT.
 
 ## Output and re-audit
 Produce a compliance report with a source register, exact rule locations, applicability, non-AI check results, severity, affected file, author inputs, and package version/hash. After Worker A revises, re-audit changed files and all dependent files. Never carry a PASS forward across a changed file or changed rule.
+
+
+## Reference metadata cross-check
+
+For registered SMAF projects, run `smaf-reference-verify --project-root <project>` when DOI metadata checking is in scope. This checks the immutable Reference/DOCX/package chain and compares supplied DOI metadata with Crossref using a 30-day local cache and sequential requests. Use `--mailto` or `SMAF_CROSSREF_MAILTO` only when the author has supplied a contact address; never invent one.
+
+Interpret the report conservatively:
+- `metadata_consistent`: supplied title and year match Crossref; inspect the source itself before treating the reference as verified.
+- `metadata_partial`: DOI resolves but title/year fields are incomplete.
+- `metadata_mismatch`: one or more supplied fields disagree; request author resolution, never rewrite immutable Reference records.
+- `doi_not_found_in_crossref`: no Crossref work record was returned; this is not proof that the DOI is invalid or absent from another registration agency.
+- `not_checked_no_doi`, `rate_limited` and `lookup_error`: original-source/manual review or a later rerun is required.
+
+Crossref metadata matching does not prove that a source supports the manuscript claim. Worker C must still inspect an original paper or adequate source copy and record access limitations. This check does not alter records or decide scientific validity.

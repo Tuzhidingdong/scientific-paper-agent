@@ -1,0 +1,220 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/reference_verification_report.schema.json",
+  "title": "SMAF Crossref Reference Verification Report",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "tool_version",
+    "resolver",
+    "checked_at",
+    "cache_ttl_days",
+    "records_checked",
+    "results"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "tool_version": {
+      "type": "string"
+    },
+    "resolver": {
+      "const": "Crossref REST API"
+    },
+    "checked_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "cache_ttl_days": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "records_checked": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "reference_id",
+          "citation_key",
+          "doi",
+          "http_status",
+          "source_url",
+          "retrieved_at",
+          "crossref_metadata",
+          "field_checks",
+          "outcome",
+          "lookup_source",
+          "message"
+        ],
+        "properties": {
+          "reference_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "citation_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "doi": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "http_status": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "source_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "retrieved_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "crossref_metadata": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "doi": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "authors": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "container_title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "year": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "volume": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "issue": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pages": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "type": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "field_checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "field",
+                "supplied",
+                "crossref",
+                "result"
+              ],
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "supplied": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "crossref": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "result": {
+                  "enum": [
+                    "matched",
+                    "mismatch",
+                    "not_supplied",
+                    "missing_from_crossref"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "outcome": {
+            "enum": [
+              "metadata_consistent",
+              "metadata_partial",
+              "metadata_mismatch",
+              "doi_not_found_in_crossref",
+              "not_checked_no_doi",
+              "rate_limited",
+              "lookup_error",
+              "malformed_response"
+            ]
+          },
+          "lookup_source": {
+            "enum": [
+              "network",
+              "cache",
+              "not_attempted"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

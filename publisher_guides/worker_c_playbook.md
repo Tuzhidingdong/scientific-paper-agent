@@ -66,3 +66,8 @@ READY_FOR_SUBMISSION is allowed only when all verified mandatory requirements pa
 
 ## Copyright
 Do not bulk-download or commit full publisher guides by default. Save official URLs, structured notes, dates, and hashes of permitted local snapshots only.
+
+
+## Reference metadata and authenticity
+
+For registered References, optionally run `smaf-reference-verify --project-root <project>` and inspect its timestamped JSON report. It checks the registered file/binding integrity and compares DOI fields with Crossref metadata. Requests are sequential and cached locally for 30 days; do not invent a `mailto` address. A Crossref miss is not proof of an invalid DOI or failure at another registration agency. A metadata mismatch is a NEEDS_AUTHOR_INPUT item; do not rewrite an immutable Reference. A match does not prove that the source supports the associated statement. Inspect the original paper or record an access limitation.

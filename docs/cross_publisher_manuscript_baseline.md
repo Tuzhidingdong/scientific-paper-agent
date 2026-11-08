@@ -143,7 +143,7 @@ Do not repeat Results. Do not claim causality from correlation or mechanism from
 There is no genuinely universal publisher citation style. Numeric, superscript numeric and author–date systems are all common. Therefore:
 - During drafting with no target journal, maintain references as structured records with stable citation keys and render readable author–year citations in the working manuscript. This is a provisional working representation, not a claim of journal-style compliance.
 - Store complete available metadata: authors, title, journal/book/source, year, volume, issue, pages or article number, publisher where applicable, DOI and source URL/access date for web sources.
-- Verify each reference against the original paper, publisher record, DOI registry or trusted bibliographic index. A search snippet alone is insufficient.
+- Verify each reference against the original paper, publisher record, DOI registry or trusted bibliographic index. A search snippet alone is insufficient. For registered DOI-bearing references, use `smaf-reference-verify` for a cached Crossref metadata comparison, then resolve mismatches against the original source.
 - Cite primary research for specific experimental findings whenever possible; use reviews for synthesis and context, not as substitutes for key original sources.
 - Every citation must support the statement it is attached to. Do not cite papers merely because their title appears relevant.
 - Mark preprints as preprints and distinguish them from peer-reviewed publications. Check corrections/retractions where discoverable.
