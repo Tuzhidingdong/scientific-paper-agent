@@ -138,11 +138,11 @@ def _insert_component(document: Any, component: dict[str, Any]) -> None:
 
 
 def _validate_package(package: dict[str, Any]) -> None:
-    if not isinstance(package, dict) or package.get("schema_version") != "1.0":
-        raise ValueError("Unsupported content package; expected schema_version 1.0.")
+    if not isinstance(package, dict) or set(package) != {"schema_version", "document"} or package.get("schema_version") != "1.0":
+        raise ValueError("Unsupported content package; expected only schema_version and document (schema 1.0).")
     document = package.get("document")
-    if not isinstance(document, dict):
-        raise ValueError("Content package must contain a document object.")
+    if not isinstance(document, dict) or set(document) != {"document_class", "article_type", "template_id", "components"}:
+        raise ValueError("Content package document must contain only document_class, article_type, template_id and components.")
     if document.get("template_id") != TEMPLATE_ID:
         raise ValueError(f"Unsupported template_id: {document.get('template_id')!r}")
     if document.get("document_class") not in {"full_manuscript", "manuscript_fragment", "academic_section"}:
@@ -169,6 +169,13 @@ def _validate_package(package: dict[str, Any]) -> None:
         raise ValueError(f"Unknown manuscript slots: {sorted(unknown)}")
     for item in components:
         slot = item["slot"]
+        allowed = ({"slot", "text"} if slot == "title" else
+                   {"slot", "authors", "affiliations"} if slot == "author_block" else
+                   {"slot", "label", "items"} if slot == "keywords" else
+                   {"slot", "heading", "paragraphs"} if slot == "other_academic_component" else
+                   {"slot", "heading", "paragraphs"})
+        if set(item) - allowed:
+            raise ValueError(f"{slot} component has unsupported fields: {sorted(set(item) - allowed)}")
         if slot == "title":
             if not isinstance(item.get("text"), str) or not item["text"].strip():
                 raise ValueError("title component requires non-empty text.")
@@ -180,9 +187,13 @@ def _validate_package(package: dict[str, Any]) -> None:
         elif slot == "keywords":
             if not isinstance(item.get("items"), list) or any(not isinstance(value, str) for value in item["items"]):
                 raise ValueError("keywords component requires a string items array.")
+            if "label" in item and not isinstance(item["label"], str):
+                raise ValueError("keywords label must be a string.")
         else:
-            if slot == "other_academic_component" and not isinstance(item.get("heading"), str):
-                raise ValueError("other_academic_component requires an explicit heading.")
+            if slot == "other_academic_component" and (not isinstance(item.get("heading"), str) or not item["heading"].strip()):
+                raise ValueError("other_academic_component requires an explicit non-empty heading.")
+            if "heading" in item and not isinstance(item["heading"], str):
+                raise ValueError(f"{slot} heading must be a string.")
             if not isinstance(item.get("paragraphs"), list):
                 raise ValueError(f"{slot} component requires a paragraphs array.")
             if any(not isinstance(value, str) for value in item["paragraphs"]):
