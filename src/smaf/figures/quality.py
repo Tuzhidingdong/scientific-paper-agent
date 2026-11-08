@@ -480,7 +480,20 @@ def main() -> int:
         except Exception:
             tiff_dpi_ok = False
     font_audit = report.get("pdf_font_audit", {})
-    font_pass = isinstance(font_audit, dict) and font_audit.get("status") == "PASS"
+    audited_fonts = font_audit.get("fonts") if isinstance(font_audit, dict) else None
+    font_pass = (
+        isinstance(font_audit, dict)
+        and font_audit.get("status") == "PASS"
+        and isinstance(audited_fonts, list)
+        and bool(audited_fonts)
+        and all(
+            isinstance(font, dict)
+            and font.get("embedded") is True
+            and font.get("is_arial") is True
+            and font.get("is_truetype") is True
+            for font in audited_fonts
+        )
+    )
     if (
         report.get("status") != "PASS_WITH_VISUAL_REVIEW"
         or missing or invalid or mismatched or not tiff_dpi_ok or not font_pass
