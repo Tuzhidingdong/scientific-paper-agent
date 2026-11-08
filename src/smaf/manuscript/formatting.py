@@ -1042,7 +1042,11 @@ def insert_figure_after_first_citation(
     if selected_format is None:
         raise ValueError("Selected image is not listed as a PNG/TIFF output in the supplied QC report.")
     declared_hash = output_hashes.get(selected_format) if isinstance(output_hashes, dict) else None
-    image_hash = hashlib.sha256(image.read_bytes()).hexdigest()
+    image_digest = hashlib.sha256()
+    with image.open("rb") as image_stream:
+        for chunk in iter(lambda: image_stream.read(1024 * 1024), b""):
+            image_digest.update(chunk)
+    image_hash = image_digest.hexdigest()
     if (
         not isinstance(declared_hash, dict)
         or declared_hash.get("sha256") != image_hash
