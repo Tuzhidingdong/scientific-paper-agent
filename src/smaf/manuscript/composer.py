@@ -6,6 +6,7 @@ Word formatting; this module inserts content without re-defining typography.
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import sys
 from importlib.resources import files
@@ -175,6 +176,43 @@ def _validate_package(package: dict[str, Any], registry: dict[str, Any]) -> None
                 raise ValueError(f"{slot}.paragraphs must be an array of strings.")
 
 
+
+def _materialize_template_run_properties(document: Any) -> None:
+    """Copy run typography from the DOCX paragraph styles, never from hard-coded rules."""
+    style_by_id = {style.style_id: style._element for style in document.styles}
+    seen: set[int] = set()
+    for part in document.part.package.parts:
+        root = getattr(part, "_element", None)
+        if root is None or id(root) in seen:
+            continue
+        seen.add(id(root))
+        for paragraph_node in root.iter("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}p"):
+            p_pr = paragraph_node.find("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}pPr")
+            p_style = p_pr.find("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}pStyle") if p_pr is not None else None
+            style_id = p_style.get("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}val") if p_style is not None else "Normal"
+            style_element = style_by_id.get(style_id, style_by_id.get("Normal"))
+            style_rpr = style_element.rPr if style_element is not None else None
+            if style_rpr is None:
+                continue
+            for run_node in paragraph_node.iter("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}r"):
+                direct = run_node.find("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}rPr")
+                emphasis = []
+                if direct is not None:
+                    for tag in ("w:b", "w:i", "w:u", "w:vertAlign"):
+                        node = direct.find("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}" + tag.split(":")[1])
+                        if node is not None:
+                            emphasis.append(copy.deepcopy(node))
+                replacement = copy.deepcopy(style_rpr)
+                for node in emphasis:
+                    old = replacement.find(node.tag)
+                    if old is not None:
+                        replacement.remove(old)
+                    replacement.append(node)
+                if direct is not None:
+                    run_node.remove(direct)
+                run_node.insert(0, replacement)
+
+
 def compose_manuscript(package_path: str | Path, template_path: str | Path, output_path: str | Path) -> Path:
     """Fill semantic slots using template paragraph prototypes; never overwrite inputs."""
     source = Path(package_path).expanduser().resolve()
@@ -249,6 +287,8 @@ def compose_manuscript(package_path: str | Path, template_path: str | Path, outp
                 anchor._element.getparent().remove(anchor._element)
 
     target.parent.mkdir(parents=True, exist_ok=True)
+    # Materialise effective run properties from the actual template styles.
+    _materialize_template_run_properties(doc)
     doc.save(target)
     # Verify no unresolved slot bookmarks remain; no global style normalisation is applied here.
     checked = Document(target)
