@@ -540,14 +540,22 @@ def test_worker_a_writing_handoff_requires_and_pins_current_approved_blueprint(t
     packet = bridge.inspect(receipt["handoff_id"])
     assert packet["manuscript_blueprint"]["blueprint_id"] == proposed["blueprint_id"]
 
-    output = root / "manuscript" / "results_patch.md"
+    output = root / "manuscript" / "results_patch.manuscript.json"
     output.parent.mkdir(parents=True)
-    output.write_text("## Results\\nApproved-scope draft.\\n", encoding="utf-8")
+    output.write_text(json.dumps({
+        "schema_version": "1.0",
+        "document": {
+            "document_class": "academic_section",
+            "article_type": "original_research",
+            "template_id": "general_original_research_v1",
+            "components": [{"slot": "results", "paragraphs": ["Approved-scope draft."]}]
+        }
+    }), encoding="utf-8")
     bridge.complete(
         handoff_id=receipt["handoff_id"],
         status="completed",
-        summary="Created the requested Results patch.",
-        output_files=[f"manuscript_content=manuscript/results_patch.md"],
+        summary="Created the requested structured Results package.",
+        output_files=[f"manuscript_content=manuscript/results_patch.manuscript.json"],
     )
     collected = bridge.collect(receipt["handoff_id"])
     assert collected["verification"]["ready_for_antigravity_integration"] is True
@@ -878,7 +886,7 @@ def test_worker_a_docx_rejects_blue_or_non_tnr_runs(tmp_path: Path) -> None:
     output = root / "manuscript" / "blue_fragment.docx"
     source.replace(output)
 
-    with pytest.raises(PermissionError, match="DOCX_TYPOGRAPHY_GATE"):
+    with pytest.raises(PermissionError, match="MANUSCRIPT_COMPOSER_GATE"):
         bridge.complete(
             handoff_id=receipt["handoff_id"],
             status="completed",
@@ -887,9 +895,7 @@ def test_worker_a_docx_rejects_blue_or_non_tnr_runs(tmp_path: Path) -> None:
         )
 
 
-def test_worker_a_accepts_normalised_academic_docx_and_records_both_gates(tmp_path: Path) -> None:
-    from smaf.manuscript.formatting import normalise_document_file, audit_docx_typography
-
+def test_worker_a_composes_structured_academic_package_and_records_both_gates(tmp_path: Path) -> None:
     contract = {
         "document_class": "academic_section", "article_type": "original_research",
         "requested_components": ["results"],
@@ -901,24 +907,28 @@ def test_worker_a_accepts_normalised_academic_docx_and_records_both_gates(tmp_pa
     receipt = bridge.prepare(
         request_id=request_id, target="worker_a", objective="Create a scoped manuscript fragment."
     )
-    source = root / "manuscript" / "source_fragment.docx"
-    source.parent.mkdir(parents=True, exist_ok=True)
-    document = _blank_baseline_document(root / "manuscript" / "baseline_template.docx")
-    document.add_paragraph("Results", style="Heading 1")
-    document.add_paragraph("The requested result is reported here.")
-    document.save(source)
-    output = normalise_document_file(source, root / "manuscript" / "clean_fragment.docx")
-    assert audit_docx_typography(output)["status"] == "PASS"
+    package = root / "manuscript" / "results.manuscript.json"
+    package.parent.mkdir(parents=True, exist_ok=True)
+    package.write_text(json.dumps({
+        "schema_version": "1.0",
+        "document": {
+            "document_class": "academic_section",
+            "article_type": "original_research",
+            "template_id": "general_original_research_v1",
+            "components": [{"slot": "results", "paragraphs": ["The requested result is reported here."]}]
+        }
+    }), encoding="utf-8")
     bridge.complete(
         handoff_id=receipt["handoff_id"],
         status="completed",
-        summary="Created the scoped academic manuscript fragment.",
-        output_files=["other=manuscript/clean_fragment.docx"],
+        summary="Returned the structured Results content package.",
+        output_files=["manuscript_content=manuscript/results.manuscript.json"],
     )
     collected = bridge.collect(receipt["handoff_id"])
     assert collected["verification"]["manuscript_content_docx_verified"] == [
-        "manuscript/clean_fragment.docx"
+        "manuscript/results.manuscript.docx"
     ]
+    assert (root / "manuscript/results.manuscript.docx").is_file()
 
 
 
