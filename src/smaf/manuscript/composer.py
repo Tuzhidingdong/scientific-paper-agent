@@ -7,23 +7,19 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from pathlib import Path
 from typing import Any
 
 try:
     from docx import Document
-    from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
-    from docx.shared import Inches
 except ImportError as exc:  # pragma: no cover
     raise ImportError('Install manuscript tools with: pip install -e ".[manuscript]"') from exc
 
 from smaf.manuscript.formatting import (
-    _configure_section, _configure_styles, _normalise_document_xml,
-    audit_document, audit_manuscript_content, create_template,
+    _normalise_document_xml, audit_manuscript_content, create_template,
 )
 
 TEMPLATE_ID = "general_original_research_v1"
