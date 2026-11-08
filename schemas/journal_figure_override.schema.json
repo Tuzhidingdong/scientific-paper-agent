@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/journal_figure_override.schema.json",
+  "title": "Verified Journal Figure Policy Override",
+  "type": "object",
+  "required": [
+    "verification_status", "source_url", "retrieved_at", "journal",
+    "article_type", "submission_stage", "rules"
+  ],
+  "properties": {
+    "verification_status": {"const": "VERIFIED"},
+    "source_url": {"type": "string", "format": "uri"},
+    "retrieved_at": {"type": "string", "format": "date-time"},
+    "journal": {"type": "string", "minLength": 1},
+    "article_type": {"type": "string", "minLength": 1},
+    "submission_stage": {"type": "string", "minLength": 1},
+    "rules": {
+      "type": "object",
+      "properties": {
+        "max_height_mm": {"type": "number", "exclusiveMinimum": 0},
+        "minimum_raster_dpi": {"type": "integer", "minimum": 72},
+        "font_family": {"type": "string", "minLength": 1},
+        "text_pt": {"type": "number", "exclusiveMinimum": 0},
+        "panel_label_pt": {"type": "number", "exclusiveMinimum": 0},
+        "allowed_output_formats": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"enum": ["pdf", "svg", "tif", "png"]}
+        },
+        "allowed_palette_colours": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^#[A-Fa-f0-9]{6}$"}
+        },
+        "allowed_continuous_colormaps": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "width_range_mm": {
+          "type": "object",
+          "required": ["minimum", "maximum"],
+          "properties": {
+            "minimum": {"type": "number", "exclusiveMinimum": 0},
+            "maximum": {"type": "number", "exclusiveMinimum": 0}
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
