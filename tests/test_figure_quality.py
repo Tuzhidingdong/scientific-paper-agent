@@ -60,6 +60,29 @@ def test_valid_figure_passes_mechanical_checks(arial_lookup):
     assert errors == []
 
 
+def test_marker_auto_colours_inherit_approved_line_colour(arial_lookup):
+    with plt.rc_context({
+        "font.family": "Arial",
+        "font.size": 7,
+        "axes.labelsize": 7,
+        "xtick.labelsize": 7,
+        "ytick.labelsize": 7,
+        "text.color": "black",
+        "axes.labelcolor": "black",
+        "xtick.color": "black",
+        "ytick.color": "black",
+    }):
+        fig, ax = plt.subplots(figsize=(89 / 25.4, 60 / 25.4), facecolor="white")
+        ax.set_facecolor("white")
+        ax.plot([0, 1], [0, 1], marker="o", linewidth=1.0, color="#0072B2")
+        ax.set_xlabel("Potential (V)")
+        ax.set_ylabel("Current (mA)")
+        errors = validate_figure(fig, "single_column")
+        plt.close(fig)
+
+    assert errors == []
+
+
 def test_nonstandard_font_size_is_rejected(arial_lookup):
     with plt.rc_context({"font.family": "Arial", "font.size": 7}):
         fig, ax = plt.subplots(figsize=(89 / 25.4, 60 / 25.4), facecolor="white")
