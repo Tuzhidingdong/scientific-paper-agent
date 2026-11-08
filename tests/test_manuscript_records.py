@@ -228,7 +228,7 @@ def test_evidence_source_exact_relative_path_is_accepted_and_hash_checked(tmp_pa
 
 
 
-def _figure_record_fixture(tmp_path: Path):
+def _figure_record_fixture(tmp_path: Path, *, tamper_qc_output_hash: bool = False):
     import hashlib
     from smaf.project.state import ProjectState
 
@@ -288,6 +288,8 @@ def _figure_record_fixture(tmp_path: Path):
             for key, value in outputs.items()
         },
     }
+    if tamper_qc_output_hash:
+        qc_content["output_hashes"]["png"]["sha256"] = "f" * 64
     qc_path = files_root / "figure.qc.json"
     qc_path.write_text(json.dumps(qc_content), encoding="utf-8")
     qc_data = qc_path.read_bytes()
@@ -525,4 +527,18 @@ def test_direct_figure_record_registration_requires_approved_blueprint(tmp_path:
     ):
         ManuscriptRecordRegistry(project).register_figure(
             record, change_request_id=request["request_id"]
+        )
+
+
+
+def test_figure_record_reconciliation_rejects_qc_output_hash_mismatch(tmp_path: Path):
+    project, graph, _, _ = _figure_record_fixture(tmp_path, tamper_qc_output_hash=True)
+    nodes = {item["node_id"]: item for item in graph.list_nodes()}
+
+    with pytest.raises(ManuscriptRecordError, match="QC report output hash/size differs"):
+        verify_registered_manuscript_records(
+            project,
+            node_records=nodes,
+            relevant_node_ids={"FIG-figure-001"},
+            active_edges=graph.list_edges(),
         )
