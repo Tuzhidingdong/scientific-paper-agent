@@ -151,6 +151,11 @@ def _validate_record(record_type: str, record: Any) -> dict[str, Any]:
     return record
 
 
+# Internal capability used only after a higher-level atomic package gate has
+# verified the approved Blueprint ART snapshot for the current integration.
+_BLUEPRINT_GATE_PREVALIDATED_TOKEN = object()
+
+
 class ManuscriptRecordRegistry:
     """Append-only claim/evidence record store bound to dependency graph events."""
 
@@ -178,6 +183,7 @@ class ManuscriptRecordRegistry:
         record: dict[str, Any],
         *,
         change_request_id: str,
+        _blueprint_gate_token: object | None = None,
     ) -> dict[str, Any]:
         record = _validate_record(record_type, record)
         if not isinstance(change_request_id, str) or not re.fullmatch(
@@ -186,11 +192,24 @@ class ManuscriptRecordRegistry:
             raise ManuscriptRecordError("change_request_id must be a valid CR-... identifier")
         from smaf.project.state import ProjectState
         try:
-            ProjectState(self.project_root).get_change_request(change_request_id)
+            request = ProjectState(self.project_root).get_change_request(change_request_id)
         except (OSError, ValueError) as exc:
             raise ManuscriptRecordError(
                 f"change_request_id is not registered in this project: {change_request_id}"
             ) from exc
+
+        from smaf.project.blueprint import BlueprintManager, WRITING_TASK_TYPES
+        if (
+            record_type in {"figure", "passage", "reference"}
+            and request.get("task_type") in WRITING_TASK_TYPES
+            and _blueprint_gate_token is not _BLUEPRINT_GATE_PREVALIDATED_TOKEN
+        ):
+            try:
+                BlueprintManager(self.project_root).require_approved()
+            except ValueError as exc:
+                raise ManuscriptRecordError(
+                    f"{record_type} registration is blocked by the approved Blueprint ART snapshot: {exc}"
+                ) from exc
 
         spec = RECORDS[record_type]
         record_id = record[spec["id_field"]]
@@ -237,14 +256,32 @@ class ManuscriptRecordRegistry:
     def register_evidence(self, record: dict[str, Any], *, change_request_id: str) -> dict[str, Any]:
         return self.register("evidence", record, change_request_id=change_request_id)
 
-    def register_figure(self, record: dict[str, Any], *, change_request_id: str) -> dict[str, Any]:
-        return self.register("figure", record, change_request_id=change_request_id)
+    def register_figure(
+        self, record: dict[str, Any], *, change_request_id: str,
+        _blueprint_gate_token: object | None = None,
+    ) -> dict[str, Any]:
+        return self.register(
+            "figure", record, change_request_id=change_request_id,
+            _blueprint_gate_token=_blueprint_gate_token,
+        )
 
-    def register_passage(self, record: dict[str, Any], *, change_request_id: str) -> dict[str, Any]:
-        return self.register("passage", record, change_request_id=change_request_id)
+    def register_passage(
+        self, record: dict[str, Any], *, change_request_id: str,
+        _blueprint_gate_token: object | None = None,
+    ) -> dict[str, Any]:
+        return self.register(
+            "passage", record, change_request_id=change_request_id,
+            _blueprint_gate_token=_blueprint_gate_token,
+        )
 
-    def register_reference(self, record: dict[str, Any], *, change_request_id: str) -> dict[str, Any]:
-        return self.register("reference", record, change_request_id=change_request_id)
+    def register_reference(
+        self, record: dict[str, Any], *, change_request_id: str,
+        _blueprint_gate_token: object | None = None,
+    ) -> dict[str, Any]:
+        return self.register(
+            "reference", record, change_request_id=change_request_id,
+            _blueprint_gate_token=_blueprint_gate_token,
+        )
 
     def register_review(self, record: dict[str, Any], *, change_request_id: str) -> dict[str, Any]:
         return self.register("review", record, change_request_id=change_request_id)
@@ -524,9 +561,28 @@ def register_passages_from_manuscript(
     project_root: str | Path, content_package_path: str | Path, docx_path: str | Path, *,
     change_request_id: str,
     prepared_reference_records: list[dict[str, Any]] | None = None,
+    _blueprint_gate_token: object | None = None,
 ) -> dict[str, Any]:
     """Create immutable Passage/Reference records and all declared manuscript graph links."""
     root = Path(project_root).expanduser().resolve()
+    from smaf.project.state import ProjectState
+    try:
+        request = ProjectState(root).get_change_request(change_request_id)
+    except (OSError, ValueError) as exc:
+        raise ManuscriptRecordError(
+            f"change_request_id is not registered in this project: {change_request_id}"
+        ) from exc
+    from smaf.project.blueprint import BlueprintManager, WRITING_TASK_TYPES
+    if (
+        request.get("task_type") in WRITING_TASK_TYPES
+        and _blueprint_gate_token is not _BLUEPRINT_GATE_PREVALIDATED_TOKEN
+    ):
+        try:
+            BlueprintManager(root).require_approved()
+        except ValueError as exc:
+            raise ManuscriptRecordError(
+                f"passage/reference registration is blocked by the approved Blueprint ART snapshot: {exc}"
+            ) from exc
     package_input = Path(content_package_path).expanduser()
     docx_input = Path(docx_path).expanduser()
     package_path = (package_input if package_input.is_absolute() else root / package_input).resolve(strict=True)
@@ -634,12 +690,18 @@ def register_passages_from_manuscript(
                 f"passage record/node ID already exists; immutable records cannot be replaced: {record['passage_id']}"
             )
     registered_references = [
-        registry.register_reference(record, change_request_id=change_request_id)
+        registry.register_reference(
+            record, change_request_id=change_request_id,
+            _blueprint_gate_token=_BLUEPRINT_GATE_PREVALIDATED_TOKEN,
+        )
         for record in reference_records
     ]
     results = []
     for record in records:
-        registered = registry.register_passage(record, change_request_id=change_request_id)
+        registered = registry.register_passage(
+            record, change_request_id=change_request_id,
+            _blueprint_gate_token=_BLUEPRINT_GATE_PREVALIDATED_TOKEN,
+        )
         edges = []
         for claim_id in record["claim_ids"]:
             edges.append(graph.add_edge(claim_id, record["passage_id"], edge_type="described_by",
