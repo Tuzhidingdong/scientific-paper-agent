@@ -59,8 +59,6 @@ class SMAFBridge(_SMAFBridge):
 
 
 def _write_test_manuscript_provenance(root: Path, request_id: str, package_path: Path) -> Path:
-    from smaf.project.registry import DataRegistry
-
     package = json.loads(package_path.read_text(encoding="utf-8"))
     paragraphs = [
         (component["slot"], index, paragraph)
@@ -72,8 +70,19 @@ def _write_test_manuscript_provenance(root: Path, request_id: str, package_path:
     source_file = root / "test-fixtures" / "manuscript-source.csv"
     source_file.parent.mkdir(parents=True, exist_ok=True)
     source_file.write_text("x,y\\n1,2\\n", encoding="utf-8")
-    source_artifact = DataRegistry(root).register([source_file], source_class="instrument_export")[0]
-    source_node_id = source_artifact["artifact_id"]
+    source_node_id = "ART-test-manuscript-source"
+    artifact_registry = root / "data" / "registry" / "artifacts"
+    artifact_registry.mkdir(parents=True, exist_ok=True)
+    artifact_record = {
+        "artifact_id": source_node_id,
+        "relative_path": source_file.relative_to(root).as_posix(),
+        "size_bytes": source_file.stat().st_size,
+        "sha256": hashlib.sha256(source_file.read_bytes()).hexdigest(),
+        "custody_class": "original_as_received",
+    }
+    (artifact_registry / f"{source_node_id}.json").write_text(
+        json.dumps(artifact_record), encoding="utf-8"
+    )
     evidence_id = "EVD-test-manuscript"
     claim_id = "CLM-test-manuscript"
     provenance = {

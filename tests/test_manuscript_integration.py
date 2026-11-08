@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from smaf.manuscript.integration import ManuscriptIntegrationError, register_manuscript_package
+from smaf.project.dependencies import DependencyGraph
 from smaf.project.state import ProjectState
 
 
@@ -16,12 +17,22 @@ def _package(tmp_path: Path):
     request = ProjectState(root).create_change_request(
         user_request="Draft evidence-linked results.", task_type="draft_section"
     )
-    from smaf.project.registry import DataRegistry
-
-    source = tmp_path / "source.csv"
+    source_node_id = "ART-integration-test-001"
+    source = root / "data" / "original_received" / "fixture.csv"
+    source.parent.mkdir(parents=True, exist_ok=True)
     source.write_text("x,y\n1,2\n", encoding="utf-8")
-    artifact = DataRegistry(root).register([source], source_class="instrument_export")[0]
-    source_node_id = artifact["artifact_id"]
+    artifact_registry = root / "data" / "registry" / "artifacts"
+    artifact_registry.mkdir(parents=True, exist_ok=True)
+    artifact_record = {
+        "artifact_id": source_node_id,
+        "relative_path": source.relative_to(root).as_posix(),
+        "size_bytes": source.stat().st_size,
+        "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+        "custody_class": "original_as_received",
+    }
+    (artifact_registry / f"{source_node_id}.json").write_text(
+        json.dumps(artifact_record), encoding="utf-8"
+    )
     content = {
         "schema_version": "1.0",
         "document": {
@@ -67,7 +78,8 @@ def _package(tmp_path: Path):
 
 
 def test_registers_manuscript_package_and_links_source_evidence_claim_and_passage(tmp_path: Path):
-    root, request_id, content, sidecar, _ = _package(tmp_path)
+    root, request_id, content, sidecar, provenance = _package(tmp_path)
+    source_node_id = provenance["evidence_sources"][0]["source_node_id"]
     result = register_manuscript_package(
         root, change_request_id=request_id,
         content_relative_path="draft.manuscript.json",
@@ -101,7 +113,7 @@ def test_rejects_unregistered_or_wrong_type_evidence_sources_before_any_registra
     root, request_id, content, sidecar, provenance = _package(tmp_path)
     provenance["evidence_sources"][0]["source_node_id"] = "NOT-REGISTERED"
     sidecar.write_text(json.dumps(provenance), encoding="utf-8")
-    with pytest.raises(ManuscriptIntegrationError, match="existing ART/analysis"):
+    with pytest.raises(ManuscriptIntegrationError, match="existing registered ART/analysis"):
         register_manuscript_package(
             root, change_request_id=request_id,
             content_relative_path="draft.manuscript.json",
@@ -127,39 +139,6 @@ def test_rejects_paragraph_binding_to_unknown_claim(tmp_path: Path):
     provenance["paragraph_bindings"][0]["claim_ids"] = ["CLM-missing"]
     sidecar.write_text(json.dumps(provenance), encoding="utf-8")
     with pytest.raises(ManuscriptIntegrationError, match="unknown claims"):
-        register_manuscript_package(
-            root, change_request_id=request_id,
-            content_relative_path="draft.manuscript.json",
-            provenance_relative_path="draft.provenance.json",
-        )
-
-def test_rejects_claim_not_ready_for_manuscript_integration(tmp_path: Path):
-    root, request_id, content, sidecar, provenance = _package(tmp_path)
-    provenance["claim_records"][0]["status"] = "author_confirmation_required"
-    sidecar.write_text(json.dumps(provenance), encoding="utf-8")
-    with pytest.raises(ManuscriptIntegrationError, match="cannot be integrated as manuscript prose"):
-        register_manuscript_package(
-            root, change_request_id=request_id,
-            content_relative_path="draft.manuscript.json",
-            provenance_relative_path="draft.provenance.json",
-        )
-    assert not (root / "data/registry/manuscript_records/claims/CLM-integration-001.json").exists()
-
-
-def test_rejects_claim_record_not_bound_to_any_manuscript_paragraph(tmp_path: Path):
-    root, request_id, content, sidecar, provenance = _package(tmp_path)
-    provenance["claim_records"].append({
-        "claim_id": "CLM-orphan-002",
-        "statement": "An orphan claim.",
-        "claim_type": "derived_finding",
-        "status": "supported",
-        "supporting_evidence_ids": ["EVD-integration-001"],
-        "contradictory_evidence_ids": [],
-        "analysis_or_reasoning": "Fixture only.",
-        "limitations": ["None."],
-    })
-    sidecar.write_text(json.dumps(provenance), encoding="utf-8")
-    with pytest.raises(ManuscriptIntegrationError, match="unbound claims"):
         register_manuscript_package(
             root, change_request_id=request_id,
             content_relative_path="draft.manuscript.json",

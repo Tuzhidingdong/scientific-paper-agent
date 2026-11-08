@@ -28,7 +28,7 @@ LEGACY_PROTOCOL_VERSION = "1.0"
 WORKFLOW_PROTOCOLS = {PREVIOUS_WORKFLOW_PROTOCOL_VERSION, PROTOCOL_VERSION}
 TARGETS = {"opencode", "worker_a", "worker_b", "worker_c"}
 OUTPUT_KINDS = {
-    "data", "analysis", "figure", "table", "blueprint", "manuscript_content",
+    "data", "analysis", "figure", "table", "blueprint", "manuscript_content", "manuscript_provenance",
     "review_report", "compliance_report", "script", "log", "other",
 }
 MAX_BRIEF_CHARS = 10_000

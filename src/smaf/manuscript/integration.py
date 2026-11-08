@@ -16,7 +16,6 @@ from typing import Any
 import jsonschema
 
 from smaf.project.dependencies import DependencyGraph
-from smaf.project.registry import DataRegistry
 from smaf.project.records import (
     ManuscriptRecordError,
     ManuscriptRecordRegistry,
@@ -179,27 +178,31 @@ def register_manuscript_package(
 
     graph = DependencyGraph(root)
     node_map = {node["node_id"]: node for node in graph.list_nodes()}
-    artifact_map = {
-        item["artifact_id"]: item for item in DataRegistry(root).list_artifacts()
-    }
     allowed_sources = {"source_artifact", "derived_artifact", "analysis"}
     for evidence_id, source_ids in sources.items():
         for source_id in source_ids:
             node = node_map.get(source_id)
-            if node is None and source_id in artifact_map:
-                artifact = artifact_map[source_id]
-                node_type = (
-                    "source_artifact"
-                    if artifact.get("custody_class") == "original_as_received"
-                    else "derived_artifact"
-                )
-                node = graph.register_node(
-                    source_id, node_type, change_request_id=change_request_id
-                )
-                node_map[source_id] = node
+            artifact_path = root / "data" / "registry" / "artifacts" / f"{source_id}.json"
+            if node is None and artifact_path.is_file() and not artifact_path.is_symlink():
+                try:
+                    artifact = json.loads(artifact_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    raise ManuscriptIntegrationError(
+                        f"cannot read registered artifact record: {source_id}"
+                    ) from exc
+                if artifact.get("artifact_id") == source_id:
+                    node_type = (
+                        "source_artifact"
+                        if artifact.get("custody_class") == "original_as_received"
+                        else "derived_artifact"
+                    )
+                    node = graph.register_node(
+                        source_id, node_type, change_request_id=change_request_id
+                    )
+                    node_map[source_id] = node
             if node is None or node.get("node_type") not in allowed_sources:
                 raise ManuscriptIntegrationError(
-                    f"evidence source must resolve to a registered ART/analysis node: {source_id}"
+                    f"evidence source must resolve to an existing registered ART/analysis node: {source_id}"
                 )
     # Preflight all IDs before the first append-only write.
     registry_root = root / "data" / "registry" / "manuscript_records"
