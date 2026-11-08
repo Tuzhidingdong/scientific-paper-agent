@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import re
+import socket
 import sysconfig
 import uuid
 from contextlib import contextmanager
@@ -207,24 +208,72 @@ class WorkflowManager:
 
     @contextmanager
     def _locked(self, request_id: str) -> Iterator[None]:
+        """Acquire an OS-managed exclusive lock for one Change Request.
+
+        The lock file is persistent diagnostic metadata, not the lock itself.
+        The operating system releases the advisory/byte-range lock when the
+        owning process exits or is terminated, so a stale file cannot strand a
+        workflow. Never unlink the file: doing so could let two processes lock
+        different inodes under the same path.
+        """
         self.locks_root.mkdir(parents=True, exist_ok=True)
+        if self.locks_root.is_symlink():
+            raise WorkflowError("workflow lock directory must not be a symbolic link")
         lock_path = self.locks_root / f"{request_id}.lock"
+        if lock_path.is_symlink():
+            raise WorkflowError(f"workflow lock path must not be a symbolic link: {lock_path}")
+
+        descriptor = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+        acquired = False
         try:
-            descriptor = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        except FileExistsError as exc:
-            raise WorkflowError(
-                f"workflow {request_id} is being updated by another process; do not dispatch a parallel stage"
-            ) from exc
-        try:
-            os.write(descriptor, f"{os.getpid()} {_now()}".encode("utf-8"))
+            try:
+                if os.name == "nt":
+                    import msvcrt
+
+                    os.lseek(descriptor, 0, os.SEEK_SET)
+                    msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                acquired = True
+            except OSError as exc:
+                raise WorkflowError(
+                    f"workflow {request_id} is locked by another process or the filesystem "
+                    "does not support the required OS file-lock operation"
+                ) from exc
+
+            metadata = {
+                "schema_version": 1,
+                "request_id": request_id,
+                "pid": os.getpid(),
+                "hostname": socket.gethostname(),
+                "acquired_at": _now(),
+                "lock_backend": "windows_byte_range" if os.name == "nt" else "posix_flock",
+            }
+            payload = (json.dumps(metadata, ensure_ascii=False, sort_keys=True) + "\\n").encode("utf-8")
+            os.ftruncate(descriptor, 0)
+            os.lseek(descriptor, 0, os.SEEK_SET)
+            view = memoryview(payload)
+            while view:
+                written = os.write(descriptor, view)
+                view = view[written:]
             os.fsync(descriptor)
             yield
         finally:
-            os.close(descriptor)
             try:
-                lock_path.unlink()
-            except FileNotFoundError:
-                pass
+                if acquired:
+                    if os.name == "nt":
+                        import msvcrt
+
+                        os.lseek(descriptor, 0, os.SEEK_SET)
+                        msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
+                    else:
+                        import fcntl
+
+                        fcntl.flock(descriptor, fcntl.LOCK_UN)
+            finally:
+                os.close(descriptor)
 
     def _load_events_unlocked(self, request_id: str) -> list[dict[str, Any]]:
         folder = self._events_dir(request_id)
