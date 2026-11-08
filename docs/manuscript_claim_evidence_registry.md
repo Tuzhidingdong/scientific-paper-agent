@@ -49,3 +49,16 @@ Literature, author-statement and interpretation sources may retain external
 identifiers (for example DOI or URL). If they explicitly identify an ART ID or
 registered ART path, the same hash binding is enforced. This structural check
 does not assess whether the cited source scientifically supports the claim.
+
+### Change Request ownership of provenance edges
+
+Every active edge used by the Claim/Evidence/Figure/Manuscript provenance
+validator must carry the Change Request ID that registered its downstream
+node. This is an ownership rule for the relationship, not a requirement that
+both endpoint records were created in the same task.
+
+Consequently, a new Change Request may reuse an older registered Evidence
+record in a new Claim, provided the new Evidence-to-Claim edge is registered
+under the new Claim's Change Request. The evidence's original source links
+remain bound to the Evidence record's own Change Request. This preserves
+cross-task reuse without silently reassigning ownership of older records.

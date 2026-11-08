@@ -19,21 +19,27 @@ def _chain(tmp_path: Path, *, include_claim_link: bool = True, connect_artifact:
     source.write_text("x,y\n1,2\n", encoding="utf-8")
     artifact = DataRegistry(root).register([source], source_class="instrument_export")[0]
 
+    from smaf.project.state import ProjectState
+    request_id = ProjectState(root).create_change_request(
+        user_request="Build a claim/evidence/figure provenance chain.",
+        task_type="other",
+    )["request_id"]
     graph = DependencyGraph(root)
     graph.register_node(artifact["artifact_id"], "source_artifact")
-    graph.register_node("ANA-test", "analysis")
-    graph.register_node("EVD-test", "evidence")
-    graph.register_node("CLM-test", "claim")
-    graph.register_node("FIG-test", "figure_table")
-    graph.register_node("TXT-test", "manuscript_passage")
+    for node_id, node_type in (
+        ("ANA-test", "analysis"), ("EVD-test", "evidence"),
+        ("CLM-test", "claim"), ("FIG-test", "figure_table"),
+        ("TXT-test", "manuscript_passage"),
+    ):
+        graph.register_node(node_id, node_type, change_request_id=request_id)
     if connect_artifact:
-        graph.add_edge(artifact["artifact_id"], "ANA-test", edge_type="derived_from")
-    graph.add_edge("ANA-test", "EVD-test", edge_type="supports")
+        graph.add_edge(artifact["artifact_id"], "ANA-test", edge_type="derived_from", change_request_id=request_id)
+    graph.add_edge("ANA-test", "EVD-test", edge_type="supports", change_request_id=request_id)
     if include_claim_link:
-        graph.add_edge("EVD-test", "CLM-test", edge_type="supports")
-    graph.add_edge(artifact["artifact_id"], "FIG-test", edge_type="derived_from")
-    graph.add_edge("CLM-test", "FIG-test", edge_type="illustrates")
-    graph.add_edge("FIG-test", "TXT-test", edge_type="described_by")
+        graph.add_edge("EVD-test", "CLM-test", edge_type="supports", change_request_id=request_id)
+    graph.add_edge(artifact["artifact_id"], "FIG-test", edge_type="derived_from", change_request_id=request_id)
+    graph.add_edge("CLM-test", "FIG-test", edge_type="illustrates", change_request_id=request_id)
+    graph.add_edge("FIG-test", "TXT-test", edge_type="described_by", change_request_id=request_id)
     return root, graph, artifact
 
 
@@ -105,8 +111,15 @@ def test_current_figure_cannot_depend_on_stale_source_artifact(tmp_path: Path):
     second = DataRegistry(root).register([source], source_class="instrument_export")[0]
     graph.register_node(second["artifact_id"], "source_artifact")
     graph.register_node("ANA-figure-source", "analysis")
-    graph.add_edge(second["artifact_id"], "ANA-figure-source", edge_type="derived_from")
-    graph.add_edge("ANA-figure-source", "FIG-test", edge_type="derived_from")
+    request_id = next(
+        event["change_request_id"]
+        for path in (root / "state/dependencies/events").glob("EVT-*.json")
+        if (event := __import__("json").loads(path.read_text(encoding="utf-8"))).get("node_id") == "FIG-test"
+        and event.get("event_type") == "dependency_node_registered"
+    )
+    graph.register_node("ANA-figure-source", "analysis", change_request_id=request_id)
+    graph.add_edge(second["artifact_id"], "ANA-figure-source", edge_type="derived_from", change_request_id=request_id)
+    graph.add_edge("ANA-figure-source", "FIG-test", edge_type="derived_from", change_request_id=request_id)
     graph.propagate_stale(second["artifact_id"], reason="The figure source was superseded.")
     graph.mark_current(
         "FIG-test",
@@ -150,3 +163,47 @@ def test_registered_artifact_hash_mismatch_is_rejected(tmp_path: Path):
 
     with pytest.raises(ClaimEvidenceProvenanceError, match="bytes no longer match"):
         _evaluate(root, graph, ["CLM-test"])
+
+
+def test_new_claim_may_reuse_older_evidence_but_edge_belongs_to_claim_request(tmp_path: Path):
+    from smaf.project.state import ProjectState
+
+    root, graph, _ = _chain(tmp_path)
+    evidence_request = next(
+        event["change_request_id"]
+        for path in (root / "state/dependencies/events").glob("EVT-*.json")
+        if (event := __import__("json").loads(path.read_text(encoding="utf-8"))).get("node_id") == "EVD-test"
+        and event.get("event_type") == "dependency_node_registered"
+    )
+    new_request = ProjectState(root).create_change_request(
+        user_request="Reuse previously verified evidence in a new manuscript claim.",
+        task_type="other",
+    )["request_id"]
+    graph.register_node("CLM-new", "claim", change_request_id=new_request)
+    graph.add_edge("EVD-test", "CLM-new", edge_type="supports", change_request_id=new_request)
+
+    result = _evaluate(root, graph, ["CLM-new"])
+    assert result["claim_ids_verified"] == ["CLM-new"]
+    assert evidence_request != new_request
+
+
+def test_cross_change_request_edge_must_match_downstream_claim_owner(tmp_path: Path):
+    from smaf.project.state import ProjectState
+
+    root, graph, _ = _chain(tmp_path)
+    new_request = ProjectState(root).create_change_request(
+        user_request="Create a new claim from previously registered evidence.",
+        task_type="other",
+    )["request_id"]
+    graph.register_node("CLM-new", "claim", change_request_id=new_request)
+    # Deliberately bind the edge to the old evidence CR instead of the new claim CR.
+    old_request = next(
+        event["change_request_id"]
+        for path in (root / "state/dependencies/events").glob("EVT-*.json")
+        if (event := __import__("json").loads(path.read_text(encoding="utf-8"))).get("node_id") == "EVD-test"
+        and event.get("event_type") == "dependency_node_registered"
+    )
+    graph.add_edge("EVD-test", "CLM-new", edge_type="supports", change_request_id=old_request)
+
+    with pytest.raises(ClaimEvidenceProvenanceError, match="must match its downstream node registration"):
+        _evaluate(root, graph, ["CLM-new"])

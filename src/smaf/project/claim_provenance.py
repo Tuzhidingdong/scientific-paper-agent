@@ -126,14 +126,59 @@ def evaluate_claim_evidence_figure_provenance(
       claim --illustrates--> figure_table
       claim/figure_table --described_by--> manuscript_passage
 
-    A claim may support a passage directly using either described_by or
-    supports. Every evidence node used by a claim must trace upstream to a
-    registered ART file whose bytes still match its registry size and SHA-256.
+    Each active provenance edge must be bound to the Change Request that
+    registered its downstream node. This permits a new CR to reuse older
+    evidence while preventing an edge from being silently attributed to the
+    upstream record's CR. Every evidence node used by a claim must trace
+    upstream to a registered ART file whose bytes still match its registry
+    size and SHA-256.
     """
     root = Path(project_root).expanduser().resolve()
     incoming: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for edge in active_edges:
         incoming[edge["downstream_id"]].append(edge)
+
+    # Edge ownership is the Change Request that introduces the downstream
+    # relationship. Upstream evidence may legitimately belong to an older CR
+    # and be reused by a new claim; the edge itself must belong to the CR that
+    # registered its downstream node.
+    dependency_events_root = root / "state" / "dependencies" / "events"
+    if dependency_events_root.is_symlink():
+        raise ClaimEvidenceProvenanceError("dependency graph event directory must not be a symlink")
+    node_request_ids: dict[str, list[str]] = defaultdict(list)
+    if dependency_events_root.is_dir():
+        for event_path in sorted(dependency_events_root.glob("EVT-*.json")):
+            if event_path.is_symlink():
+                raise ClaimEvidenceProvenanceError(
+                    f"dependency graph event must not be a symlink: {event_path.name}"
+                )
+            try:
+                event = json.loads(event_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise ClaimEvidenceProvenanceError(
+                    f"cannot read dependency graph event {event_path.name}: {exc}"
+                ) from exc
+            if not isinstance(event, dict) or event.get("event_id") != event_path.stem:
+                raise ClaimEvidenceProvenanceError(
+                    f"dependency graph event identity mismatch: {event_path.name}"
+                )
+            if event.get("event_type") == "dependency_node_registered":
+                node_id = event.get("node_id")
+                request_id = event.get("change_request_id")
+                if isinstance(node_id, str) and isinstance(request_id, str):
+                    node_request_ids[node_id].append(request_id)
+
+    def verify_edge_change_request(edge: dict[str, Any], downstream_id: str) -> None:
+        owners = node_request_ids.get(downstream_id, [])
+        if len(owners) != 1:
+            raise ClaimEvidenceProvenanceError(
+                f"downstream node must have exactly one Change Request registration: {downstream_id}"
+            )
+        if edge.get("change_request_id") != owners[0]:
+            raise ClaimEvidenceProvenanceError(
+                "dependency edge Change Request must match its downstream node registration: "
+                f"{edge.get('upstream_id')} -> {downstream_id}"
+            )
 
     artifact_cache: dict[str, dict[str, Any]] = {}
     validated: dict[str, set[str]] = {}
@@ -175,6 +220,7 @@ def evaluate_claim_evidence_figure_provenance(
             for edge in incoming.get(current, []):
                 if edge.get("edge_type") not in {"derived_from", "depends_on"}:
                     continue
+                verify_edge_change_request(edge, current)
                 parent_id = edge["upstream_id"]
                 parent = node_records.get(parent_id)
                 if parent is None:
@@ -217,6 +263,7 @@ def evaluate_claim_evidence_figure_provenance(
         artifacts: set[str] = set()
         ancestry_nodes: set[str] = {evidence_id}
         for edge in support_edges:
+            verify_edge_change_request(edge, evidence_id)
             parent_id = edge["upstream_id"]
             parent = node_records.get(parent_id)
             if parent is None or parent.get("node_type") not in ARTIFACT_NODE_TYPES | {"analysis"}:
@@ -258,6 +305,8 @@ def evaluate_claim_evidence_figure_provenance(
             )
         artifacts: set[str] = set()
         evidence_ids = [edge["upstream_id"] for edge in supports]
+        for edge in supports:
+            verify_edge_change_request(edge, claim_id)
         for evidence_id in evidence_ids:
             artifacts.update(validate_evidence(evidence_id))
         if status(claim_id) == "current":
@@ -290,6 +339,8 @@ def evaluate_claim_evidence_figure_provenance(
             raise ClaimEvidenceProvenanceError(
                 f"figure/table node has no incoming illustrates edge from an evidence-backed claim: {figure_id}"
             )
+        for edge in illustrations:
+            verify_edge_change_request(edge, figure_id)
         source_edges = [
             edge for edge in incoming.get(figure_id, [])
             if edge.get("edge_type") in {"derived_from", "depends_on"}
@@ -298,6 +349,8 @@ def evaluate_claim_evidence_figure_provenance(
             raise ClaimEvidenceProvenanceError(
                 f"figure/table node has no derived_from/depends_on edge from a registered ART/analysis source: {figure_id}"
             )
+        for edge in source_edges:
+            verify_edge_change_request(edge, figure_id)
         artifacts: set[str] = set()
         source_ancestry_nodes: set[str] = set()
         for edge in source_edges:
@@ -346,8 +399,10 @@ def evaluate_claim_evidence_figure_provenance(
         for edge in incoming.get(passage_id, []):
             parent = node_records.get(edge["upstream_id"], {})
             if parent.get("node_type") == "claim" and edge.get("edge_type") in {"described_by", "supports"}:
+                verify_edge_change_request(edge, passage_id)
                 parents.append(edge["upstream_id"])
             elif parent.get("node_type") == "figure_table" and edge.get("edge_type") == "described_by":
+                verify_edge_change_request(edge, passage_id)
                 parents.append(edge["upstream_id"])
         parents = sorted(set(parents))
         if not parents:
