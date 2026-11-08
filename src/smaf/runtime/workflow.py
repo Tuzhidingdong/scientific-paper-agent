@@ -251,7 +251,7 @@ class WorkflowManager:
                 "acquired_at": _now(),
                 "lock_backend": "windows_byte_range" if os.name == "nt" else "posix_flock",
             }
-            payload = (json.dumps(metadata, ensure_ascii=False, sort_keys=True) + "\\n").encode("utf-8")
+            payload = (json.dumps(metadata, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
             os.ftruncate(descriptor, 0)
             os.lseek(descriptor, 0, os.SEEK_SET)
             view = memoryview(payload)
