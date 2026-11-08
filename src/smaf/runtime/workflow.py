@@ -21,6 +21,7 @@ from typing import Any, Iterator
 import yaml
 
 from smaf.project.state import TASK_TYPES, ProjectState, _read_json
+from smaf.runtime.gates import GateEvaluationError, GateEvaluatorRegistry
 
 SAFE_ID = re.compile(r"^CR-[A-Za-z0-9._-]+$")
 INTERNAL_ACTORS = {"runtime_bridge", "python"}
@@ -108,6 +109,7 @@ class WorkflowManager:
             self.registry = yaml.safe_load(self.registry_bytes)
         except yaml.YAMLError as exc:
             raise WorkflowError(f"cannot parse canonical task workflow registry: {exc}") from exc
+        self.gate_evaluators = GateEvaluatorRegistry(self.project_root)
         self._validate_registry()
         self.root = self.project_root / "state" / "workflows"
         self.records_root = self.root / "records"
@@ -188,6 +190,10 @@ class WorkflowManager:
                     )
                 if not isinstance(stage.get("gate"), str) or not stage["gate"].strip():
                     raise WorkflowError(f"workflow {workflow_id!r} stage {stage.get('id')!r} has no gate")
+        try:
+            self.gate_evaluators.validate_workflow_registry(workflows)
+        except GateEvaluationError as exc:
+            raise WorkflowError(str(exc)) from exc
 
     def _record_path(self, request_id: str) -> Path:
         if not SAFE_ID.fullmatch(request_id):
@@ -236,6 +242,7 @@ class WorkflowManager:
         states = {stage["id"]: "pending" for stage in record["stages"]}
         active_handoffs: dict[str, str] = {}
         event_by_handoff: dict[str, dict[str, Any]] = {}
+        gate_evaluation_by_stage: dict[str, dict[str, Any]] = {}
         for event in events:
             kind = event.get("event_type")
             # Only terminal collection events make a handoff idempotently complete.
@@ -246,6 +253,8 @@ class WorkflowManager:
                 event_by_handoff[event["handoff_id"]] = event
             stage_id = event.get("stage_id")
             if stage_id in states:
+                if kind in {"stage_completed", "stage_blocked", "stage_failed"} and isinstance(event.get("gate_evaluation"), dict):
+                    gate_evaluation_by_stage[stage_id] = event["gate_evaluation"]
                 if kind == "stage_dispatched":
                     states[stage_id] = "in_progress"
                     active_handoffs[stage_id] = event["handoff_id"]
@@ -276,6 +285,7 @@ class WorkflowManager:
                 "index": index,
                 "status": states[stage["id"]],
                 "active_handoff_id": active_handoffs.get(stage["id"]),
+                "gate_evaluation": gate_evaluation_by_stage.get(stage["id"]),
             })
         return {
             "record": record,
@@ -316,6 +326,8 @@ class WorkflowManager:
                 "workflow_id": workflow_id,
                 "workflow_registry_version": self.registry["registry_version"],
                 "workflow_registry_sha256": self.registry_sha256,
+                "gate_evaluator_registry_version": self.gate_evaluators.registry["registry_version"],
+                "gate_evaluator_registry_sha256": self.gate_evaluators.registry_sha256,
                 "workflow_source": "architecture/task_workflow_registry.yaml",
                 "created_at": _now(),
                 "stages": [dict(stage) for stage in workflow["stages"]],
@@ -357,6 +369,8 @@ class WorkflowManager:
             "workflow_id": state["record"]["workflow_id"],
             "workflow_registry_version": state["record"]["workflow_registry_version"],
             "workflow_registry_sha256": state["record"]["workflow_registry_sha256"],
+            "gate_evaluator_registry_version": state["record"].get("gate_evaluator_registry_version"),
+            "gate_evaluator_registry_sha256": state["record"].get("gate_evaluator_registry_sha256"),
             "status": state["status"],
             "current_stage": state["current_stage"],
             "stages": state["stage_records"],
@@ -392,7 +406,16 @@ class WorkflowManager:
             raise WorkflowError("manual stage completion is allowed only for antigravity or author stages")
         if not reason or not reason.strip():
             raise ValueError("a non-empty stage completion reason is required")
-        evidence = _safe_evidence_file(self.project_root, evidence_file) if evidence_file else None
+        if evidence_file is None:
+            raise WorkflowError("manual stage completion requires a structured gate-evidence JSON file")
+        evidence_path = Path(evidence_file).expanduser()
+        if not evidence_path.is_absolute():
+            evidence_path = self.project_root / evidence_path
+        evidence_meta = _safe_evidence_file(self.project_root, evidence_path)
+        try:
+            gate_evidence = _read_json(evidence_path)
+        except (OSError, ValueError) as exc:
+            raise WorkflowError(f"cannot read structured gate evidence: {exc}") from exc
         with self._locked(request_id):
             state = self._state_unlocked(request_id)
             stage = self._require_current(state, stage_id)
@@ -404,15 +427,22 @@ class WorkflowManager:
                 raise WorkflowError("this stage is completed only by its registered runtime/worker route")
             if stage["status"] != "pending":
                 raise WorkflowError(f"stage {stage_id!r} is {stage['status']}, not pending")
+            try:
+                gate_evaluation = self.gate_evaluators.evaluate_manual(stage, gate_evidence)
+            except GateEvaluationError as exc:
+                raise WorkflowError(str(exc)) from exc
+            accepted = gate_evaluation["accepted"]
             self._append_event_unlocked(
                 request_id,
                 {
-                    "event_type": "stage_completed",
+                    "event_type": "stage_completed" if accepted else "stage_blocked",
                     "stage_id": stage_id,
                     "actor": actor,
                     "reason": reason.strip(),
-                    "evidence_file": evidence,
-                    "evidence_note_only": evidence is None,
+                    "evidence_file": evidence_meta,
+                    "evidence_note_only": False,
+                    "gate_evidence": gate_evidence,
+                    "gate_evaluation": gate_evaluation,
                 },
             )
             return self._status_unlocked(request_id)
@@ -618,6 +648,9 @@ class WorkflowManager:
         result_status: str,
         result_path: str,
         result_sha256: str,
+        gate_evidence: dict[str, Any] | None = None,
+        verified_outputs: list[dict[str, Any]] | None = None,
+        enforce_gate_evidence: bool = True,
     ) -> dict[str, Any]:
         if result_status not in {"completed", "blocked", "failed"}:
             raise ValueError(f"unsupported handoff status: {result_status}")
@@ -632,8 +665,28 @@ class WorkflowManager:
                 raise WorkflowError("collected result does not match the active workflow-stage reservation")
             if stage["actor"] != actor:
                 raise WorkflowError("collected Worker role does not own the active workflow stage")
-            event_type = "stage_completed" if result_status == "completed" else (
-                "stage_blocked" if result_status == "blocked" else "stage_failed"
+            gate_evaluation = None
+            final_status = result_status
+            if result_status == "completed" and enforce_gate_evidence:
+                try:
+                    gate_evaluation = self.gate_evaluators.evaluate_worker_evidence(
+                        stage, gate_evidence, verified_outputs or []
+                    )
+                except GateEvaluationError as exc:
+                    raise WorkflowError(str(exc)) from exc
+                if not gate_evaluation["accepted"]:
+                    final_status = "failed" if gate_evaluation["outcome"] == "FAIL" else "blocked"
+            elif result_status == "completed":
+                gate_evaluation = {
+                    "evaluator_id": "legacy_protocol_compatibility",
+                    "evaluator_profile": "legacy",
+                    "outcome": "LEGACY_ACCEPTED",
+                    "accepted": True,
+                    "scientific_validity_assessed": False,
+                    "note": "Protocol 1.1 handoffs remain readable; gate-evidence enforcement applies to protocol 1.2.",
+                }
+            event_type = "stage_completed" if final_status == "completed" else (
+                "stage_blocked" if final_status == "blocked" else "stage_failed"
             )
             self._append_event_unlocked(
                 request_id,
@@ -645,6 +698,8 @@ class WorkflowManager:
                     "result_status": result_status,
                     "result_path": result_path,
                     "result_sha256": result_sha256,
+                    "gate_evidence": gate_evidence,
+                    "gate_evaluation": gate_evaluation,
                 },
             )
             return self._status_unlocked(request_id)
@@ -669,6 +724,10 @@ class WorkflowManager:
                 raise WorkflowError("internal completion does not match the registered actor and gate")
             if stage["status"] != "pending":
                 raise WorkflowError(f"internal stage {stage_id!r} is not pending")
+            try:
+                gate_evaluation = self.gate_evaluators.evaluate_machine(stage, evidence)
+            except GateEvaluationError as exc:
+                raise WorkflowError(str(exc)) from exc
             self._append_event_unlocked(
                 request_id,
                 {
@@ -677,6 +736,7 @@ class WorkflowManager:
                     "actor": actor,
                     "gate": gate,
                     "evidence": evidence,
+                    "gate_evaluation": gate_evaluation,
                 },
             )
             return self._status_unlocked(request_id)
@@ -737,7 +797,7 @@ def main() -> int:
     complete.add_argument("--stage-id", required=True)
     complete.add_argument("--actor", required=True, choices=sorted(MANUAL_ACTORS))
     complete.add_argument("--reason", required=True)
-    complete.add_argument("--evidence-file")
+    complete.add_argument("--evidence-file", required=True, help="Structured JSON gate evidence matching schemas/gate_evidence.schema.json.")
 
     skip = sub.add_parser("skip-stage", help="Skip one conditional stage only after recording that its condition is false.")
     skip.add_argument("--project-root", required=True, type=Path)
