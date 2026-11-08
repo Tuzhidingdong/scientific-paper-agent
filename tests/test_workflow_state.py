@@ -3,6 +3,9 @@ from __future__ import annotations
 from pathlib import Path
 import hashlib
 import json
+import multiprocessing
+import os
+import time
 
 import pytest
 
@@ -23,6 +26,14 @@ def _request(tmp_path: Path, task_type: str = "data_analysis") -> tuple[Path, st
         request["request_id"], new_status="in_progress", reason="Workflow test is ready."
     )
     return root, request["request_id"]
+
+
+
+def _hold_workflow_lock_process(root: str, request_id: str, ready) -> None:
+    manager = WorkflowManager(root)
+    with manager._locked(request_id):
+        ready.set()
+        time.sleep(120)
 
 
 def _complete_opencode_stage(
@@ -755,3 +766,39 @@ def test_dependency_reconciliation_requires_all_run_record_references(tmp_path: 
             reason="A deliberately unlinked reconciliation.",
             evidence_file=evidence,
         )
+
+
+
+def test_workflow_os_lock_is_released_after_owner_process_terminates(tmp_path: Path) -> None:
+    root, request_id = _request(tmp_path)
+    context = multiprocessing.get_context("spawn")
+    ready = context.Event()
+    process = context.Process(
+        target=_hold_workflow_lock_process,
+        args=(str(root), request_id, ready),
+    )
+    manager = WorkflowManager(root)
+    process.start()
+    try:
+        assert ready.wait(timeout=15), "lock owner process did not acquire the workflow lock"
+        with pytest.raises(WorkflowError, match="locked by another process"):
+            with manager._locked(request_id):
+                pass
+    finally:
+        if process.is_alive():
+            process.terminate()
+        process.join(timeout=15)
+        if process.is_alive():
+            process.kill()
+            process.join(timeout=5)
+
+    assert process.exitcode is not None
+    # The persistent lock file is only diagnostic metadata. The OS lock is
+    # released automatically when the owner process exits, so acquisition works.
+    with manager._locked(request_id):
+        pass
+
+    lock_path = root / "state" / "workflows" / "locks" / f"{request_id}.lock"
+    lock_metadata = json.loads(lock_path.read_text(encoding="utf-8"))
+    assert lock_metadata["request_id"] == request_id
+    assert lock_metadata["pid"] == os.getpid()
