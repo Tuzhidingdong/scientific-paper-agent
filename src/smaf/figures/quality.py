@@ -379,7 +379,11 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
             raise ValueError(f"TIFF_DPI_CHECK_FAILED: found {dpi_info}, expected {dpi}")
         needs_rgb_conversion = image_file.mode != "RGB"
         if needs_rgb_conversion:
-            image_file.convert("RGB").save(rgb_temp_path, format="TIFF", dpi=(dpi, dpi))
+            rgb_image = image_file.convert("RGB")
+            try:
+                rgb_image.save(rgb_temp_path, format="TIFF", dpi=(dpi, dpi))
+            finally:
+                rgb_image.close()
     if needs_rgb_conversion:
         rgb_temp_path.replace(paths["tif"])
     with Image.open(paths["tif"]) as image_file:
