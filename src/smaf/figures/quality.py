@@ -283,10 +283,13 @@ def audit_pdf_fonts(pdf_path: str | Path) -> dict[str, Any]:
         if not stripped or stripped.lower().startswith("name ") or set(stripped) <= {"-", " "}:
             continue
         columns = stripped.split()
-        if len(columns) < 6:
+        if len(columns) < 8:
             continue
-        name, font_type = columns[0], columns[1]
-        embedded = columns[4].casefold() == "yes"
+        # Read from the right so multi-word types such as "CID TrueType"
+        # do not shift the embedded/subset/unicode columns.
+        name = columns[0]
+        font_type = " ".join(columns[1:-5])
+        embedded = columns[-5].casefold() == "yes"
         is_arial = "arial" in name.casefold()
         is_truetype = "truetype" in font_type.casefold()
         fonts.append({
