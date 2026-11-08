@@ -117,7 +117,10 @@ def _advance_to_handoff_stage(
             return
         if (
             stage["actor"] == "runtime_bridge"
-            and stage["gate"] == "latest_blueprint_is_approved_and_pinned"
+            and stage["gate"] in {
+                "latest_blueprint_is_approved_and_pinned",
+                "latest_blueprint_is_approved_and_pinned_for_figure_update",
+            }
             and target == "worker_a"
         ):
             return
@@ -235,6 +238,41 @@ def test_worker_a_structured_package_must_match_change_request_scope(tmp_path: P
     }
     with pytest.raises(ValueError, match="requested_components"):
         _compose_structured_manuscript_outputs(root, outputs, "worker_a", contract)
+
+
+def test_protocol_12_requires_matching_gate_evidence_on_completed_handoff(tmp_path: Path) -> None:
+    root, request_id = _project(tmp_path)
+    bridge = _SMAFBridge(root)
+    receipt = bridge.prepare(
+        request_id=request_id,
+        target="opencode",
+        objective="Check that successful protocol 1.2 handoffs cannot omit gate evidence.",
+    )
+
+    with pytest.raises(PermissionError, match="GATE_EVIDENCE_REQUIRED"):
+        bridge.complete(
+            handoff_id=receipt["handoff_id"],
+            status="completed",
+            summary="This success result has no gate evidence.",
+        )
+
+    packet = bridge._load_handoff(receipt["handoff_id"])
+    evidence_path = root / "decisions" / "wrong_gate.json"
+    evidence_path.parent.mkdir(parents=True, exist_ok=True)
+    evidence_path.write_text(json.dumps({
+        "gate_id": "not-the-current-gate",
+        "kind": "worker_evidence",
+        "outcome": "EVIDENCE_RECORDED",
+        "basis": "Intentionally mismatched evidence for a negative test.",
+        "evidence_refs": [],
+    }), encoding="utf-8")
+    with pytest.raises(PermissionError, match="GATE_EVIDENCE_MISMATCH"):
+        bridge.complete(
+            handoff_id=receipt["handoff_id"],
+            status="completed",
+            summary="This success result has mismatched gate evidence.",
+            gate_evidence_file=evidence_path,
+        )
 
 
 def test_prepare_opencode_handoff_is_reference_only_and_does_not_require_model(tmp_path: Path) -> None:
