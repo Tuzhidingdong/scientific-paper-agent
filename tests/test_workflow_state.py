@@ -95,7 +95,7 @@ def _complete_opencode_stage(
                     "evidence_id": "EVD-dependency-fixture",
                     "evidence_type": "computational_output",
                     "description": "Computed output registered for dependency reconciliation testing.",
-                    "source": {"path_or_identifier": output_artifact_id},
+                    "source": {"path_or_identifier": output_artifact_id, "sha256": run["outputs"][0]["sha256"]},
                     "verification_status": "verified",
                     "verified_by": "fixture",
                     "verified_at": "2026-11-08T08:00:00Z",
