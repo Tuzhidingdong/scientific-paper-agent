@@ -243,5 +243,5 @@ components:
     status: partial
     owner: python
     decision_authority: deterministic_code
-    owns: [implemented_hard_gates_and_regression_checks]
+    owns: [project_workspace_validation, data_registry_integrity, inventory_completeness, implemented_hard_gates_and_regression_checks]
     must_not: [approve_scientific_claims_or_visual_quality_without_human_review]

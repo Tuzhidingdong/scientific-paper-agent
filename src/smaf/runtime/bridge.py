@@ -1091,6 +1091,11 @@ class SMAFBridge:
                 result_sha256=_sha256(result_path),
                 gate_evidence=gate_evidence_for_evaluation,
                 verified_outputs=result.get("output_files", []),
+                machine_context={
+                    "packet": packet,
+                    "verified_outputs": result.get("output_files", []),
+                    "handoff_id": handoff_id,
+                },
                 enforce_gate_evidence=packet.get("protocol_version") == PROTOCOL_VERSION,
             )
             if result["status"] == "completed":

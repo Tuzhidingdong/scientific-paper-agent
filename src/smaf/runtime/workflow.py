@@ -674,6 +674,7 @@ class WorkflowManager:
         result_sha256: str,
         gate_evidence: dict[str, Any] | None = None,
         verified_outputs: list[dict[str, Any]] | None = None,
+        machine_context: dict[str, Any] | None = None,
         enforce_gate_evidence: bool = True,
     ) -> dict[str, Any]:
         if result_status not in {"completed", "blocked", "failed"}:
@@ -693,9 +694,17 @@ class WorkflowManager:
             final_status = result_status
             if result_status == "completed" and enforce_gate_evidence:
                 try:
-                    gate_evaluation = self.gate_evaluators.evaluate_worker_evidence(
-                        stage, gate_evidence, verified_outputs or []
-                    )
+                    _, evaluator_profile = self.gate_evaluators.definition(stage["gate"])
+                    if evaluator_profile["kind"] == "machine":
+                        gate_evaluation = self.gate_evaluators.evaluate_machine(
+                            stage, {}, context=machine_context or {
+                                "verified_outputs": verified_outputs or []
+                            }
+                        )
+                    else:
+                        gate_evaluation = self.gate_evaluators.evaluate_worker_evidence(
+                            stage, gate_evidence, verified_outputs or []
+                        )
                 except GateEvaluationError as exc:
                     raise WorkflowError(str(exc)) from exc
                 if not gate_evaluation["accepted"]:

@@ -205,3 +205,52 @@ def test_protocol_12_schema_requires_gate_evidence_for_completed_results(tmp_pat
         jsonschema.validate(without_evidence, schema)
 
 
+def test_workflow_dispatches_machine_gate_to_local_registry_evaluator(tmp_path: Path) -> None:
+    root = tmp_path / "registered-project"
+    root.mkdir()
+    state = ProjectState(root)
+    request = state.create_change_request(
+        user_request="Register one received instrument export.",
+        task_type="register_new_material",
+    )
+    state.transition_change_request(
+        request["request_id"], new_status="in_progress", reason="Starting registry integrity test."
+    )
+    workflow = WorkflowManager(root)
+    workflow.start(request["request_id"])
+    stage = workflow.status(request["request_id"])["current_stage"]
+    assert stage["gate"] == "source_and_registered_copy_hashes_match"
+
+    source = tmp_path / "source.csv"
+    source.write_text("x,y\\n1,3\\n", encoding="utf-8")
+    DataRegistry(root).register([source], source_class="instrument_export")
+
+    context = workflow.authorize_handoff(
+        request["request_id"], target="opencode", execution_lane="deterministic_local"
+    )
+    handoff_id = "HND-machine-gate-test"
+    workflow.reserve_handoff(
+        request["request_id"],
+        workflow_context=context,
+        handoff_id=handoff_id,
+        target="opencode",
+        lane="deterministic_local",
+    )
+    status = workflow.complete_handoff_stage(
+        request["request_id"],
+        stage_id=stage["id"],
+        handoff_id=handoff_id,
+        actor="opencode",
+        result_status="completed",
+        result_path="tasks/handoffs/results/HND-machine-gate-test.json",
+        result_sha256="a" * 64,
+        gate_evidence=None,
+        verified_outputs=[],
+        machine_context={"packet": {"input_files": []}, "verified_outputs": []},
+        enforce_gate_evidence=True,
+    )
+    completed = next(item for item in status["stages"] if item["id"] == stage["id"])
+    assert completed["status"] == "completed"
+    assert completed["gate_evaluation"]["evaluator_id"] == "evaluate_data_registry_integrity"
+    assert completed["gate_evaluation"]["outcome"] == "PASS"
+

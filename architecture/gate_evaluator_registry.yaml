@@ -1,4 +1,4 @@
-registry_version: "1.0"
+registry_version: "1.1"
 authority: design_time_static
 change_policy: human_maintained_only
 purpose: >-
@@ -82,6 +82,24 @@ profiles:
     required_path_suffixes:
       verified_figure_qc_reports: [.qc.json]
     trust_boundary: "Bridge must supply only paths from its verified output and QC collections."
+  machine_project_workspace:
+    kind: machine
+    implementation: evaluate_project_workspace
+    allowed_actors: [opencode]
+    allowed_modes: [deterministic]
+    trust_boundary: "Evaluator reads the project manifest and checks required, project-contained workspace directories directly."
+  machine_data_registry:
+    kind: machine
+    implementation: evaluate_data_registry_integrity
+    allowed_actors: [opencode]
+    allowed_modes: [deterministic]
+    trust_boundary: "Evaluator re-hashes immutable registered copies and reconciles artifact records with append-only registration/decision events."
+  machine_inventory:
+    kind: machine
+    implementation: evaluate_inventory_completeness
+    allowed_actors: [opencode]
+    allowed_modes: [deterministic]
+    trust_boundary: "Evaluator parses Bridge-verified JSONL inventory outputs and checks every supplied/registered input has explicit format and status metadata."
 gates:
   - gate_id: "project_identity_and_request_scope_are_recorded"
     workflow_id: "project_setup"
@@ -90,7 +108,7 @@ gates:
   - gate_id: "project_manifest_and_required_state_directories_are_valid"
     workflow_id: "project_setup"
     stage_id: "initialise_or_reconcile_workspace"
-    evaluator_profile: deterministic_evidence
+    evaluator_profile: machine_project_workspace
   - gate_id: "current_snapshot_and_open_change_requests_are_known"
     workflow_id: "project_setup"
     stage_id: "verify_project_state"
@@ -98,11 +116,11 @@ gates:
   - gate_id: "source_and_registered_copy_hashes_match"
     workflow_id: "data_intake"
     stage_id: "register_immutable_inputs"
-    evaluator_profile: deterministic_evidence
+    evaluator_profile: machine_data_registry
   - gate_id: "every_supplied_file_has_inventory_status_and_unsupported_items_are_reported"
     workflow_id: "data_intake"
     stage_id: "inventory_and_extract"
-    evaluator_profile: deterministic_evidence
+    evaluator_profile: machine_inventory
   - gate_id: "reader_recommendation_is_limited_to_registered_tools_and_supported_formats"
     workflow_id: "data_intake"
     stage_id: "resolve_ambiguous_reader"

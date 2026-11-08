@@ -7,6 +7,7 @@ Python/Bridge checks whose inputs have already been independently verified.
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 import re
 import sysconfig
@@ -52,6 +53,9 @@ IMPLEMENTATION_KINDS = {
     "evaluate_docx_qc": "machine",
     "evaluate_figure_qc": "machine",
     "evaluate_figure_delivery": "machine",
+    "evaluate_project_workspace": "machine",
+    "evaluate_data_registry_integrity": "machine",
+    "evaluate_inventory_completeness": "machine",
 }
 
 
@@ -283,7 +287,328 @@ class GateEvaluatorRegistry:
             "registry_sha256": self.registry_sha256,
         }
 
-    def evaluate_machine(self, stage: dict[str, Any], evidence: Any) -> dict[str, Any]:
+    def _safe_project_path(self, relative_path: Any, label: str) -> Path:
+        if not isinstance(relative_path, str) or not relative_path:
+            raise GateEvaluationError(f"{label} must be a non-empty project-relative path")
+        supplied = Path(relative_path)
+        if supplied.is_absolute() or ".." in supplied.parts:
+            raise GateEvaluationError(f"{label} must not be absolute or traverse outside the project")
+        candidate = self.project_root / supplied
+        try:
+            resolved = candidate.resolve(strict=True)
+            resolved.relative_to(self.project_root)
+        except (OSError, ValueError) as exc:
+            raise GateEvaluationError(f"{label} is missing or outside the project: {relative_path}") from exc
+        cursor = self.project_root
+        for part in supplied.parts:
+            cursor = cursor / part
+            if cursor.is_symlink():
+                raise GateEvaluationError(f"{label} must not traverse symlinks: {relative_path}")
+        return resolved
+
+    def _evaluate_project_workspace(self) -> dict[str, Any]:
+        candidates = [
+            self.project_root / name
+            for name in ("project.yaml", "project.yml", "project_manifest.yaml")
+            if (self.project_root / name).is_file()
+        ]
+        if len(candidates) != 1:
+            raise GateEvaluationError(
+                "project workspace requires exactly one canonical project manifest "
+                "(project.yaml, project.yml or project_manifest.yaml)"
+            )
+        manifest_path = candidates[0]
+        try:
+            manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, yaml.YAMLError) as exc:
+            raise GateEvaluationError(f"cannot read project manifest: {exc}") from exc
+        if not isinstance(manifest, dict):
+            raise GateEvaluationError("project manifest must contain a YAML object")
+        for key in ("project_id", "title"):
+            if not isinstance(manifest.get(key), str) or not manifest[key].strip():
+                raise GateEvaluationError(f"project manifest requires a non-empty {key}")
+        if not isinstance(manifest.get("research_materials"), list):
+            raise GateEvaluationError("project manifest research_materials must be an array")
+        scope = manifest.get("scope")
+        required_scope = (
+            "analyse_supplied_results", "conduct_literature_review", "write_manuscript"
+        )
+        if not isinstance(scope, dict) or any(type(scope.get(key)) is not bool for key in required_scope):
+            raise GateEvaluationError("project manifest scope must declare the three required boolean fields")
+        if manifest.get("submission_requires_explicit_author_approval", True) is not True:
+            raise GateEvaluationError("project manifest must require explicit author approval before submission")
+        material_types = {
+            "experimental_data", "computational_result", "ml_result", "figure", "table",
+            "manuscript", "literature", "supporting_information", "notes", "other",
+        }
+        for index, material in enumerate(manifest["research_materials"]):
+            if not isinstance(material, dict) or material.get("material_type") not in material_types:
+                raise GateEvaluationError(f"research_materials[{index}] has an invalid material_type")
+            self._safe_project_path(material.get("path"), f"research_materials[{index}].path")
+        registry_config = manifest.get("data_registry", {})
+        if not isinstance(registry_config, dict):
+            raise GateEvaluationError("project manifest data_registry must be an object")
+        registry_paths = {
+            "artifact_records": "data/registry/artifacts/",
+            "decision_records": "data/registry/decisions/",
+            "event_records": "data/registry/events/",
+            "original_storage": "data/original_received/",
+            "derived_storage": "data/derived/",
+        }
+        verified_directories: set[str] = set()
+        for key, default in registry_paths.items():
+            relative = registry_config.get(key, default)
+            resolved = self._safe_project_path(relative, f"data_registry.{key}")
+            if not resolved.is_dir():
+                raise GateEvaluationError(f"project workspace directory is missing: {relative}")
+            verified_directories.add(Path(relative).as_posix().rstrip("/"))
+        for key in ("change_request_log", "dependency_graph"):
+            relative = manifest.get(key)
+            resolved = self._safe_project_path(relative, key)
+            if not resolved.is_dir():
+                raise GateEvaluationError(f"project workspace directory is missing: {relative}")
+            verified_directories.add(Path(relative).as_posix().rstrip("/"))
+        required_directories = (
+            "tasks/change_requests/records",
+            "tasks/change_requests/events",
+            "state/snapshots",
+            "state/workflows/records",
+            "state/workflows/events",
+            "state/workflows/locks",
+            "state/dependencies/nodes",
+            "state/dependencies/edges",
+            "state/dependencies/events",
+        )
+        for relative in required_directories:
+            resolved = self._safe_project_path(relative, "required state directory")
+            if not resolved.is_dir():
+                raise GateEvaluationError(f"required state directory is missing: {relative}")
+            verified_directories.add(relative)
+        return {
+            "manifest_path": manifest_path.relative_to(self.project_root).as_posix(),
+            "manifest_sha256": _sha256(manifest_path),
+            "verified_directory_count": len(verified_directories),
+            "verified_directories": sorted(verified_directories),
+            "research_material_count": len(manifest["research_materials"]),
+        }
+
+    def _evaluate_data_registry_integrity(self) -> dict[str, Any]:
+        root = self.project_root / "data" / "registry"
+        artifacts_dir = root / "artifacts"
+        decisions_dir = root / "decisions"
+        events_dir = root / "events"
+        original_root = self.project_root / "data" / "original_received"
+        for directory in (artifacts_dir, decisions_dir, events_dir, original_root):
+            if not directory.is_dir() or directory.is_symlink():
+                raise GateEvaluationError(f"data registry directory is missing or unsafe: {directory.relative_to(self.project_root)}")
+        artifact_paths = sorted(artifacts_dir.glob("ART-*.json"))
+        if not artifact_paths:
+            raise GateEvaluationError("data registry integrity requires at least one registered artifact")
+        artifacts: dict[str, dict[str, Any]] = {}
+        registry_digest = hashlib.sha256()
+        for path in artifact_paths:
+            try:
+                artifact = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise GateEvaluationError(f"cannot read artifact record {path.name}: {exc}") from exc
+            artifact_id = path.stem
+            if not isinstance(artifact, dict) or artifact.get("artifact_id") != artifact_id:
+                raise GateEvaluationError(f"artifact record ID does not match its filename: {path.name}")
+            if artifact.get("custody_class") != "original_as_received":
+                raise GateEvaluationError(f"registered input is not marked original_as_received: {artifact_id}")
+            relative = artifact.get("relative_path")
+            if not isinstance(relative, str) or not relative.startswith("data/original_received/"):
+                raise GateEvaluationError(f"artifact copy is outside original_received: {artifact_id}")
+            copied = self._safe_project_path(relative, f"registered artifact copy {artifact_id}")
+            if not copied.is_file() or copied.is_symlink():
+                raise GateEvaluationError(f"registered artifact copy is not a regular file: {artifact_id}")
+            expected_hash = artifact.get("sha256")
+            expected_size = artifact.get("size_bytes")
+            actual_hash = _sha256(copied)
+            actual_size = copied.stat().st_size
+            if not isinstance(expected_hash, str) or not re.fullmatch(r"[a-f0-9]{64}", expected_hash):
+                raise GateEvaluationError(f"artifact record contains an invalid SHA-256: {artifact_id}")
+            if actual_hash != expected_hash or actual_size != expected_size:
+                raise GateEvaluationError(f"registered original copy hash/size mismatch: {artifact_id}")
+            provenance = artifact.get("provenance", {})
+            source_value = provenance.get("original_path_or_uri") if isinstance(provenance, dict) else None
+            if isinstance(source_value, str) and source_value:
+                source_path = Path(source_value).expanduser()
+                if source_path.exists():
+                    if source_path.is_symlink() or not source_path.is_file():
+                        raise GateEvaluationError(f"original source is no longer a regular file: {artifact_id}")
+                    if _sha256(source_path) != expected_hash or source_path.stat().st_size != expected_size:
+                        raise GateEvaluationError(f"original source no longer matches its registered copy: {artifact_id}")
+            artifacts[artifact_id] = artifact
+            registry_digest.update(path.name.encode("utf-8"))
+            registry_digest.update(_sha256(path).encode("ascii"))
+        event_paths = sorted(events_dir.glob("EVT-*.json"))
+        events: list[dict[str, Any]] = []
+        for path in event_paths:
+            try:
+                event = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise GateEvaluationError(f"cannot read registry event {path.name}: {exc}") from exc
+            if not isinstance(event, dict) or event.get("event_id") != path.stem:
+                raise GateEvaluationError(f"registry event ID does not match its filename: {path.name}")
+            events.append(event)
+            registry_digest.update(path.name.encode("utf-8"))
+            registry_digest.update(_sha256(path).encode("ascii"))
+        registrations: dict[str, list[dict[str, Any]]] = {}
+        for event in events:
+            event_type = event.get("event_type")
+            if event_type == "artifact_registered":
+                artifact_id = event.get("artifact_id")
+                if artifact_id not in artifacts:
+                    raise GateEvaluationError(f"registry event references an unknown artifact: {artifact_id}")
+                registrations.setdefault(artifact_id, []).append(event)
+            elif event_type == "data_decision_recorded":
+                if not isinstance(event.get("decision_id"), str):
+                    raise GateEvaluationError("data-decision event has no decision_id")
+            else:
+                raise GateEvaluationError(f"unsupported data registry event type: {event_type!r}")
+        for artifact_id, artifact in artifacts.items():
+            matching = registrations.get(artifact_id, [])
+            if len(matching) != 1:
+                raise GateEvaluationError(f"artifact must have exactly one registration event: {artifact_id}")
+            event = matching[0]
+            if (
+                event.get("source_sha256") != artifact["sha256"]
+                or event.get("intake_batch_id") != artifact.get("intake_batch_id")
+            ):
+                raise GateEvaluationError(f"artifact registration event hash/batch mismatch: {artifact_id}")
+        decision_paths = sorted(decisions_dir.glob("DEC-*.json"))
+        decision_ids: set[str] = set()
+        for path in decision_paths:
+            try:
+                decision = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise GateEvaluationError(f"cannot read data decision {path.name}: {exc}") from exc
+            if not isinstance(decision, dict) or decision.get("decision_id") != path.stem:
+                raise GateEvaluationError(f"decision ID does not match its filename: {path.name}")
+            if decision.get("artifact_id") not in artifacts:
+                raise GateEvaluationError(f"decision references an unknown artifact: {path.name}")
+            if not isinstance(decision.get("reason"), str) or not decision["reason"].strip():
+                raise GateEvaluationError(f"decision has no auditable reason: {path.name}")
+            decision_ids.add(path.stem)
+        for event in events:
+            if event.get("event_type") == "data_decision_recorded":
+                if event.get("decision_id") not in decision_ids:
+                    raise GateEvaluationError("data-decision event references a missing decision record")
+        return {
+            "artifact_count": len(artifacts),
+            "decision_count": len(decision_ids),
+            "event_count": len(events),
+            "registry_sha256": registry_digest.hexdigest(),
+            "registered_copies_verified": len(artifacts),
+        }
+
+    def _evaluate_inventory_completeness(self, context: Any) -> dict[str, Any]:
+        if not isinstance(context, dict):
+            raise GateEvaluationError("inventory machine evaluation requires Bridge context")
+        packet = context.get("packet")
+        outputs = context.get("verified_outputs")
+        if not isinstance(packet, dict) or not isinstance(outputs, list):
+            raise GateEvaluationError("inventory machine evaluation requires packet inputs and verified outputs")
+        inventory_paths = [
+            item.get("relative_path") for item in outputs
+            if isinstance(item, dict)
+            and isinstance(item.get("relative_path"), str)
+            and item["relative_path"].lower().endswith(".jsonl")
+        ]
+        if not inventory_paths:
+            raise GateEvaluationError("handoff did not produce a verified JSONL inventory")
+        inventory_records: dict[str, dict[str, Any]] = {}
+        inventory_files = []
+        output_map = {
+            item["relative_path"]: item for item in outputs
+            if isinstance(item, dict) and isinstance(item.get("relative_path"), str)
+        }
+        for relative in inventory_paths:
+            output = output_map[relative]
+            inventory_file = self._safe_project_path(relative, "inventory output")
+            if not inventory_file.is_file():
+                raise GateEvaluationError(f"inventory output is not a regular file: {relative}")
+            if (
+                inventory_file.stat().st_size != output.get("size_bytes")
+                or _sha256(inventory_file) != output.get("sha256")
+            ):
+                raise GateEvaluationError(f"inventory output changed after Bridge verification: {relative}")
+            inventory_files.append(relative)
+            try:
+                lines = inventory_file.read_text(encoding="utf-8").splitlines()
+                records = [json.loads(line) for line in lines if line.strip()]
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise GateEvaluationError(f"inventory JSONL is invalid: {relative}: {exc}") from exc
+            for record in records:
+                if not isinstance(record, dict):
+                    raise GateEvaluationError(f"inventory record must be an object: {relative}")
+                item_path = record.get("relative_path")
+                if not isinstance(item_path, str) or not item_path:
+                    raise GateEvaluationError(f"inventory record has no relative_path: {relative}")
+                if item_path in inventory_records:
+                    raise GateEvaluationError(f"inventory contains duplicate path records: {item_path}")
+                status = record.get("status")
+                fmt = record.get("format")
+                if status not in {"HASHED", "INVENTORIED", "READ_ERROR", "SYMLINK_NOT_FOLLOWED"}:
+                    raise GateEvaluationError(f"inventory record has no recognized status: {item_path}")
+                if not isinstance(fmt, dict) or not all(
+                    isinstance(fmt.get(key), str) and fmt.get(key)
+                    for key in ("format_id", "confidence", "method")
+                ):
+                    raise GateEvaluationError(f"inventory record has incomplete format metadata: {item_path}")
+                notes = fmt.get("notes")
+                if not isinstance(notes, list) or any(not isinstance(note, str) for note in notes):
+                    raise GateEvaluationError(f"inventory format notes are invalid: {item_path}")
+                if (
+                    fmt["confidence"] in {"unknown", "ambiguous"}
+                    or fmt["format_id"] == "unknown"
+                    or fmt["format_id"].endswith("_ambiguous")
+                ) and not notes:
+                    raise GateEvaluationError(f"unknown/ambiguous format is not explicitly reported: {item_path}")
+                if status in {"HASHED", "INVENTORIED"}:
+                    if not isinstance(record.get("size_bytes"), int) or record["size_bytes"] < 0:
+                        raise GateEvaluationError(f"inventory record has invalid size_bytes: {item_path}")
+                    digest = record.get("sha256")
+                    if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+                        raise GateEvaluationError(f"inventory record has no valid SHA-256: {item_path}")
+                elif status == "READ_ERROR" and not notes:
+                    raise GateEvaluationError(f"read-error inventory record has no explanation: {item_path}")
+                inventory_records[item_path] = record
+        expected_paths = set()
+        for item in packet.get("input_files", []):
+            if isinstance(item, dict) and isinstance(item.get("relative_path"), str):
+                expected_paths.add(item["relative_path"])
+        artifacts_dir = self.project_root / "data" / "registry" / "artifacts"
+        if artifacts_dir.is_dir():
+            for path in artifacts_dir.glob("ART-*.json"):
+                try:
+                    artifact = json.loads(path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    raise GateEvaluationError(f"cannot read artifact while checking inventory coverage: {path.name}") from exc
+                relative = artifact.get("relative_path") if isinstance(artifact, dict) else None
+                if isinstance(relative, str):
+                    expected_paths.add(relative)
+        if not expected_paths:
+            raise GateEvaluationError("inventory has no registered or handoff-supplied input files to cover")
+        missing = sorted(expected_paths - set(inventory_records))
+        if missing:
+            raise GateEvaluationError(f"inventory omitted supplied/registered files: {missing}")
+        for relative in sorted(expected_paths):
+            record = inventory_records[relative]
+            if record.get("kind") != "file" or record.get("status") not in {"HASHED", "INVENTORIED", "READ_ERROR"}:
+                raise GateEvaluationError(f"supplied input has no usable inventory status: {relative}")
+        return {
+            "inventory_files": inventory_files,
+            "inventory_record_count": len(inventory_records),
+            "supplied_file_count": len(expected_paths),
+            "covered_supplied_files": sorted(expected_paths),
+            "unsupported_or_ambiguous_items_reported": True,
+        }
+
+    def evaluate_machine(
+        self, stage: dict[str, Any], evidence: Any, *, context: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         gate_id = stage["gate"]
         entry, profile = self.definition(gate_id)
         if profile["kind"] != "machine":
