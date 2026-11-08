@@ -1,0 +1,27 @@
+{
+  "template_id": "general_original_research_v1",
+  "version": "1.0.0",
+  "template_generator": "smaf-manuscript-template",
+  "docx_styles_source": "The generated DOCX template is the sole source of paragraph, character, section and page-layout formatting.",
+  "slot_registry": {
+    "title": {"bookmark": "smaf_slot_title", "content_type": "text", "repeat": false},
+    "author_block": {"bookmark": "smaf_slot_author_block", "content_type": "author_metadata", "repeat": false},
+    "abstract": {"bookmark": "smaf_slot_abstract", "content_type": "paragraphs", "repeat": false},
+    "keywords": {"bookmark": "smaf_slot_keywords", "content_type": "string_array", "repeat": false},
+    "introduction": {"bookmark": "smaf_slot_introduction", "content_type": "paragraphs", "repeat": false},
+    "materials_and_methods": {"bookmark": "smaf_slot_materials_and_methods", "content_type": "paragraphs", "repeat": false},
+    "results": {"bookmark": "smaf_slot_results", "content_type": "paragraphs", "repeat": false},
+    "discussion": {"bookmark": "smaf_slot_discussion", "content_type": "paragraphs", "repeat": false},
+    "conclusions": {"bookmark": "smaf_slot_conclusions", "content_type": "paragraphs", "repeat": false},
+    "declarations": {"bookmark": "smaf_slot_declarations", "content_type": "paragraphs", "repeat": false},
+    "references": {"bookmark": "smaf_slot_references", "content_type": "reference_strings", "repeat": false}
+  },
+  "composition_policy": {
+    "model_output": "structured_content_only",
+    "docx_authoring_by_model": false,
+    "formatting_source": "docx_template",
+    "slot_order": "canonical",
+    "unrequested_slots": "omitted",
+    "unknown_slots": "reject"
+  }
+}
