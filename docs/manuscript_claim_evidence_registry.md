@@ -77,7 +77,7 @@ Final reconciliation re-hashes the script and every export, validates source ART
 
 ### Persistent Manuscript Passage records
 
-Argument-bearing manuscript paragraphs are represented by `TXT-...` records under `data/registry/manuscript_records/passages/`. The content package declares `passage_bindings` (slot, zero-based paragraph index, Claim IDs, Figure/Table IDs and optional citation keys). The Composer writes a deterministic bookmark into each bound paragraph. After the final DOCX has passed content and formatting QC, use:
+Argument-bearing manuscript paragraphs are represented by `TXT-...` records under `data/registry/manuscript_records/passages/`. The content package declares `passage_bindings` (slot, zero-based paragraph index, Claim IDs, Figure/Table IDs and optional `REF-...` citation IDs). The Composer writes a deterministic bookmark into each bound paragraph. After the final DOCX has passed content and formatting QC, use:
 
 ```powershell
 smaf-manuscript-record --project-root <project> --change-request-id <CR-ID> register-passages --content-package <package.json> --docx <final.docx>

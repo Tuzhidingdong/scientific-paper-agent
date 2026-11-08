@@ -94,7 +94,7 @@ After explicit approval:
 - pin the approved blueprint ID/version in every writing/production Change Request;
 - create plots from selected source data with scripts, parameters, software versions and output hashes;
 - write and revise text against the approved claim/evidence mapping;
-- include `passage_bindings` in the manuscript content package for every argument-bearing paragraph, mapping its slot/index to stable Claim and Figure/Table IDs;
+- include `passage_bindings` in the manuscript content package for every argument-bearing paragraph, mapping its slot/index to stable Claim and Figure/Table IDs; any in-text literature citation must also be mapped to a stable `REF-...` ID;
 - track figure, claim and passage dependencies;
 - if a change alters the central message, argument, claim structure or figure sequence, create a new blueprint version and obtain approval before dependent writing continues;
 - ordinary wording edits that do not change the argument may proceed under the current approved blueprint.
@@ -107,7 +107,7 @@ Use concise, scientific prose. The author should be able to understand and edit 
 |---|---|---|---|---|
 | Figure 1a | XRD phase comparison | ART-... | Establishes phase composition before morphology/performance interpretation | Supported / needs check |
 
-Never invent artifact IDs, figure results, experimental values, citations or model usage.
+Never invent artifact IDs, figure results, experimental values, citations or model usage. Declare bibliography entries only from supplied or independently verified source material; use `unverified` for unresolved metadata, not guessed details.
 
 ## Manuscript-only output contract
 

@@ -55,7 +55,7 @@ The template and Composer control document structure and formatting. They do not
 
 ## Persistent paragraph provenance
 
-For every argument-bearing paragraph that must be auditable, add a `passage_bindings` entry to the content package. The binding maps a stable `TXT-...` ID to a component slot and zero-based paragraph index, and declares the supporting `claim_ids`, cited `figure_ids`, and optional author reference keys in `citation_ids`. A paragraph must link to at least one Claim or Figure/Table; neutral prose may remain unbound.
+For every argument-bearing paragraph that must be auditable, add a `passage_bindings` entry to the content package. The binding maps a stable `TXT-...` ID to a component slot and zero-based paragraph index, and declares the supporting `claim_ids`, cited `figure_ids`, and optional Reference IDs in `citation_ids`. A paragraph must link to at least one Claim or Figure/Table; neutral prose may remain unbound. Each `citation_ids` value must resolve to a Reference item in the package's top-level `references` array.
 
 Example:
 
@@ -67,7 +67,7 @@ Example:
     "paragraph_index": 0,
     "claim_ids": ["CLM-result_01"],
     "figure_ids": ["FIG-figure_02"],
-    "citation_ids": ["REF-12"]
+    "citation_ids": ["REF-literature_01"]
   }
 ]
 ```
@@ -82,4 +82,26 @@ smaf-manuscript-record --project-root <project> --change-request-id <CR-ID> regi
 
 Each record binds the exact paragraph text and SHA-256, package file and SHA-256, final DOCX file and SHA-256, stable bookmark, slot and paragraph coordinates. The final reconciliation gate rechecks all files/locations and requires the record IDs to match every and only incoming graph links. Any later package or DOCX edit invalidates the record; compose and QC the revised document, then register new passage IDs rather than overwriting old records.
 
-`citation_ids` preserve author-supplied reference keys as trace metadata. This structural layer does not resolve those keys against a publisher bibliography or judge whether a citation supports the sentence; reference authenticity and scientific adequacy remain separate checks.
+### Persistent bibliographic References
+
+For every reference ID used in `passage_bindings`, Worker A declares exactly one top-level `references` record. The record's `in_text_forms` must match the actual citation string in every bound paragraph. Its `bibliography_text` must exactly match one paragraph in the `references` component, and `bibliography_paragraph_index` identifies that paragraph (zero-based). Each reference component paragraph must map to exactly one record.
+
+Example top-level reference entry:
+
+```json
+{
+  "references": [
+    {
+      "reference_id": "REF-literature_01",
+      "citation_key": "Smith2020",
+      "in_text_forms": ["(Smith et al., 2020)"],
+      "source_type": "journal_article",
+      "bibliography_text": "Smith J, Doe A. Example paper. Journal of Tests. 2020;1:1-5.",
+      "bibliography_paragraph_index": 0,
+      "verification_status": "unverified"
+    }
+  ]
+}
+```
+
+The Composer bookmarks the bibliography paragraph; Bridge registers the immutable Reference record and `cited_by` graph edge automatically. The reconciliation Gate detects missing references, uncited bibliography entries, paragraph misbinding, changed DOCX/package bytes and disagreement between declared citation IDs and graph edges. `verification_status` is author-supplied metadata, not a machine-verification result. DOI resolution, source authenticity and whether the cited source supports the associated claim remain separate review tasks.

@@ -40,3 +40,10 @@ The initial template pair is:
 - `templates/manuscript_templates/general_original_research_v1.json`
 
 The Bridge copies the pair into a project only when no project template exists. It never overwrites an existing project template. When the author modifies a template, the DOCX and registry must be versioned together and the new template version recorded in the project.
+
+
+## Citation and bibliography contract
+
+A Passage `citation_ids` array contains stable `REF-...` identifiers, not raw author-year strings or arbitrary labels. If a passage cites literature, the content package must include one matching top-level `references` item for each used reference ID. Each item binds a unique `citation_key`, one or more exact `in_text_forms`, source type, exact `bibliography_text`, and its zero-based paragraph index in the document's `references` component. Bibliography paragraphs and Reference records must correspond one-to-one; neither uncited Reference records nor unmapped bibliography paragraphs are accepted.
+
+The Bridge creates immutable Reference records and `cited_by` edges to every Passage that cites them. The reconciliation Gate rechecks the content package and DOCX hashes, bookmark/location, bibliography text and declared in-text forms. Set `verification_status` to `unverified` unless the author has explicitly confirmed or independently cross-checked the metadata. Registration does not authenticate a source, resolve a DOI or establish that a source supports a claim.
