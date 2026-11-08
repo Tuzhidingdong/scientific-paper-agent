@@ -948,6 +948,7 @@ def verify_registered_manuscript_records(
             except (OSError, json.JSONDecodeError) as exc:
                 raise ManuscriptRecordError(f"figure QC report is unreadable: {node_id}") from exc
             font_audit = qc.get("pdf_font_audit")
+            audited_fonts = font_audit.get("fonts") if isinstance(font_audit, dict) else None
             if (
                 qc.get("status") != "PASS_WITH_VISUAL_REVIEW"
                 or qc.get("source_artifact_ids") != record["source_artifact_ids"]
@@ -955,6 +956,15 @@ def verify_registered_manuscript_records(
                 or qc.get("source_script_sha256") != record["source_script"]["sha256"]
                 or not isinstance(font_audit, dict)
                 or font_audit.get("status") != "PASS"
+                or not isinstance(audited_fonts, list)
+                or not audited_fonts
+                or any(
+                    not isinstance(font, dict)
+                    or font.get("embedded") is not True
+                    or font.get("is_arial") is not True
+                    or font.get("is_truetype") is not True
+                    for font in audited_fonts
+                )
             ):
                 raise ManuscriptRecordError(
                     f"figure QC report does not bind the registered sources/script and embedded PDF fonts: {node_id}"
