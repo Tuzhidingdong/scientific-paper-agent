@@ -36,6 +36,13 @@ RECORDS = {
         "node_type": "evidence",
         "id_field": "evidence_id",
     },
+    "figure": {
+        "prefix": "FIG",
+        "schema": "figure_record.schema.json",
+        "directory": "figures",
+        "node_type": "figure_table",
+        "id_field": "figure_id",
+    },
 }
 
 
@@ -196,6 +203,35 @@ class ManuscriptRecordRegistry:
     def register_evidence(self, record: dict[str, Any], *, change_request_id: str) -> dict[str, Any]:
         return self.register("evidence", record, change_request_id=change_request_id)
 
+    def register_figure(self, record: dict[str, Any], *, change_request_id: str) -> dict[str, Any]:
+        return self.register("figure", record, change_request_id=change_request_id)
+
+
+
+def _verify_project_file(project_root: Path, item: dict[str, Any], *, label: str) -> None:
+    relative = item.get("relative_path")
+    expected_hash = item.get("sha256")
+    expected_size = item.get("size_bytes")
+    if (
+        not isinstance(relative, str) or not relative or "\\" in relative
+        or Path(relative).is_absolute() or ".." in Path(relative).parts
+        or not isinstance(expected_hash, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", expected_hash)
+        or not isinstance(expected_size, int) or isinstance(expected_size, bool) or expected_size < 0
+    ):
+        raise ManuscriptRecordError(f"{label} has invalid path/hash/size metadata")
+    candidate = project_root / relative
+    cursor = project_root
+    for part in Path(relative).parts:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            raise ManuscriptRecordError(f"{label} path contains a symbolic link")
+    try:
+        resolved = candidate.resolve(strict=True)
+        resolved.relative_to(project_root)
+    except (OSError, ValueError) as exc:
+        raise ManuscriptRecordError(f"{label} file is missing or outside project") from exc
+    if not resolved.is_file() or resolved.stat().st_size != expected_size or _sha256(resolved).lower() != expected_hash.lower():
+        raise ManuscriptRecordError(f"{label} bytes no longer match their recorded size/SHA-256")
 
 
 def _verify_evidence_artifact_source(

@@ -115,7 +115,64 @@ def _complete_opencode_stage(
                 },
                 change_request_id=request_id,
             )
-            graph.register_node("FIG-dependency-fixture", "figure_table", change_request_id=request_id)
+            figure_dir = root / "figures" / "workflow-fixture"
+            figure_dir.mkdir(parents=True, exist_ok=True)
+            script_path = root / "scripts" / "workflow_figure_fixture.py"
+            script_path.parent.mkdir(parents=True, exist_ok=True)
+            script_path.write_text("print('figure fixture')\\n", encoding="utf-8")
+            def figure_file(name: str, content: str):
+                path = figure_dir / name
+                path.write_text(content, encoding="utf-8")
+                data = path.read_bytes()
+                return {
+                    "relative_path": path.relative_to(root).as_posix(),
+                    "sha256": hashlib.sha256(data).hexdigest(),
+                    "size_bytes": len(data),
+                }
+            script_bytes = script_path.read_bytes()
+            script_record = {
+                "relative_path": script_path.relative_to(root).as_posix(),
+                "sha256": hashlib.sha256(script_bytes).hexdigest(),
+                "size_bytes": len(script_bytes),
+            }
+            outputs = {
+                "pdf": figure_file("figure.pdf", "%PDF-fixture"),
+                "svg": figure_file("figure.svg", "<svg/>"),
+                "tif": figure_file("figure.tif", "TIFF-fixture"),
+                "png": figure_file("figure.png", "PNG-fixture"),
+            }
+            source_record = next(item for item in registry.list_artifacts() if item["artifact_id"] == output_artifact_id)
+            qc_report = {
+                "status": "PASS_WITH_VISUAL_REVIEW",
+                "source_artifact_ids": [output_artifact_id],
+                "source_hashes": [source_record["sha256"]],
+                "source_script": script_record["relative_path"],
+                "source_script_sha256": script_record["sha256"],
+                "files": {key: str(root / value["relative_path"]) for key, value in outputs.items()},
+            }
+            qc_path = figure_dir / "figure.qc.json"
+            qc_path.write_text(json.dumps(qc_report), encoding="utf-8")
+            qc_bytes = qc_path.read_bytes()
+            outputs["qc_json"] = {
+                "relative_path": qc_path.relative_to(root).as_posix(),
+                "sha256": hashlib.sha256(qc_bytes).hexdigest(),
+                "size_bytes": len(qc_bytes),
+            }
+            records.register_figure(
+                {
+                    "figure_id": "FIG-dependency-fixture",
+                    "figure_kind": "figure",
+                    "version": "1",
+                    "caption": "Figure 1. Workflow fixture.",
+                    "figure_spec": {"profile": "single_column", "width_mm": 89},
+                    "source_artifact_ids": [output_artifact_id],
+                    "claim_ids": ["CLM-dependency-fixture"],
+                    "source_script": script_record,
+                    "outputs": outputs,
+                    "created_at": "2026-11-08T08:00:00Z",
+                },
+                change_request_id=request_id,
+            )
             graph.register_node("TXT-dependency-fixture", "manuscript_passage", change_request_id=request_id)
             graph.add_edge(
                 output_artifact_id, "EVD-dependency-fixture",
