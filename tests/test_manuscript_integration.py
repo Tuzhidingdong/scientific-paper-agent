@@ -11,7 +11,7 @@ from smaf.project.dependencies import DependencyGraph
 from smaf.project.state import ProjectState
 
 
-def _package(tmp_path: Path):
+def _package(tmp_path: Path, *, approve_blueprint: bool = True):
     root = tmp_path / "project"
     root.mkdir()
     request = ProjectState(root).create_change_request(
@@ -76,7 +76,8 @@ def _package(tmp_path: Path):
     }
     sidecar = root / "draft.provenance.json"
     sidecar.write_text(json.dumps(provenance), encoding="utf-8")
-    _approve_test_blueprint(root)
+    if approve_blueprint:
+        _approve_test_blueprint(root)
     return root, request["request_id"], content_path, sidecar, provenance, docx_path
 
 
@@ -134,6 +135,26 @@ def _approve_test_blueprint(root: Path) -> dict:
         author_approval=True,
         reason="Approve the exact ART snapshot for this integration fixture.",
     )
+
+
+def test_manuscript_integration_blocks_writing_without_approved_blueprint(tmp_path: Path):
+    root, request_id, _, _, _, _ = _package(tmp_path, approve_blueprint=False)
+
+    with pytest.raises(
+        ManuscriptIntegrationError,
+        match="blocked by the approved Blueprint ART snapshot",
+    ):
+        register_manuscript_package(
+            root,
+            change_request_id=request_id,
+            content_relative_path="draft.manuscript.json",
+            provenance_relative_path="draft.provenance.json",
+            docx_relative_path="draft.docx",
+        )
+
+    records_root = root / "data" / "registry" / "manuscript_records"
+    assert not (records_root / "evidence" / "EVD-integration-001.json").exists()
+    assert not (records_root / "claims" / "CLM-integration-001.json").exists()
 
 
 def test_registers_manuscript_package_and_links_source_evidence_claim_and_passage(tmp_path: Path):
