@@ -8,16 +8,14 @@ SMAF supports many rounds of data intake, analysis, writing, correction, evidenc
 
 ## Template-driven manuscript output
 
-For GENERAL_BASELINE writing, Worker A returns a structured content package rather than a manually formatted Word file. SMAF composes the DOCX from a versioned template and semantic slots.
+For GENERAL_BASELINE writing, Worker A returns structured scholarly content, not a manually formatted Word file. SMAF composes the DOCX from a versioned Word template and its semantic slot registry.
 
 - Content schema: `schemas/manuscript_content_package.schema.json`
-- Word template: `templates/manuscript_templates/general_original_research_v1.docx` (bundled with the Python package and copied into each project on first use)
-- Template slot registry: `templates/manuscript_templates/general_original_research_v1.json`
+- Word template: `templates/manuscript_templates/general_original_research_v1.docx`
+- Paired slot registry: `templates/manuscript_templates/general_original_research_v1.json`
 - Design and usage: `docs/structured_manuscript_generation.md`
-- Generate the Word template: `smaf-manuscript-structured-template templates/manuscript_templates/general_original_research_v1.docx`
-- Compose manually: `smaf-manuscript-compose draft.manuscript.json --template templates/manuscript_templates/general_original_research_v1.docx --output manuscript.docx`
 
-When Worker A returns a `manuscript_content` output named `*.manuscript.json`, the runtime Bridge checks it against the Change Request, generates the DOCX from the project template and applies the existing content/format QC. Figure and table objects, equations and exact-journal templates remain future typed Composer extensions; this increment does not change the figure drawing or collage standards.
+The DOCX is the source of formatting. The registry maps content slots to bookmarks and named styles in that DOCX; it does not duplicate typography or page-layout values. The Composer inserts content using the template's paragraph prototypes. The runtime Bridge copies the template pair into a project when needed, checks Worker A's package against the Change Request, composes the DOCX and runs output QC. The project template is not overwritten automatically. Figure/table/equation insertion and journal-specific templates are later typed extensions; this increment does not change single-figure drawing or multi-panel composition rules.
 
 ## Project-first working model
 
@@ -92,8 +90,10 @@ Install with python -m pip install -e ".[dev,validation,manuscript]":
 - smaf-impact — deterministic STALE propagation to reachable downstream nodes.
 - smaf-bridge prepare|inspect|complete|collect — low-overhead task/result protocol between Antigravity, OpenCode and Workers.
 - smaf-figure-qc — validate and export publication figures against the SMAF house standard.
-- smaf-manuscript-template — generate an editable Times New Roman GENERAL_BASELINE Word template.
-- smaf-manuscript-normalize — write explicit Times New Roman, black RGB and baseline font sizes into every DOCX text run (including hyperlinks) in a new file; never overwrites the source.
+- smaf-manuscript-template — generate the baseline Word style seed.
+- smaf-manuscript-structured-template — generate a DOCX template with semantic slot bookmarks and a paired JSON registry.
+- smaf-manuscript-compose — compose structured scholarly content using the supplied template's styles and layout.
+- smaf-manuscript-normalize — optional utility for normalising an external DOCX; it is not part of the structured manuscript production path.
 - smaf-manuscript-content-qc — check the declared academic document class and reject known internal production/audit material; Figure-and-caption and Table-and-caption classes enforce narrow document structure.
 - smaf-manuscript-qc — mechanically audit DOCX fonts, colour, spacing, margins, line/page numbering, heading hierarchy and figure/caption placement.
 - smaf-manuscript-insert-figure — insert a QC-passed figure after its first in-text citation and keep it with its caption.
@@ -112,7 +112,7 @@ For example, a new Word file containing Figure 4 and its caption only is created
 smaf-change create --project-root . --request "Create Figure 4 and its caption in a new Word file only." --task-type update_figure_table --figure-table-id "Figure 4" --document-class figure_and_caption --article-type original_research --manuscript-component figure_and_caption --exclude-manuscript-component "Results prose" --exclude-manuscript-component "Methods subsection" --exclude-manuscript-component "QC certificate"
 ~~~
 
-The DOCX normaliser writes typography directly into WordprocessingML rather than relying on LLM instructions or Word theme defaults. The bridge checks all text runs, including nested hyperlinks, for explicit Times New Roman, pure black RGB and the required size; it also rejects known internal-only material. See [the Manuscript Content Contract](docs/manuscript_content_contract.md) and [the deterministic DOCX formatting rules](docs/manuscript_formatting_standard.md). These mechanical gates do not determine scientific validity or replace rendered-page inspection.
+The Composer uses the Word template as the source of styles and layout. Deterministic DOCX QC checks the composed file against the declared baseline; it does not reformat content after insertion. The optional normalizer is reserved for external documents. See [the Manuscript Content Contract](docs/manuscript_content_contract.md) and [the manuscript formatting baseline](docs/manuscript_formatting_standard.md). Mechanical checks do not determine scientific validity or replace rendered-page inspection.
 
 ## Scientific data ingestion
 
