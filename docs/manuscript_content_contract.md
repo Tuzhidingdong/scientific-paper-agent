@@ -1,23 +1,15 @@
-# SMAF Manuscript Content Contract v1.0
+# Manuscript Content Contract
 
-**Normative rule:** every file delivered as a manuscript or manuscript fragment must contain only content that belongs in the requested academic paper component(s). This applies to complete manuscripts, individual sections, figure/table documents, captions, abstracts, methods fragments and Supporting Information. The output format being DOCX does not turn an internal work report into manuscript content.
+This document defines the academic scope of a deliverable. It does not define Word formatting or ask a language model to police its own output.
 
-This contract governs **what may appear in the manuscript file**. It is separate from the scientific-integrity rules, figure-production rules and Word-formatting profile.
+For GENERAL_BASELINE text manuscripts, the executable contract is:
+- `schemas/manuscript_output_contract.schema.json`: author-approved task scope stored in the Change Request.
+- `schemas/manuscript_content_package.schema.json`: structured content returned by Worker A.
+- `templates/manuscript_templates/general_original_research_v1.json`: machine-readable slot registry.
+- `smaf-manuscript-compose`: deterministic DOCX assembly using the generated Word template.
+- The Word template: sole source of Word styles and page layout.
 
-## 1. Declare the document class before writing
-
-Every manuscript-content task must declare a document_class and the exact requested_components in a manuscript_output_contract that conforms to schemas/manuscript_output_contract.schema.json.
-
-Supported classes:
-
-- full_manuscript: a complete article draft organised for its article type.
-- manuscript_fragment: a bounded selection of manuscript components.
-- academic_section: one or more explicitly requested sections or subsections.
-- figure_and_caption: exactly the requested figure artwork and its editable paper caption; no extra manuscript prose.
-- table_and_caption: the requested editable table and its paper caption/footnotes.
-- supporting_information: scientific supplementary content and its own captions, tables, equations and references.
-
-For partial work, the declared components are the maximum scope. Do not add an abstract, introduction, results section, methods section, discussion, conclusion, references, declarations or a title page unless requested or strictly necessary to make the requested component intelligible. Explain any necessary addition to the author before integrating it; do not silently expand the DOCX.
+The Change Request and content package must agree on document class, article type and exact requested components. The Bridge rejects mismatches and composes a DOCX from the package. Worker A does not create or format the final DOCX.
 
 ## 2. What belongs in a scientific paper
 
