@@ -11,13 +11,13 @@ SMAF separates scientific writing from Word production.
 
 ## Template lifecycle
 
-The first template is `general_original_research_v1`. Generate the editable DOCX template with:
+The first checked-in Word template is `templates/manuscript_templates/general_original_research_v1.docx` (also packaged at `src/smaf/manuscript/templates/general_original_research_v1.docx`). The runtime Bridge copies the packaged template into a manuscript project's `templates/manuscript_templates/` directory on first use. Regenerate an editable copy only when intentionally changing the template with:
 
 ```powershell
 smaf-manuscript-structured-template templates/manuscript_templates/general_original_research_v1.docx
 ```
 
-The generator builds the DOCX from the tested SMAF Word style definitions and inserts stable Word bookmark anchors for every slot. The companion registry is `templates/manuscript_templates/general_original_research_v1.json`. The generated DOCX is a project/repository asset; do not silently overwrite a user-edited template. Use `--force` only when intentionally regenerating it.
+The bundled DOCX contains the Word styles, page geometry, line/page numbering and stable bookmark anchors. The companion registry is `templates/manuscript_templates/general_original_research_v1.json`. The template is the formatting authority; do not silently overwrite a project-local or user-edited copy. Use `--force` only when intentionally regenerating it.
 
 ## Content package
 
