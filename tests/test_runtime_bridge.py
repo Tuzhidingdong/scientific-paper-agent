@@ -25,7 +25,7 @@ class SMAFBridge(_SMAFBridge):
             if not output_files:
                 report = self.project_root / "test-fixtures" / "gate-evidence" / f"{handoff_id}.txt"
                 report.parent.mkdir(parents=True, exist_ok=True)
-                report.write_text("Fixture output supporting the gate-evidence contract.\\n", encoding="utf-8")
+                report.write_text("Fixture output supporting the gate-evidence contract.\n", encoding="utf-8")
                 output_files.append(f"other={report.relative_to(self.project_root).as_posix()}")
             references = []
             for supplied in output_files:
@@ -87,7 +87,7 @@ def _write_test_manuscript_provenance(
     artifact_registry.mkdir(parents=True, exist_ok=True)
     artifact_path = artifact_registry / f"{source_node_id}.json"
     if not artifact_path.is_file():
-        source_file.write_text("x,y\\n1,2\\n", encoding="utf-8")
+        source_file.write_text("x,y\n1,2\n", encoding="utf-8")
         artifact_record = {
             "artifact_id": source_node_id,
             "relative_path": source_file.relative_to(root).as_posix(),
@@ -180,7 +180,7 @@ def _project(
         from smaf.project.registry import DataRegistry
 
         source = tmp_path / "registered_fixture.csv"
-        source.write_text("x,y\\n1,2\\n", encoding="utf-8")
+        source.write_text("x,y\n1,2\n", encoding="utf-8")
         DataRegistry(root).register([source], source_class="instrument_export")
     return root, request["request_id"]
 
@@ -258,14 +258,14 @@ def _advance_to_handoff_stage(
                 if not artifacts:
                     source = root / "test-fixtures" / "computation_input.csv"
                     source.parent.mkdir(parents=True, exist_ok=True)
-                    source.write_text("x,y\\n1,2\\n", encoding="utf-8")
+                    source.write_text("x,y\n1,2\n", encoding="utf-8")
                     artifacts = DataRegistry(root).register([source], source_class="instrument_export")
                 script = root / "scripts" / "fixture_computation.py"
                 script.parent.mkdir(parents=True, exist_ok=True)
-                script.write_text("print('fixture computation')\\n", encoding="utf-8")
+                script.write_text("print('fixture computation')\n", encoding="utf-8")
                 result_file = root / "analysis" / "fixture_computation.csv"
                 result_file.parent.mkdir(parents=True, exist_ok=True)
-                result_file.write_text("x,y\\n1,2\\n", encoding="utf-8")
+                result_file.write_text("x,y\n1,2\n", encoding="utf-8")
                 run = ComputationalRunRegistry(root).register({
                     "change_request_id": request_id,
                     "script_relative_path": "scripts/fixture_computation.py",
@@ -280,7 +280,7 @@ def _advance_to_handoff_stage(
                 evidence = root / "analysis" / f"workflow_fixture_{stage['id']}.json"
                 evidence.parent.mkdir(parents=True, exist_ok=True)
                 evidence.write_text(
-                    json.dumps({"stage_id": stage["id"], "fixture": True}) + "\\n",
+                    json.dumps({"stage_id": stage["id"], "fixture": True}) + "\n",
                     encoding="utf-8",
                 )
                 output_reference = f"analysis={evidence.relative_to(root).as_posix()}"
@@ -831,7 +831,7 @@ def test_worker_a_writing_handoff_requires_and_pins_current_approved_blueprint(t
 
     source_file = root / "test-fixtures" / "manuscript-source.csv"
     source_file.parent.mkdir(parents=True, exist_ok=True)
-    source_file.write_text("x,y\\n1,2\\n", encoding="utf-8")
+    source_file.write_text("x,y\n1,2\n", encoding="utf-8")
     from smaf.project.registry import DataRegistry
 
     artifact_record = DataRegistry(root).register(
@@ -945,7 +945,7 @@ def test_blueprint_planning_handoff_cannot_return_manuscript_content(tmp_path: P
     )
 
     prose = root / "premature_draft.md"
-    prose.write_text("## Introduction\\nPremature manuscript prose.\\n", encoding="utf-8")
+    prose.write_text("## Introduction\nPremature manuscript prose.\n", encoding="utf-8")
     with pytest.raises(PermissionError, match="planning-only"):
         bridge.complete(
             handoff_id=receipt["handoff_id"],
