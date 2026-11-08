@@ -14,7 +14,7 @@ SMAF separates scientific writing from Word production.
 The first template is `general_original_research_v1`. Generate the editable DOCX template with:
 
 ```powershell
-smaf-manuscript-template templates/manuscript_templates/general_original_research_v1.docx
+smaf-manuscript-structured-template templates/manuscript_templates/general_original_research_v1.docx
 ```
 
 The generator builds the DOCX from the tested SMAF Word style definitions and inserts stable Word bookmark anchors for every slot. The companion registry is `templates/manuscript_templates/general_original_research_v1.json`. The generated DOCX is a project/repository asset; do not silently overwrite a user-edited template. Use `--force` only when intentionally regenerating it.
