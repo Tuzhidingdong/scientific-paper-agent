@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -7,10 +8,52 @@ import jsonschema
 import pytest
 
 from smaf.project.state import ProjectState
-from smaf.runtime.bridge import SMAFBridge
+from smaf.runtime.bridge import SMAFBridge as _SMAFBridge
 from smaf.runtime.workflow import WorkflowManager
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+class SMAFBridge(_SMAFBridge):
+    """Test adapter that writes explicit fixture evidence for successful worker results."""
+
+    def complete(self, **kwargs):
+        if kwargs.get("status") == "completed" and kwargs.get("gate_evidence_file") is None:
+            handoff_id = kwargs["handoff_id"]
+            packet = self._load_handoff(handoff_id)
+            output_files = list(kwargs.get("output_files") or [])
+            if not output_files:
+                report = self.project_root / "test-fixtures" / "gate-evidence" / f"{handoff_id}.txt"
+                report.parent.mkdir(parents=True, exist_ok=True)
+                report.write_text("Fixture output supporting the gate-evidence contract.\\n", encoding="utf-8")
+                output_files.append(f"other={report.relative_to(self.project_root).as_posix()}")
+            references = []
+            for supplied in output_files:
+                raw_path = supplied.split("=", 1)[1] if "=" in supplied else supplied
+                candidate = Path(raw_path)
+                if not candidate.is_absolute():
+                    candidate = self.project_root / candidate
+                if candidate.is_file():
+                    resolved = candidate.resolve()
+                    references.append({
+                        "relative_path": resolved.relative_to(self.project_root).as_posix(),
+                        "sha256": hashlib.sha256(resolved.read_bytes()).hexdigest(),
+                    })
+            evidence = {
+                "gate_id": packet["workflow"]["gate"],
+                "kind": "worker_evidence",
+                "outcome": "EVIDENCE_RECORDED",
+                "basis": "Test fixture: output references are supplied to exercise the evidence contract.",
+                "evidence_refs": references,
+                "limitations": ["The fixture does not make a scientific-validity claim."],
+                "author_questions": [],
+            }
+            evidence_path = self.project_root / "test-fixtures" / "gate-evidence" / f"{handoff_id}.json"
+            evidence_path.parent.mkdir(parents=True, exist_ok=True)
+            evidence_path.write_text(json.dumps(evidence, indent=2), encoding="utf-8")
+            kwargs["gate_evidence_file"] = evidence_path
+            kwargs["output_files"] = output_files
+        return super().complete(**kwargs)
 
 
 def _blank_baseline_document(template_path: Path):
@@ -79,11 +122,21 @@ def _advance_to_handoff_stage(
         ):
             return
         if stage["actor"] == "antigravity" and stage["mode"] == "control":
+            control_evidence = root / "test-fixtures" / "control" / f"{stage['id']}.json"
+            control_evidence.parent.mkdir(parents=True, exist_ok=True)
+            control_evidence.write_text(json.dumps({
+                "gate_id": stage["gate"],
+                "kind": "control_attestation",
+                "outcome": "RECORDED",
+                "basis": "Test fixture records completion of this registered control stage.",
+                "evidence_refs": [],
+            }), encoding="utf-8")
             manager.complete_manual_stage(
                 request_id,
                 stage_id=stage["id"],
                 actor="antigravity",
                 reason="Test fixture completed this registered control stage.",
+                evidence_file=control_evidence,
             )
             continue
         if stage["actor"] == "opencode" and stage["mode"] == "deterministic":

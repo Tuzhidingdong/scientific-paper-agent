@@ -170,11 +170,21 @@ def test_control_stage_requires_registered_actor_and_sequence(tmp_path: Path) ->
             actor="author",
             reason="Wrong actor.",
         )
+    evidence_path = root / "decisions" / "project_scope_gate_evidence.json"
+    evidence_path.parent.mkdir(parents=True, exist_ok=True)
+    evidence_path.write_text(json.dumps({
+        "gate_id": stage["gate"],
+        "kind": "control_attestation",
+        "outcome": "RECORDED",
+        "basis": "The project identity and request scope were explicitly recorded.",
+        "evidence_refs": [],
+    }), encoding="utf-8")
     manager.complete_manual_stage(
         request_id,
         stage_id=stage["id"],
         actor="antigravity",
         reason="Project scope has been recorded.",
+        evidence_file=evidence_path,
     )
     assert manager.status(request_id)["current_stage"]["id"] == "initialise_or_reconcile_workspace"
 
