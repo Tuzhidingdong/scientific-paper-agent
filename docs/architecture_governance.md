@@ -129,7 +129,7 @@ The target figure route separates scientific decisions from deterministic produc
 
 Agent decisions are limited to scientific semantics, supported plot type, registered data fields, supported transformations, panel roles/order and an allowed layout template. Python owns axes, physical geometry, panel coordinates, gaps, labels, typography, colours, shared legends/colourbars, export and mechanical QC.
 
-A manuscript-wide visual registry owns semantic series/entity mappings across all Figures. A journal profile supplies applicable external presentation constraints. The legacy Matplotlib exporter remains the current supported route until the structured PanelSpec/FigureSpec renderer, composer and policy resolver are implemented. Do not claim that the target route is already enforced.
+A manuscript-wide visual registry owns semantic series/entity mappings across all Figures. A journal profile supplies applicable external presentation constraints. The deterministic Figure Policy Resolver and immutable effective-policy snapshot are now implemented as a partial component. Journal overrides are accepted only when bound to a completed Worker C handoff, a hash-verified compliance report, and an explicit passing figure-rule value for every override. The legacy Matplotlib exporter remains the current supported rendering route: the typed Panel Renderer, Figure Composer, full policy-ID propagation and manuscript-wide visual semantic registry are not yet implemented. Do not claim that the target route is already enforced.
 
 ## 9. Status and migration policy
 
@@ -139,7 +139,7 @@ The next implementation increments are:
 
 1. Add runtime workflow-stage tracking and gateway checks so mandatory route stages cannot be skipped.
 2. Add a bounded decision-contract mechanism for Agent outputs.
-3. Build the Figure Policy Resolver and immutable effective-policy snapshot.
+3. Harden the implemented Figure Policy Resolver and its Worker C evidence binding; propagate one effective-policy ID/hash through rendering and delivery.
 4. Build typed PanelSpec renderers and FigureSpec Composer.
 5. Extend QC to panel, figure and manuscript scopes.
 6. Migrate Skills and Worker role documents to concise references to these canonical contracts.
