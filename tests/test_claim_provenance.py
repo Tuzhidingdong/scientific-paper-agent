@@ -110,7 +110,6 @@ def test_current_figure_cannot_depend_on_stale_source_artifact(tmp_path: Path):
     source.write_text("x,y\n2,4\n", encoding="utf-8")
     second = DataRegistry(root).register([source], source_class="instrument_export")[0]
     graph.register_node(second["artifact_id"], "source_artifact")
-    graph.register_node("ANA-figure-source", "analysis")
     request_id = next(
         event["change_request_id"]
         for path in (root / "state/dependencies/events").glob("EVT-*.json")
