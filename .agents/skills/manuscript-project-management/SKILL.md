@@ -141,7 +141,7 @@ Use deterministic readers and Python for numeric extraction, data validation, st
 
 ## 11. Use template-driven manuscript output
 
-For Worker A writing tasks, persist the requested document class and components in the Change Request as before. For GENERAL_BASELINE text manuscripts, Worker A returns a structured JSON package conforming to `schemas/manuscript_content_package.schema.json`, not a manually formatted DOCX. The package uses `general_original_research_v1` and semantic slots. SMAF then runs `smaf-manuscript-compose` against the registered DOCX template. Word formatting is owned by the template and Composer, not natural-language Skill instructions.
+For Worker A writing tasks, persist the requested document class and components in the Change Request as before. For GENERAL_BASELINE text manuscripts, Worker A returns one `*.manuscript.json` package conforming to `schemas/manuscript_content_package.schema.json`, labelled `manuscript_content`, not a manually formatted DOCX. The package uses `general_original_research_v1` and semantic slots. The runtime Bridge composes the DOCX against the registered project template and verifies it. Word formatting is owned by the template and Composer, not natural-language Skill instructions.
 
 Read `docs/structured_manuscript_generation.md` for the package and CLI. Keep evidence IDs, artifact provenance, hashes, QC reports and workflow metadata in project records. Do not put them in academic prose. Existing Change Request scope and Blueprint Approval gates remain unchanged. The Bridge automatically composes the DOCX when Worker A returns the structured package as a `manuscript_content` output named `*.manuscript.json`.
 name: manuscript-project-management
