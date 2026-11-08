@@ -317,9 +317,11 @@ def compose_main() -> int:
         package = json.loads(Path(args.content_package).read_text(encoding="utf-8"))
         meta = package["document"]
         report = audit_manuscript_content(output, meta["document_class"], [x["slot"] for x in meta["components"]], meta["article_type"])
-        if report["status"] != "PASS":
+        template_report = audit_docx_template_conformance(output, args.template)
+        if report["status"] != "PASS" or template_report["status"] != "PASS":
             Path(output).unlink(missing_ok=True)
-            raise ValueError("Composed manuscript failed content QC: " + "; ".join(report["errors"]))
+            errors = report.get("errors", []) + template_report.get("errors", [])
+            raise ValueError("Composed manuscript failed deterministic QC: " + "; ".join(errors))
         if args.qc_json:
             Path(args.qc_json).write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(f"Created: {output}")
