@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -1002,7 +1003,11 @@ def insert_figure_after_first_citation(
     report = json.loads(report_path.read_text(encoding="utf-8"))
     if report.get("status") != "PASS_WITH_VISUAL_REVIEW":
         raise ValueError("Figure insertion blocked: figure QC report is not PASS_WITH_VISUAL_REVIEW.")
+    font_audit = report.get("pdf_font_audit")
+    if not isinstance(font_audit, dict) or font_audit.get("status") != "PASS":
+        raise ValueError("Figure insertion blocked: embedded Arial TrueType PDF font audit is not confirmed.")
     files = report.get("files", {})
+    output_hashes = report.get("output_hashes", {})
     def report_path_matches(value: str) -> bool:
         reported = Path(value).expanduser()
         if reported.is_absolute():
@@ -1014,8 +1019,23 @@ def insert_figure_after_first_citation(
                 (report_path.parent.parent / reported).resolve(),
             ]
         return any(candidate == image for candidate in candidates)
-    if not any(isinstance(files.get(key), str) and report_path_matches(files[key]) for key in ("png", "tif")):
+    selected_format = next(
+        (
+            key for key in ("png", "tif")
+            if isinstance(files.get(key), str) and report_path_matches(files[key])
+        ),
+        None,
+    )
+    if selected_format is None:
         raise ValueError("Selected image is not listed as a PNG/TIFF output in the supplied QC report.")
+    declared_hash = output_hashes.get(selected_format) if isinstance(output_hashes, dict) else None
+    image_hash = hashlib.sha256(image.read_bytes()).hexdigest()
+    if (
+        not isinstance(declared_hash, dict)
+        or declared_hash.get("sha256") != image_hash
+        or declared_hash.get("size_bytes") != image.stat().st_size
+    ):
+        raise ValueError("Figure insertion blocked: selected image bytes do not match the QC report.")
 
     doc = Document(source)
     paragraphs = list(doc.paragraphs)
