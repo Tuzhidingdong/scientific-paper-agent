@@ -90,6 +90,13 @@ def _project(
     manager.transition_change_request(
         request["request_id"], new_status="in_progress", reason="Dispatching the requested task."
     )
+    if task_type == "register_new_material":
+        # A material-registration workflow must start with a real input artifact.
+        from smaf.project.registry import DataRegistry
+
+        source = tmp_path / "registered_fixture.csv"
+        source.write_text("x,y\\n1,2\\n", encoding="utf-8")
+        DataRegistry(root).register([source], source_class="instrument_export")
     return root, request["request_id"]
 
 
