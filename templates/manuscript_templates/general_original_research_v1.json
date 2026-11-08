@@ -1,87 +1,135 @@
 {
   "template_id": "general_original_research_v1",
-  "version": "1.0.0",
-  "template_generator": "smaf-manuscript-template",
-  "docx_styles_source": "The generated DOCX template is the sole source of paragraph, character, section and page-layout formatting.",
+  "version": "1.1.0",
+  "template_generator": "smaf-manuscript-structured-template",
+  "docx_styles_source": "The paired DOCX file is the authoritative source of Word paragraph, character, section and page-layout formatting. Composer copies the styles attached to slot prototype paragraphs; it does not impose a global typography normalizer.",
   "slot_registry": {
     "title": {
       "bookmark": "smaf_slot_title",
       "content_type": "text",
-      "repeat": false
+      "repeat": false,
+      "body_style": "Title"
     },
     "author_block": {
       "bookmark": "smaf_slot_author_block",
       "content_type": "author_metadata",
-      "repeat": false
+      "repeat": false,
+      "body_style": "SMAF Author"
     },
     "abstract": {
       "bookmark": "smaf_slot_abstract",
+      "heading_bookmark": "smaf_slot_abstract_heading",
       "content_type": "paragraphs",
-      "repeat": false
+      "repeat": false,
+      "heading_style": "Heading 1",
+      "body_style": "SMAF Abstract",
+      "default_heading": "Abstract"
     },
     "keywords": {
       "bookmark": "smaf_slot_keywords",
       "content_type": "string_array",
-      "repeat": false
+      "repeat": false,
+      "body_style": "SMAF Keywords",
+      "default_label": "Keywords: "
     },
     "introduction": {
       "bookmark": "smaf_slot_introduction",
+      "heading_bookmark": "smaf_slot_introduction_heading",
       "content_type": "paragraphs",
-      "repeat": false
+      "repeat": false,
+      "heading_style": "Heading 1",
+      "body_style": "Normal",
+      "default_heading": "Introduction"
     },
     "materials_and_methods": {
       "bookmark": "smaf_slot_materials_and_methods",
+      "heading_bookmark": "smaf_slot_materials_and_methods_heading",
       "content_type": "paragraphs",
-      "repeat": false
+      "repeat": false,
+      "heading_style": "Heading 1",
+      "body_style": "Normal",
+      "default_heading": "Materials and Methods"
     },
     "results": {
       "bookmark": "smaf_slot_results",
+      "heading_bookmark": "smaf_slot_results_heading",
       "content_type": "paragraphs",
-      "repeat": false
+      "repeat": false,
+      "heading_style": "Heading 1",
+      "body_style": "Normal",
+      "default_heading": "Results"
     },
     "discussion": {
       "bookmark": "smaf_slot_discussion",
+      "heading_bookmark": "smaf_slot_discussion_heading",
       "content_type": "paragraphs",
-      "repeat": false
+      "repeat": false,
+      "heading_style": "Heading 1",
+      "body_style": "Normal",
+      "default_heading": "Discussion"
     },
     "conclusions": {
       "bookmark": "smaf_slot_conclusions",
+      "heading_bookmark": "smaf_slot_conclusions_heading",
       "content_type": "paragraphs",
-      "repeat": false
+      "repeat": false,
+      "heading_style": "Heading 1",
+      "body_style": "Normal",
+      "default_heading": "Conclusions"
     },
     "declarations": {
       "bookmark": "smaf_slot_declarations",
+      "heading_bookmark": "smaf_slot_declarations_heading",
       "content_type": "paragraphs",
-      "repeat": false
+      "repeat": false,
+      "heading_style": "Heading 1",
+      "body_style": "SMAF Declarations",
+      "default_heading": "Declarations"
     },
     "references": {
       "bookmark": "smaf_slot_references",
+      "heading_bookmark": "smaf_slot_references_heading",
       "content_type": "reference_strings",
-      "repeat": false
+      "repeat": false,
+      "heading_style": "Heading 1",
+      "body_style": "SMAF References",
+      "default_heading": "References"
     },
     "appendix": {
       "bookmark": "smaf_slot_appendix",
+      "heading_bookmark": "smaf_slot_appendix_heading",
       "content_type": "paragraphs",
-      "repeat": false
+      "repeat": false,
+      "heading_style": "Heading 1",
+      "body_style": "Normal",
+      "default_heading": "Appendix"
     },
     "supporting_information": {
       "bookmark": "smaf_slot_supporting_information",
+      "heading_bookmark": "smaf_slot_supporting_information_heading",
       "content_type": "paragraphs",
-      "repeat": false
+      "repeat": false,
+      "heading_style": "Heading 1",
+      "body_style": "Normal",
+      "default_heading": "Supporting Information"
     },
     "other_academic_component": {
       "bookmark": "smaf_slot_other_academic_component",
+      "heading_bookmark": "smaf_slot_other_academic_component_heading",
       "content_type": "heading_and_paragraphs",
-      "repeat": false
+      "repeat": false,
+      "heading_style": "Heading 1",
+      "body_style": "Normal"
     }
   },
   "composition_policy": {
     "model_output": "structured_content_only",
     "docx_authoring_by_model": false,
-    "formatting_source": "docx_template",
-    "slot_order": "canonical",
+    "formatting_source": "paired_docx_template",
+    "slot_order": "registry_order",
     "unrequested_slots": "omitted",
-    "unknown_slots": "reject"
+    "unknown_slots": "reject",
+    "formatting_normalization_after_composition": false
   },
   "supported_article_types": [
     "original_research"
