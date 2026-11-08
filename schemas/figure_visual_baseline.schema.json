@@ -1,0 +1,231 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/figure_visual_baseline.schema.json",
+  "title": "SMAF Canonical Figure Visual Baseline",
+  "type": "object",
+  "required": [
+    "policy_version",
+    "authority",
+    "policy_id",
+    "description",
+    "width_profiles_mm",
+    "max_height_mm",
+    "typography",
+    "line",
+    "palette",
+    "continuous_colormaps",
+    "raster",
+    "layout_templates",
+    "supported_plot_types"
+  ],
+  "properties": {
+    "policy_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "authority": {
+      "const": "framework_default"
+    },
+    "policy_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]+$"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "width_profiles_mm": {
+      "type": "object",
+      "required": [
+        "one_third",
+        "single_column",
+        "double_column"
+      ],
+      "properties": {
+        "one_third": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "single_column": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "double_column": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "max_height_mm": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "typography": {
+      "type": "object",
+      "required": [
+        "font_family",
+        "text_pt",
+        "panel_label_pt",
+        "text_colour",
+        "background_colour",
+        "allow_overall_title"
+      ],
+      "properties": {
+        "font_family": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text_pt": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "panel_label_pt": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "text_colour": {
+          "type": "string",
+          "pattern": "^#[A-Fa-f0-9]{6}$"
+        },
+        "background_colour": {
+          "type": "string",
+          "pattern": "^#[A-Fa-f0-9]{6}$"
+        },
+        "allow_overall_title": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "line": {
+      "type": "object",
+      "required": [
+        "minimum_width_pt"
+      ],
+      "properties": {
+        "minimum_width_pt": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "palette": {
+      "type": "object",
+      "required": [
+        "name",
+        "colours"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "colours": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^#[A-Fa-f0-9]{6}$"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "continuous_colormaps": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "raster": {
+      "type": "object",
+      "required": [
+        "default_dpi",
+        "minimum_dpi",
+        "tiff_colour_mode",
+        "output_formats"
+      ],
+      "properties": {
+        "default_dpi": {
+          "type": "integer",
+          "minimum": 72
+        },
+        "minimum_dpi": {
+          "type": "integer",
+          "minimum": 72
+        },
+        "tiff_colour_mode": {
+          "enum": [
+            "RGB",
+            "RGBA"
+          ]
+        },
+        "output_formats": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "pdf",
+              "svg",
+              "tif",
+              "png"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "layout_templates": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "rows",
+          "columns",
+          "max_panels"
+        ],
+        "properties": {
+          "rows": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "columns": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "max_panels": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "supported_plot_types": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "line",
+          "scatter",
+          "bar",
+          "grouped_bar",
+          "errorbar",
+          "heatmap",
+          "contour",
+          "image"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false
+}
