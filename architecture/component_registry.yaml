@@ -266,7 +266,7 @@ components:
   - id: figure_policy_resolver
     layer: contracts_and_policies
     type: deterministic_policy_resolver
-    sources: [src/smaf/figures/policy.py, policies/figure_visual_baseline.yaml, schemas/figure_spec.schema.json, schemas/panel_spec.schema.json, schemas/journal_figure_override.schema.json, schemas/effective_figure_policy.schema.json]
+    sources: [src/smaf/figures/policy.py, policies/figure_visual_baseline.yaml, schemas/figure_visual_baseline.schema.json, schemas/figure_spec.schema.json, schemas/panel_spec.schema.json, schemas/journal_figure_override.schema.json, schemas/effective_figure_policy.schema.json, schemas/compliance_report.schema.json]
     status: partial
     owner: python
     decision_authority: deterministic_code
