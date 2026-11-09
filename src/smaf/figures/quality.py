@@ -590,6 +590,114 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
     return report
 
 
+def _verify_structured_qc_provenance(
+    project_root: Path,
+    report: dict[str, Any],
+    declared_formats: set[str],
+) -> None:
+    """Recheck immutable policy, FigureSpec and approved ART inputs for CLI QC."""
+    spec = report.get("figure_spec")
+    if not isinstance(spec, dict) or spec.get("schema_version") != "1.0":
+        return
+
+    from smaf.figures.policy import (
+        _validate,
+        effective_figure_policy_digest,
+        verify_effective_figure_policy_sources,
+    )
+    from smaf.figures.renderer import _verified_artifacts
+
+    def project_file(value: Any, label: str) -> Path:
+        if (
+            not isinstance(value, str)
+            or not value
+            or "\\" in value
+            or Path(value).is_absolute()
+            or ".." in Path(value).parts
+        ):
+            raise ValueError(f"{label} must be a safe project-relative path")
+        candidate = project_root / value
+        cursor = project_root
+        for part in Path(value).parts:
+            cursor = cursor / part
+            if cursor.is_symlink():
+                raise ValueError(f"{label} must not traverse symbolic links")
+        resolved = candidate.resolve(strict=True)
+        resolved.relative_to(project_root)
+        if not resolved.is_file():
+            raise ValueError(f"{label} is not a regular file")
+        return resolved
+
+    policy_id = report.get("effective_policy_id")
+    policy_hash = report.get("effective_policy_sha256")
+    expected_policy_path = (
+        Path("plans") / "figure_policies" / "records" / f"{policy_id}.json"
+    ).as_posix() if isinstance(policy_id, str) else None
+    policy_path_value = report.get("effective_policy_path")
+    if (
+        not isinstance(policy_id, str)
+        or not re.fullmatch(r"FPOL-[a-f0-9]{16}", policy_id)
+        or not isinstance(policy_hash, str)
+        or not re.fullmatch(r"[a-fA-F0-9]{64}", policy_hash)
+        or policy_path_value != expected_policy_path
+    ):
+        raise ValueError("structured FigureSpec requires an immutable effective policy ID/path/SHA-256")
+
+    policy_path = project_file(policy_path_value, "effective figure policy")
+    if _sha256_file(policy_path).lower() != policy_hash.lower():
+        raise ValueError("effective figure policy bytes do not match the QC report")
+    policy_record = json.loads(policy_path.read_text(encoding="utf-8"))
+    _validate(policy_record, "effective_figure_policy.schema.json", "effective figure policy")
+    verify_effective_figure_policy_sources(project_root, policy_record)
+    if (
+        policy_record.get("policy_id") != policy_id
+        or policy_id != f"FPOL-{effective_figure_policy_digest(policy_record)[:16]}"
+        or policy_record.get("figure_id") != spec.get("figure_id")
+    ):
+        raise ValueError("effective figure policy identity or integrity hash is invalid")
+
+    values = policy_record.get("resolved_values")
+    formats = values.get("output_formats") if isinstance(values, dict) else None
+    if (
+        not isinstance(formats, list)
+        or any(not isinstance(item, str) for item in formats)
+        or len(formats) != len(set(formats))
+        or not {"pdf", "tif"}.issubset(formats)
+        or not set(formats).issubset(set(OUTPUT_FORMATS))
+        or set(formats) != declared_formats
+    ):
+        raise ValueError("QC output formats do not match the immutable effective policy")
+    if report.get("raster_dpi") != values.get("raster_dpi"):
+        raise ValueError("QC raster DPI does not match the immutable effective policy")
+
+    spec_path_value = report.get("figure_spec_path")
+    spec_hash = report.get("figure_spec_sha256")
+    if not isinstance(spec_hash, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", spec_hash):
+        raise ValueError("structured FigureSpec source SHA-256 is missing or malformed")
+    spec_path = project_file(spec_path_value, "FigureSpec source")
+    if _sha256_file(spec_path).lower() != spec_hash.lower():
+        raise ValueError("FigureSpec source bytes do not match the QC report")
+    spec_payload = json.loads(spec_path.read_text(encoding="utf-8"))
+    _validate(spec_payload, "figure_spec.schema.json", "FigureSpec")
+    if (
+        spec_payload != spec
+        or policy_record.get("canonical_input_hashes", {}).get("figure_spec_sha256") != spec_hash
+    ):
+        raise ValueError("FigureSpec source, report and immutable policy snapshot are not consistently bound")
+
+    artifact_ids = report.get("source_artifact_ids")
+    source_hashes = report.get("source_hashes")
+    if artifact_ids != spec_payload.get("source_artifact_ids"):
+        raise ValueError("QC source ART IDs/order differ from the structured FigureSpec")
+    verified_records, _ = _verified_artifacts(project_root, spec_payload)
+    expected_hashes = [str(verified_records[item].get("sha256", "")).lower() for item in artifact_ids]
+    if (
+        not isinstance(source_hashes, list)
+        or [str(item).lower() for item in source_hashes] != expected_hashes
+    ):
+        raise ValueError("QC source ART hashes do not match the approved Blueprint, registry and source bytes")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Validate a SMAF figure QC report and its output files.")
     parser.add_argument("--report", type=Path, required=True, help="QC JSON produced by export_figure")
@@ -608,6 +716,11 @@ def main() -> int:
     missing = sorted(mandatory - declared)
     unsupported = sorted(declared - supported)
     format_set_mismatch = not isinstance(hashes, dict) or set(hashes) != declared
+    structured_provenance_error = None
+    try:
+        _verify_structured_qc_provenance(Path.cwd().resolve(), report, declared)
+    except Exception as exc:
+        structured_provenance_error = str(exc)
     invalid: list[str] = []
     mismatched: list[str] = []
     for extension in sorted(declared & supported):
@@ -662,6 +775,7 @@ def main() -> int:
     if (
         report.get("status") != "PASS_WITH_VISUAL_REVIEW"
         or missing or unsupported or format_set_mismatch or invalid or mismatched
+        or structured_provenance_error is not None
         or not tiff_dpi_ok or not font_pass
     ):
         print(json.dumps({
@@ -669,6 +783,7 @@ def main() -> int:
             "missing": missing,
             "unsupported": unsupported,
             "format_set_mismatch": format_set_mismatch,
+            "structured_provenance_error": structured_provenance_error,
             "invalid": invalid,
             "mismatched": mismatched,
             "tiff_dpi_or_mode_ok": tiff_dpi_ok,
