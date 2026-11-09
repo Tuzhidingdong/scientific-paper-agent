@@ -216,11 +216,15 @@ workflows:
       - manuscript_visual_semantics_are_project_wide
       - no_automatic_scientific_claim_or_author_approval
     note: >-
-      The canonical FigureSpec/PanelSpec contracts and deterministic Figure Policy
-      Resolver are implemented as a policy-only foundation. The resolver requires
-      an approved Blueprint ART snapshot and binds any journal override to a
-      completed Worker C compliance handoff with exact passing figure-rule values.
-      The typed Panel Renderer, Figure Composer, full effective-policy propagation,
+      The canonical FigureSpec/PanelSpec contracts, deterministic Figure Policy
+      Resolver, bounded Panel Renderer, fixed-grid Figure Composer and project-wide
+      semantic colour registry are implemented as an initial structured route.
+      The renderer requires an approved Blueprint ART snapshot and persisted
+      effective-policy record; export goes through the audited QC path and Bridge
+      requires the policy record in the delivered bundle. Journal overrides are
+      bound to completed Worker C compliance evidence. The route remains transitional
+      until the new renderer, QC, Bridge and immutable Figure-record lifecycle pass
+      the full supported CI matrix and author visual review.
       and manuscript-wide visual semantic registry are not yet implemented. The
       current exporter/QC route remains in force and is explicitly transitional.
   - id: scientific_review
