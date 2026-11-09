@@ -718,14 +718,18 @@ def render_figure_content(
     composer = FigureComposer(policy)
     figure = composer.compose(spec, prepared, colours)
     source_ids = list(spec["source_artifact_ids"])
+    source_script = _project_file(root, source_script_path, "figure runner script")
+    policy_file = root / "plans" / "figure_policies" / "records" / f"{policy['policy_id']}.json"
     metadata = {
         "source_artifact_ids": source_ids,
         "source_hashes": [records[item]["sha256"] for item in source_ids],
         "figure_spec": spec,
-        "source_script": str(_project_file(root, source_script_path, "figure runner script")),
+        "source_script": str(source_script),
+        "effective_policy_id": policy["policy_id"],
+        "effective_policy_sha256": _sha256_file(policy_file),
         "notes": [
             f"effective_policy_id={policy['policy_id']}",
-            f"effective_policy_sha256={_sha256_file(root / 'plans/figure_policies/records' / f\"{policy['policy_id']}.json\")}",
+            f"effective_policy_sha256={_sha256_file(policy_file)}",
             f"project_semantic_registry={semantic_registry.records_root.relative_to(root).as_posix()}",
         ],
     }
@@ -748,6 +752,8 @@ def _write_runner_script(
             "output_stem": relative_stem,
         })
     ).hexdigest()[:12]
+    figure_spec, _ = _read_json(figure_spec_path, "FigureSpec")
+    width_profile = figure_spec["width_profile"]
     scripts_root = project_root / "scripts" / "figures"
     scripts_root.mkdir(parents=True, exist_ok=True)
     if scripts_root.is_symlink():
@@ -777,7 +783,7 @@ try:
     export_figure(
         fig,
         OUTPUT_STEM,
-        {None!r} if False else __import__("json").loads(FIGURE_SPEC_PATH.read_text(encoding="utf-8"))["width_profile"],
+        {width_profile!r},
         metadata=metadata,
     )
 finally:
