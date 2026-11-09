@@ -317,6 +317,22 @@ def _figure_record_fixture(tmp_path: Path, *, tamper_qc_output_hash: bool = Fals
     return project, graph, record, artifact
 
 
+def _refresh_figure_registration_event_hash(project: Path, figure_id: str) -> None:
+    import hashlib
+
+    record_path = project / "data" / "registry" / "manuscript_records" / "figures" / f"{figure_id}.json"
+    record_hash = hashlib.sha256(record_path.read_bytes()).hexdigest()
+    event_root = project / "data" / "registry" / "manuscript_records" / "events"
+    matches = []
+    for event_path in event_root.glob("EVT-*.json"):
+        event = json.loads(event_path.read_text(encoding="utf-8"))
+        if event.get("record_type") == "figure" and event.get("record_id") == figure_id:
+            event["record_sha256"] = record_hash
+            event_path.write_text(json.dumps(event, ensure_ascii=False, indent=2), encoding="utf-8")
+            matches.append(event_path)
+    assert len(matches) == 1
+
+
 def test_figure_record_binds_script_exports_qc_and_claims(tmp_path: Path):
     project, graph, record, artifact = _figure_record_fixture(tmp_path)
     nodes = {item["node_id"]: item for item in graph.list_nodes()}
@@ -340,14 +356,16 @@ def test_figure_record_accepts_pdf_tiff_policy_limited_exports(tmp_path: Path):
 
     for extension in ("svg", "png"):
         record["outputs"].pop(extension)
-        qc["files"].pop(extension)
+        stale_path = Path(qc["files"].pop(extension))
         qc["output_hashes"].pop(extension)
+        stale_path.unlink()
 
     qc_path.write_text(json.dumps(qc, ensure_ascii=False, indent=2), encoding="utf-8")
     qc_bytes = qc_path.read_bytes()
     record["outputs"]["qc_json"]["sha256"] = hashlib.sha256(qc_bytes).hexdigest()
     record["outputs"]["qc_json"]["size_bytes"] = len(qc_bytes)
     record_path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+    _refresh_figure_registration_event_hash(project, "FIG-figure-001")
 
     nodes = {item["node_id"]: item for item in graph.list_nodes()}
     result = verify_registered_manuscript_records(
@@ -722,6 +740,7 @@ def test_structured_figure_record_binds_spec_policy_qc_and_baseline(tmp_path: Pa
     jsonschema.validate(record, figure_schema)
     record_path = project / "data/registry/manuscript_records/figures/FIG-figure-001.json"
     record_path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+    _refresh_figure_registration_event_hash(project, "FIG-figure-001")
 
     nodes = {item["node_id"]: item for item in graph.list_nodes()}
     result = verify_registered_manuscript_records(
@@ -743,8 +762,9 @@ def test_structured_figure_record_accepts_policy_limited_pdf_tiff_exports(tmp_pa
 
     for extension in ("svg", "png"):
         record["outputs"].pop(extension)
-        qc["files"].pop(extension)
+        stale_path = Path(qc["files"].pop(extension))
         qc["output_hashes"].pop(extension)
+        stale_path.unlink()
 
     qc_path.write_text(json.dumps(qc, ensure_ascii=False, indent=2), encoding="utf-8")
     qc_bytes = qc_path.read_bytes()
@@ -752,6 +772,7 @@ def test_structured_figure_record_accepts_policy_limited_pdf_tiff_exports(tmp_pa
     record["outputs"]["qc_json"]["size_bytes"] = len(qc_bytes)
     _bind_structured_figure_policy(project, record, output_formats=["pdf", "tif"])
     record_path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+    _refresh_figure_registration_event_hash(project, "FIG-figure-001")
 
     nodes = {item["node_id"]: item for item in graph.list_nodes()}
     result = verify_registered_manuscript_records(
