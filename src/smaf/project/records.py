@@ -10,6 +10,7 @@ import argparse
 import hashlib
 import json
 import os
+import posixpath
 import re
 import sys
 import uuid
@@ -340,6 +341,201 @@ def _docx_paragraph_records(path: Path) -> list[dict[str, Any]]:
     return paragraphs
 
 
+def _verify_docx_figure_bindings(
+    project_root: Path, docx_path: Path, figure_ids: set[str] | list[str]
+) -> dict[str, Any]:
+    """Bind every manuscript Figure caption and embedded image to its immutable FigureRecord."""
+    root = project_root.resolve()
+    docx_file = docx_path.resolve(strict=True)
+    try:
+        docx_file.relative_to(root)
+    except ValueError as exc:
+        raise ManuscriptRecordError("manuscript DOCX must be inside the project") from exc
+
+    word_ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    drawing_ns = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    office_rel_ns = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+    package_rel_ns = "{http://schemas.openxmlformats.org/package/2006/relationships}"
+    figure_pattern = re.compile(r"^\\s*(?:Figure|Fig\\.?)\\s*(\\d+)\\.", re.IGNORECASE)
+
+    try:
+        with zipfile.ZipFile(docx_file) as archive:
+            document = ET.fromstring(archive.read("word/document.xml"))
+            relationships = ET.fromstring(archive.read("word/_rels/document.xml.rels"))
+            relationship_map = {
+                item.get("Id"): item
+                for item in relationships.findall(f"{package_rel_ns}Relationship")
+                if item.get("Id")
+            }
+            body = document.find(f"{word_ns}body")
+            if body is None:
+                raise ManuscriptRecordError("manuscript DOCX has no Word document body")
+
+            paragraphs = body.findall(f"{word_ns}p")
+            image_blocks: dict[int, list[str]] = {}
+            caption_blocks: dict[int, tuple[int, str]] = {}
+            for paragraph_index, paragraph in enumerate(paragraphs):
+                text_value = "".join(
+                    node.text or "" for node in paragraph.iter(f"{word_ns}t")
+                )
+                blips = list(paragraph.iter(f"{drawing_ns}blip"))
+                if blips:
+                    if len(blips) != 1:
+                        raise ManuscriptRecordError(
+                            f"Figure paragraph {paragraph_index} must embed exactly one image object"
+                        )
+                    embedded_id = blips[0].get(f"{office_rel_ns}embed")
+                    if not isinstance(embedded_id, str) or blips[0].get(f"{office_rel_ns}link"):
+                        raise ManuscriptRecordError(
+                            f"Figure paragraph {paragraph_index} must embed, not externally link, its image"
+                        )
+                    relation = relationship_map.get(embedded_id)
+                    if (
+                        relation is None
+                        or not (relation.get("Type") or "").endswith("/image")
+                        or relation.get("TargetMode") == "External"
+                    ):
+                        raise ManuscriptRecordError(
+                            f"Figure paragraph {paragraph_index} has no safe internal image relationship"
+                        )
+                    target = relation.get("Target", "")
+                    if not isinstance(target, str) or not target or "\\\\" in target:
+                        raise ManuscriptRecordError(
+                            f"Figure paragraph {paragraph_index} has an invalid image relationship target"
+                        )
+                    media_path = (
+                        target.lstrip("/")
+                        if target.startswith("/")
+                        else posixpath.normpath(posixpath.join("word", target))
+                    )
+                    if media_path.startswith("../") or media_path not in archive.namelist():
+                        raise ManuscriptRecordError(
+                            f"Figure paragraph {paragraph_index} references a missing or unsafe media part"
+                        )
+                    media_bytes = archive.read(media_path)
+                    image_blocks[paragraph_index] = [hashlib.sha256(media_bytes).hexdigest()]
+                elif any(paragraph.iter(f"{word_ns}drawing")):
+                    raise ManuscriptRecordError(
+                        f"Figure paragraph {paragraph_index} contains a drawing without an embedded image"
+                    )
+
+                caption_match = figure_pattern.match(text_value.strip())
+                if caption_match:
+                    number = int(caption_match.group(1))
+                    if number in {value[0] for value in caption_blocks.values()}:
+                        raise ManuscriptRecordError(
+                            f"Figure {number} caption appears more than once in the manuscript DOCX"
+                        )
+                    caption_blocks[paragraph_index] = (number, text_value.strip())
+
+            expected_by_number: dict[int, tuple[str, str]] = {}
+            record_root = root / "data" / "registry" / "manuscript_records" / "figures"
+            for figure_id in sorted(set(figure_ids)):
+                if not isinstance(figure_id, str) or not re.fullmatch(
+                    r"FIG-[A-Za-z0-9._-]+", figure_id
+                ):
+                    raise ManuscriptRecordError(f"invalid Figure ID in manuscript package: {figure_id!r}")
+                record_path = record_root / f"{figure_id}.json"
+                if record_path.is_symlink() or not record_path.is_file():
+                    raise ManuscriptRecordError(
+                        f"manuscript passage references a Figure without an immutable FigureRecord: {figure_id}"
+                    )
+                try:
+                    record = json.loads(record_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    raise ManuscriptRecordError(
+                        f"cannot read manuscript FigureRecord {figure_id}: {exc}"
+                    ) from exc
+                _validate_record("figure", record)
+                if record.get("figure_id") != figure_id:
+                    raise ManuscriptRecordError(f"FigureRecord identity mismatch: {figure_id}")
+                if record.get("figure_kind") != "figure":
+                    continue
+                caption = record.get("caption", "")
+                caption_match = figure_pattern.match(caption.strip())
+                if caption_match is None:
+                    raise ManuscriptRecordError(
+                        f"FigureRecord caption must begin with its numbered Figure label: {figure_id}"
+                    )
+                figure_number = int(caption_match.group(1))
+                if figure_number in expected_by_number:
+                    raise ManuscriptRecordError(
+                        f"multiple immutable FigureRecords declare Figure number {figure_number}"
+                    )
+                outputs = record.get("outputs", {})
+                selected_format = next(
+                    (fmt for fmt in ("png", "tif") if fmt in outputs),
+                    None,
+                )
+                if selected_format is None:
+                    raise ManuscriptRecordError(
+                        f"FigureRecord has no embeddable PNG/TIFF export: {figure_id}"
+                    )
+                image_ref = outputs[selected_format]
+                _verify_project_file(
+                    root, image_ref, label=f"FigureRecord {figure_id} embedded {selected_format}"
+                )
+                expected_by_number[figure_number] = (
+                    figure_id, image_ref["sha256"].lower()
+                )
+    except (OSError, KeyError, zipfile.BadZipFile, ET.ParseError) as exc:
+        raise ManuscriptRecordError(f"cannot inspect Figure media in manuscript DOCX: {exc}") from exc
+
+    if set(caption_blocks.values()) and not expected_by_number:
+        raise ManuscriptRecordError("manuscript DOCX contains Figure captions with no registered Figure IDs")
+    if set(number for number, _ in caption_blocks.values()) != set(expected_by_number):
+        raise ManuscriptRecordError(
+            "manuscript Figure captions must match every and only Figure ID declared by Passage records; "
+            f"expected={sorted(expected_by_number)}, "
+            f"found={sorted(number for number, _ in caption_blocks.values())}"
+        )
+    if len(image_blocks) != len(expected_by_number):
+        raise ManuscriptRecordError(
+            "manuscript embedded Figure images must match the declared FigureRecord set exactly; "
+            f"expected={len(expected_by_number)}, found={len(image_blocks)}"
+        )
+
+    verified: list[dict[str, Any]] = []
+    for paragraph_index, (number, actual_caption) in sorted(caption_blocks.items()):
+        expected_id, expected_image_hash = expected_by_number[number]
+        expected_caption = json.loads(
+            (record_root / f"{expected_id}.json").read_text(encoding="utf-8")
+        )["caption"].strip()
+        if re.sub(r"\\s+", " ", actual_caption) != re.sub(r"\\s+", " ", expected_caption):
+            raise ManuscriptRecordError(
+                f"Figure {number} DOCX caption differs from immutable FigureRecord {expected_id}"
+            )
+        image_paragraph_index = paragraph_index - 1
+        image_hashes = image_blocks.get(image_paragraph_index)
+        if image_hashes is None or len(image_hashes) != 1:
+            raise ManuscriptRecordError(
+                f"Figure {number} caption is not immediately preceded by exactly one embedded image"
+            )
+        if image_hashes[0].lower() != expected_image_hash:
+            raise ManuscriptRecordError(
+                f"Figure {number} embedded DOCX image bytes differ from registered FigureRecord {expected_id}"
+            )
+        verified.append({
+            "figure_id": expected_id,
+            "figure_number": number,
+            "caption_paragraph_index": paragraph_index,
+            "image_paragraph_index": image_paragraph_index,
+            "embedded_image_sha256": image_hashes[0],
+        })
+
+    unpaired_images = sorted(set(image_blocks) - {item["image_paragraph_index"] for item in verified})
+    if unpaired_images:
+        raise ManuscriptRecordError(
+            f"manuscript DOCX contains orphan Figure image paragraphs: {unpaired_images}"
+        )
+    return {
+        "verified_figure_bindings": verified,
+        "figure_binding_count": len(verified),
+        "figure_media_hashes_verified": True,
+        "figure_captions_verified": True,
+    }
+
+
 def _file_metadata(project_root: Path, path: str | Path, *, label: str) -> dict[str, Any]:
     candidate = Path(path).expanduser().resolve(strict=True)
     try:
@@ -384,6 +580,17 @@ def _verify_passage_files_and_binding(project_root: Path, record: dict[str, Any]
         raise ManuscriptRecordError(f"passage text differs from its content-package paragraph: {record['passage_id']}")
     if hashlib.sha256(record["text"].encode("utf-8")).hexdigest() != record["text_sha256"]:
         raise ManuscriptRecordError(f"passage text SHA-256 mismatch: {record['passage_id']}")
+    package_figure_ids = {
+        figure_id
+        for item in bindings
+        if isinstance(item, dict)
+        for figure_id in item.get("figure_ids", [])
+    }
+    _verify_docx_figure_bindings(
+        project_root,
+        project_root / record["docx_file"]["relative_path"],
+        package_figure_ids,
+    )
     docx_paragraphs = _docx_paragraph_records(project_root / record["docx_file"]["relative_path"])
     docx_index = record["docx_paragraph_index"]
     bookmark = record["bookmark"]
@@ -603,6 +810,13 @@ def register_passages_from_manuscript(
         raise ManuscriptRecordError("content package document.components must be an array")
     components = {item.get("slot"): item for item in components_value if isinstance(item, dict)}
     docx_paragraphs = _docx_paragraph_records(docx_file)
+    package_figure_ids = {
+        figure_id
+        for binding in bindings
+        if isinstance(binding, dict)
+        for figure_id in binding.get("figure_ids", [])
+    }
+    _verify_docx_figure_bindings(root, docx_file, package_figure_ids)
     graph = DependencyGraph(root)
     node_types = {item["node_id"]: item["node_type"] for item in graph.list_nodes()}
     if prepared_reference_records is None:
