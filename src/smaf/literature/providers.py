@@ -142,6 +142,17 @@ def _openalex_record(work: _JSON) -> _JSON:
             authors.append(name)
     location = work.get("primary_location") or {}
     source = location.get("source") or {}
+    open_access = work.get("open_access") or {}
+    locations = []
+    for item in work.get("locations") or []:
+        if not isinstance(item, dict):
+            continue
+        locations.append({
+            "landing_page_url": item.get("landing_page_url"),
+            "pdf_url": item.get("pdf_url"),
+            "is_oa": item.get("is_oa"),
+            "source": ((item.get("source") or {}).get("display_name")),
+        })
     biblio = work.get("biblio") or {}
     return {
         "doi": work.get("doi"),
@@ -159,9 +170,16 @@ def _openalex_record(work: _JSON) -> _JSON:
         "article_number": None,
         "publisher": (source.get("host_organization_name") if source else None),
         "type": work.get("type"),
-        "url": work.get("id"),
+        "url": location.get("landing_page_url") or location.get("pdf_url") or work.get("id"),
+        "openalex_id": work.get("id"),
         "is_referenced_by_count": work.get("cited_by_count"),
-        "open_access": work.get("open_access"),
+        "open_access": {
+            "is_oa": open_access.get("is_oa"),
+            "oa_status": open_access.get("oa_status"),
+            "oa_url": open_access.get("oa_url"),
+            "any_repository_has_fulltext": open_access.get("any_repository_has_fulltext"),
+        },
+        "locations": locations,
         "metadata_source": "OpenAlex",
     }
 
@@ -570,6 +588,7 @@ def extract_main() -> int:
     parser.add_argument("--query", help="Focused extraction query, if useful.")
     parser.add_argument("--json", dest="json_path")
     parser.add_argument("--project-root", help="Persist extraction results and failures in a manuscript project.")
+    parser.add_argument("--request-id", help="Associate the extraction with a Change Request.")
     args = parser.parse_args()
     try:
         result = TavilyClient().extract(args.urls, query=args.query)
@@ -581,8 +600,8 @@ def extract_main() -> int:
                 provider="Tavily",
                 query=args.query or "Extract source URLs: " + "; ".join(args.urls),
                 results=result.get("results") or [],
-                request_id=result.get("request_id"),
-                parameters={"operation": "extract", "urls": args.urls, "failed_results": failed},
+                request_id=args.request_id,
+                parameters={"operation": "extract", "urls": args.urls, "tavily_request_id": result.get("request_id"), "failed_results": failed},
             )
         rendered = json.dumps({"extraction": result, "project_record": record}, ensure_ascii=False, indent=2)
         if args.json_path:
