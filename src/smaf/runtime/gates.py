@@ -351,8 +351,20 @@ class GateEvaluatorRegistry:
 
                 # Re-verify the exact PDF and every page image at author-review time:
                 # a bundle modified after preflight must not inherit the earlier pass.
+                render_stage_evidence = render_events[0].get("evidence")
+                if (
+                    not isinstance(render_stage_evidence, dict)
+                    or render_stage_evidence.get("verified_render_review_reports") is None
+                ):
+                    raise GateEvaluationError(
+                        "rendered-page preflight event has no original machine evidence for revalidation"
+                    )
+                if set(render_stage_evidence.get("verified_render_review_reports", [])) != set(expected_reports):
+                    raise GateEvaluationError(
+                        "rendered-page preflight event evidence differs from its verified report references"
+                    )
                 bundle_checks = self._evaluate_docx_render_review(
-                    {"verified_render_review_reports": list(expected_reports)},
+                    render_stage_evidence,
                     context,
                 )
                 pages_by_report = bundle_checks["pages_by_report"]
@@ -1476,6 +1488,31 @@ class GateEvaluatorRegistry:
             raise GateEvaluationError("render review requires non-empty string report paths")
         if len(reports) != len(set(reports)):
             raise GateEvaluationError("render review report paths must be unique")
+        allowed_triggers = {
+            "author_request",
+            "page_geometry_or_template_change",
+            "figure_table_or_caption_change",
+            "known_layout_defect",
+            "final_layout_confirmation",
+            "other_documented_layout_risk",
+        }
+        trigger_codes = evidence.get("trigger_codes")
+        trigger_basis = evidence.get("trigger_basis")
+        if (
+            not isinstance(trigger_codes, list)
+            or not trigger_codes
+            or any(not isinstance(item, str) or item not in allowed_triggers for item in trigger_codes)
+            or len(trigger_codes) != len(set(trigger_codes))
+        ):
+            raise GateEvaluationError(
+                f"render review trigger_codes must be a non-empty unique subset of {sorted(allowed_triggers)}"
+            )
+        if (
+            not isinstance(trigger_basis, str)
+            or not trigger_basis.strip()
+            or len(trigger_basis.strip()) > 2000
+        ):
+            raise GateEvaluationError("render review requires a non-empty trigger_basis of at most 2000 characters")
 
         events = context.get("workflow_events") if isinstance(context, dict) else None
         if not isinstance(events, list):
@@ -1656,6 +1693,8 @@ class GateEvaluatorRegistry:
             "source_docx_paths": sorted(reviewed_sources),
             "page_count": total_pages,
             "pages_by_report": pages_by_report,
+            "trigger_codes": trigger_codes,
+            "trigger_basis": trigger_basis.strip(),
             "pdf_and_page_image_hashes_verified": True,
             "rendered_pages_visual_approval": "PENDING",
             "automated_visual_verdict": False,
