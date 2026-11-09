@@ -107,6 +107,8 @@ def test_figure_insertion_places_image_after_first_citation_and_audits(tmp_path:
 def test_table_formatter_applies_repeatable_header_and_compact_cell_style(tmp_path: Path) -> None:
     target = create_template(tmp_path / "with-table.docx")
     document = Document(target)
+    document.add_paragraph("The parameters are summarized in Table 1.")
+    document.add_paragraph("Table 1. Summary of experimental conditions.", style="SMAF Table Caption")
     table = document.add_table(rows=2, cols=2)
     table.cell(0, 0).text = "Parameter"
     table.cell(0, 1).text = "Value"
