@@ -513,6 +513,20 @@ class FigurePolicyResolver:
                 raise FigurePolicyError(
                     f"plot type {panel['plot_type']!r} is not supported by the canonical renderer registry"
                 )
+            image_binding = panel.get("image")
+            if image_binding is not None:
+                calibration = image_binding.get("calibration_status", "unknown")
+                if image_binding.get("scale_bar_source"):
+                    raise FigurePolicyError(
+                        f"panel {panel['panel_id']} declares scale_bar_source, but the current image renderer "
+                        "does not generate or verify scale-bar overlays; provide a registered image with an "
+                        "author-verified embedded scale bar or omit quantitative scale-bar claims"
+                    )
+                if calibration == "verified":
+                    raise FigurePolicyError(
+                        f"panel {panel['panel_id']} declares verified calibration without a renderable scale bar; "
+                        "the current image renderer supports source-image preservation only"
+                    )
             series_ids = [item["series_id"] for item in panel.get("series", [])]
             if len(series_ids) != len(set(series_ids)):
                 raise FigurePolicyError(f"panel {panel['panel_id']} contains duplicate series IDs")
