@@ -434,7 +434,7 @@ def test_policy_resolver_requires_each_override_value_to_have_a_passing_worker_c
     report_path = root / override["compliance_report_path"]
     report = json.loads(report_path.read_text(encoding="utf-8"))
     report["checks"][0]["status"] = "unknown"
-    report_bytes = (json.dumps(report, ensure_ascii=False, indent=2) + "\\n").encode("utf-8")
+    report_bytes = (json.dumps(report, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     report_path.write_bytes(report_bytes)
     override["compliance_report_sha256"] = __import__("hashlib").sha256(report_bytes).hexdigest()
     result_path = root / "tasks/handoffs/results" / f"{override['compliance_handoff_id']}.json"
