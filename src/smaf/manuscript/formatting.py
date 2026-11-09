@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -12,11 +13,13 @@ from typing import Any
 try:
     from docx import Document
     from docx.enum.style import WD_STYLE_TYPE
+    from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
     from docx.shared import Inches, Mm, Pt, RGBColor
     from docx.text.paragraph import Paragraph
+    from docx.table import Table as DocxTable
 except ImportError as exc:  # pragma: no cover
     raise ImportError(
         'Install manuscript tools with: python -m pip install -e ".[manuscript]"'
@@ -47,7 +50,7 @@ STYLES: dict[str, tuple[Any, ...]] = {
     "SMAF Figure Caption": (12, False, False, WD_ALIGN_PARAGRAPH.LEFT, 6, 6, 0, 0),
     "SMAF Table Caption": (12, False, False, WD_ALIGN_PARAGRAPH.LEFT, 6, 6, 0, 0),
     "SMAF References": (12, False, False, WD_ALIGN_PARAGRAPH.LEFT, 0, 0, -0.5, 0.5),
-    "SMAF Table Text": (12, False, False, WD_ALIGN_PARAGRAPH.LEFT, 0, 0, 0, 0),
+    "SMAF Table Text": (10, False, False, WD_ALIGN_PARAGRAPH.LEFT, 0, 0, 0, 0),
     "SMAF Declarations": (12, False, False, WD_ALIGN_PARAGRAPH.LEFT, 0, 0, 0.5, 0),
 }
 ALLOWED = set(STYLES) | {"Header", "Footer", "Heading 1", "Heading 2", "Heading 3"}
@@ -88,7 +91,7 @@ def _configure_styles(document: Any) -> None:
         size, bold, italic, align, before, after, first, hanging = values
         _set_font(style, size, bold, italic)
         fmt = style.paragraph_format
-        fmt.line_spacing = SINGLE if name in SINGLE_SPACED_STYLES or name == "SMAF Figure Image" else DOUBLE
+        fmt.line_spacing = SINGLE if name in SINGLE_SPACED_STYLES or name in {"SMAF Figure Image", "SMAF Table Text"} else DOUBLE
         fmt.space_before, fmt.space_after = Pt(before), Pt(after)
         fmt.alignment = align
         fmt.left_indent = Inches(hanging) if hanging else Inches(0)
@@ -267,6 +270,50 @@ def _paragraphs(doc: Any):
                         yield from cell.paragraphs
 
 
+
+def format_table(table: Any) -> Any:
+    """Apply the neutral GENERAL_BASELINE table layout without changing cell values."""
+    table.style = "Table Grid"
+    for row_index, row in enumerate(table.rows):
+        for cell in row.cells:
+            cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+            for paragraph in cell.paragraphs:
+                paragraph.style = "SMAF Table Text"
+                for run in paragraph.runs:
+                    run.bold = run.bold or row_index == 0
+                    run.font.name = FONT
+                    run.font.size = Pt(10)
+                    run.font.color.rgb = BLACK
+                    r_pr = run._element.get_or_add_rPr()
+                    fonts = r_pr.rFonts
+                    if fonts is None:
+                        fonts = OxmlElement("w:rFonts")
+                        r_pr.insert(0, fonts)
+                    for key in ("ascii", "hAnsi", "eastAsia", "cs"):
+                        fonts.set(qn(f"w:{key}"), FONT)
+    for row in table.rows:
+        tr_pr = row._tr.get_or_add_trPr()
+        if tr_pr.find(qn("w:cantSplit")) is None:
+            tr_pr.append(OxmlElement("w:cantSplit"))
+    if table.rows:
+        tr_pr = table.rows[0]._tr.get_or_add_trPr()
+        if tr_pr.find(qn("w:tblHeader")) is None:
+            header = OxmlElement("w:tblHeader")
+            header.set(qn("w:val"), "true")
+            tr_pr.append(header)
+    return table
+
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+
 def audit_document(path: str | Path) -> dict[str, Any]:
     """Mechanically audit a DOCX; visual and scientific review remain separate."""
     checks: list[dict[str, str]] = []
@@ -328,7 +375,7 @@ def audit_document(path: str | Path) -> dict[str, Any]:
         if (font, actual_size, colour) != (FONT, size, "000000"):
             style_ok = False
             style_errors.append(f"{name}: expected {FONT}/{size} pt/black")
-        expected_line_spacing = SINGLE if name in SINGLE_SPACED_STYLES or name == "SMAF Figure Image" else DOUBLE
+        expected_line_spacing = SINGLE if name in SINGLE_SPACED_STYLES or name in {"SMAF Figure Image", "SMAF Table Text"} else DOUBLE
         if fmt.line_spacing != expected_line_spacing or fmt.alignment != align:
             style_ok = False
             style_errors.append(f"{name}: incorrect line spacing or alignment")
@@ -390,11 +437,11 @@ def audit_document(path: str | Path) -> dict[str, Any]:
                 content_errors.append(f"colour {colour}: {run.text[:25]}")
             if run.font.highlight_color is not None:
                 content_errors.append(f"highlight: {run.text[:25]}")
-            expected_size = 14 if name == "Title" else 10 if name in {"Header", "Footer"} else 12
+            expected_size = 14 if name == "Title" else 10 if name in {"Header", "Footer", "SMAF Table Text"} else 12
             if size is not None and abs(size - expected_size) > 0.01:
                 content_errors.append(f"font size {size}: {run.text[:25]}")
         line = para.paragraph_format.line_spacing or para.style.paragraph_format.line_spacing
-        expected_line_spacing = SINGLE if name in SINGLE_SPACED_STYLES or name == "SMAF Figure Image" else DOUBLE
+        expected_line_spacing = SINGLE if name in SINGLE_SPACED_STYLES or name in {"SMAF Figure Image", "SMAF Table Text"} else DOUBLE
         if line != expected_line_spacing:
             content_errors.append(f"line spacing {line}: {para.text[:30]} ({name})")
     add("All manuscript text is approved, black and correctly sized", not content_errors,
@@ -453,6 +500,46 @@ def audit_document(path: str | Path) -> dict[str, Any]:
     add("Embedded figures are placed after first citation and kept with captions", not figure_layout_errors,
         "; ".join(figure_layout_errors[:20]) or "Embedded figure blocks are structurally placed and page-paired.")
 
+    table_errors = []
+    body_items = []
+    for child in doc._body._element.iterchildren():
+        if child.tag == qn("w:p"):
+            body_items.append(Paragraph(child, doc._body))
+        elif child.tag == qn("w:tbl"):
+            body_items.append(DocxTable(child, doc._body))
+    for table_index, table in enumerate(doc.tables, 1):
+        if table.style is None or table.style.name != "Table Grid":
+            table_errors.append(f"table {table_index}: expected neutral Table Grid style")
+        if not table.rows or not all(cell.text.strip() for cell in table.rows[0].cells):
+            table_errors.append(f"table {table_index}: every header cell must be non-empty")
+        elif table.rows[0]._tr.trPr is None or table.rows[0]._tr.trPr.find(qn("w:tblHeader")) is None:
+            table_errors.append(f"table {table_index}: header row is not marked to repeat across pages")
+        for row_index, row in enumerate(table.rows, 1):
+            if row._tr.trPr is None or row._tr.trPr.find(qn("w:cantSplit")) is None:
+                table_errors.append(f"table {table_index}, row {row_index}: row may split across pages")
+            for cell in row.cells:
+                if cell.vertical_alignment != WD_CELL_VERTICAL_ALIGNMENT.CENTER:
+                    table_errors.append(f"table {table_index}: cell vertical alignment is not centred")
+                for paragraph in cell.paragraphs:
+                    if paragraph.text.strip() and paragraph.style.name != "SMAF Table Text":
+                        table_errors.append(f"table {table_index}: cell text must use SMAF Table Text")
+        body_index = next((i for i, item in enumerate(body_items) if isinstance(item, DocxTable) and item._tbl is table._tbl), -1)
+        if body_index <= 0 or not isinstance(body_items[body_index - 1], Paragraph):
+            table_errors.append(f"table {table_index}: missing immediately preceding table caption")
+        else:
+            caption = body_items[body_index - 1]
+            match = re.match(r"Table\s+(\d+)\.", caption.text.strip(), re.IGNORECASE)
+            if caption.style.name != "SMAF Table Caption" or not match:
+                table_errors.append(f"table {table_index}: preceding paragraph must be a 'Table N.' caption using SMAF Table Caption")
+            else:
+                number = int(match.group(1))
+                citation = re.compile(rf"\b(?:Table|Tables)\s*{number}\b", re.IGNORECASE)
+                earlier_paragraphs = [item for item in body_items[:body_index - 1] if isinstance(item, Paragraph)]
+                if not any(citation.search(item.text) for item in earlier_paragraphs):
+                    table_errors.append(f"table {table_index}: Table {number} has no preceding in-text citation")
+    add("Tables use neutral grid, repeatable header and compact cell style", not table_errors,
+        "; ".join(table_errors[:20]) or "All tables match the GENERAL_BASELINE table profile.")
+
     failures = sum(item["status"] == "FAIL" for item in checks)
     return {
         "file": str(path),
@@ -503,13 +590,27 @@ def insert_figure_after_first_citation(
         raise FileExistsError(f"Refusing to overwrite {target}. Choose a new output path.")
 
     report = json.loads(report_path.read_text(encoding="utf-8"))
+    if not isinstance(report, dict) or report.get("schema_version") != "1.0":
+        raise ValueError("Figure insertion blocked: unsupported or malformed figure QC report.")
     if report.get("status") != "PASS_WITH_VISUAL_REVIEW":
         raise ValueError("Figure insertion blocked: the companion figure QC report is not PASS_WITH_VISUAL_REVIEW.")
-    reported_files = report.get("files", {})
+    summary = report.get("summary")
+    reported_files = report.get("files")
+    metadata = report.get("metadata")
+    if not isinstance(summary, dict) or summary.get("failed") != 0:
+        raise ValueError("Figure insertion blocked: the companion figure QC report contains failed or malformed checks.")
+    if not isinstance(reported_files, dict) or not isinstance(metadata, dict):
+        raise ValueError("Figure insertion blocked: the companion figure QC report has malformed file metadata.")
     matching_export = False
     for key in ("png", "tif"):
         value = reported_files.get(key)
-        if value and Path(value).expanduser().resolve() == image:
+        record = metadata.get(key)
+        if value and isinstance(value, str) and Path(value).expanduser().resolve() == image:
+            if not isinstance(record, dict) or not isinstance(record.get("sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", record["sha256"]):
+                raise ValueError(f"Figure insertion blocked: QC report has no valid SHA-256 for its {key.upper()} export.")
+            digest = _sha256_file(image)
+            if digest != record["sha256"]:
+                raise ValueError(f"Figure insertion blocked: selected {key.upper()} export does not match the QC report SHA-256.")
             matching_export = True
     if not matching_export:
         raise ValueError("The selected image is not listed as a PNG/TIFF output in the supplied QC report.")

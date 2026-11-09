@@ -405,7 +405,7 @@ def main() -> int:
         result = latest or {"current_approval_status": "not_created", "writing_allowed": False}
         if latest:
             try:
-                self.require_approved()
+                manager.require_approved()
                 result["writing_allowed"] = True
                 result["writing_gate_reason"] = "latest blueprint is approved and covers the current artifact registry"
             except ValueError as exc:
