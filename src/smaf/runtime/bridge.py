@@ -254,7 +254,12 @@ def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]
                 or policy_id != f"FPOL-{effective_figure_policy_digest(policy_record)[:16]}"
             ):
                 raise ValueError(f"FIGURE_QC_GATE: effective policy record identity/integrity is invalid in {qc_relative}")
-            declared_formats = policy_record.get("resolved_values", {}).get("output_formats")
+            resolved_policy_values = policy_record.get("resolved_values")
+            declared_formats = (
+                resolved_policy_values.get("output_formats")
+                if isinstance(resolved_policy_values, dict)
+                else None
+            )
             supported_formats = {"pdf", "svg", "tif", "png"}
             if (
                 not isinstance(declared_formats, list)
