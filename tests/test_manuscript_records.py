@@ -694,6 +694,26 @@ def test_structured_figure_record_binds_spec_policy_qc_and_baseline(tmp_path: Pa
     assert result["figure_record_ids_verified"] == ["FIG-figure-001"]
 
 
+def test_structured_figure_record_rejects_tampered_semantic_assignment(tmp_path: Path):
+    project, graph, record, _ = _figure_record_fixture(tmp_path)
+    _bind_structured_figure_policy(project, record)
+    record_path = project / "data/registry/manuscript_records/figures/FIG-figure-001.json"
+    record_path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+    semantic_path = project / record["semantic_assignments"][0]["relative_path"]
+    semantic = json.loads(semantic_path.read_text(encoding="utf-8"))
+    semantic["colour_hex"] = "#E69F00"
+    semantic_path.write_text(json.dumps(semantic, ensure_ascii=False, indent=2), encoding="utf-8")
+    nodes = {item["node_id"]: item for item in graph.list_nodes()}
+
+    with pytest.raises(ManuscriptRecordError, match="bytes no longer match"):
+        verify_registered_manuscript_records(
+            project,
+            node_records=nodes,
+            relevant_node_ids={"FIG-figure-001"},
+            active_edges=graph.list_edges(),
+        )
+
+
 def test_structured_figure_record_rejects_tampered_effective_policy(tmp_path: Path):
     project, graph, record, _ = _figure_record_fixture(tmp_path)
     _bind_structured_figure_policy(project, record, tamper_policy=True)
