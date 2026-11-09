@@ -290,9 +290,9 @@ def render_review_main() -> int:
     parser.add_argument("--timeout-seconds", type=int, default=180)
     args = parser.parse_args()
 
-    try:
-        from smaf.runtime.workflow import WorkflowError, WorkflowManager
+    from smaf.runtime.workflow import WorkflowError, WorkflowManager
 
+    try:
         manager = WorkflowManager(args.project_root)
         status = manager.status(args.request_id)
         stage = status.get("current_stage")
