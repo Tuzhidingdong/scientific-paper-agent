@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/claim_reference_link.schema.json",
+  "title": "SMAF Claim-to-Literature Evidence Link",
+  "type": "object",
+  "required": [
+    "link_id",
+    "claim_id",
+    "reference_id",
+    "support_type",
+    "verification_status",
+    "source_locator",
+    "assessment"
+  ],
+  "properties": {
+    "link_id": {
+      "type": "string",
+      "pattern": "^CREF-[A-Za-z0-9._-]+$"
+    },
+    "claim_id": {
+      "type": "string",
+      "pattern": "^CLM-[A-Za-z0-9._-]+$"
+    },
+    "reference_id": {
+      "type": "string",
+      "pattern": "^LREF-[A-Za-z0-9._-]+$"
+    },
+    "support_type": {
+      "enum": [
+        "direct",
+        "indirect",
+        "contextual",
+        "contradictory",
+        "not_assessed"
+      ]
+    },
+    "verification_status": {
+      "enum": [
+        "CLAIM_VERIFIED",
+        "PARTIALLY_VERIFIED",
+        "NOT_ACCESSIBLE",
+        "CONFLICTED",
+        "NOT_CHECKED"
+      ]
+    },
+    "source_locator": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": [
+            "string",
+            "integer"
+          ]
+        },
+        "section": {
+          "type": "string"
+        },
+        "figure": {
+          "type": "string"
+        },
+        "table": {
+          "type": "string"
+        },
+        "supporting_information_location": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "assessment": {
+      "type": "string"
+    },
+    "reviewed_by": {
+      "type": "string"
+    },
+    "reviewed_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": false
+}
