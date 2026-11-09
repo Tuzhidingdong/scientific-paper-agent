@@ -16,7 +16,7 @@ from dataclasses import asdict, dataclass
 from difflib import SequenceMatcher
 from typing import Any, Callable
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urlencode, urlunparse
+from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 
@@ -457,6 +457,10 @@ class ReferenceVerifier:
     @staticmethod
     def _compare(supplied: _JSON, metadata: _JSON) -> list[str]:
         discrepancies: list[str] = []
+        supplied_doi = str(supplied.get("doi") or "").strip().lower().removeprefix("https://doi.org/").removeprefix("http://doi.org/").removeprefix("doi:")
+        registry_doi = str(metadata.get("doi") or "").strip().lower().removeprefix("https://doi.org/").removeprefix("http://doi.org/").removeprefix("doi:")
+        if supplied_doi and registry_doi and supplied_doi != registry_doi:
+            discrepancies.append(f"DOI mismatch: supplied={supplied_doi!r}; registry={registry_doi!r}")
         expected_title = str(supplied.get("title") or "").strip()
         actual_title = str(metadata.get("title") or "").strip()
         if expected_title and actual_title:
