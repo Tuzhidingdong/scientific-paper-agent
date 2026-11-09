@@ -140,3 +140,21 @@ def test_figure_insertion_rejects_stale_qc_hash(tmp_path: Path) -> None:
         insert_figure_after_first_citation(
             source, image_path, 1, "Test caption", report_path, tmp_path / "out.docx"
         )
+
+
+
+def test_docx_qc_rejects_table_without_cited_caption(tmp_path: Path) -> None:
+    target = create_template(tmp_path / "uncaptioned-table.docx")
+    document = Document(target)
+    table = document.add_table(rows=2, cols=1)
+    table.cell(0, 0).text = "Parameter"
+    table.cell(1, 0).text = "Temperature"
+    format_table(table)
+    document.save(target)
+
+    report = audit_document(target)
+    assert report["status"] == "FAIL"
+    assert any(
+        item["status"] == "FAIL" and "caption" in item["detail"].lower()
+        for item in report["checks"]
+    )
