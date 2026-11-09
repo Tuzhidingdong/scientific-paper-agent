@@ -394,7 +394,7 @@ def test_author_review_must_reference_and_acknowledge_rendered_pages_when_render
     tmp_path: Path,
 ) -> None:
     root, manager = _manager(tmp_path)
-    _, report_relative, _, report_hash = _render_review_fixture(root)
+    docx_relative, report_relative, docx_hash, report_hash = _render_review_fixture(root)
     stage = {"gate": "author_has_reviewed_changed_content_before_final_acceptance"}
     render_event = {
         "event_type": "stage_completed",
@@ -405,6 +405,17 @@ def test_author_review_must_reference_and_acknowledge_rendered_pages_when_render
             ]
         },
     }
+
+    composition_event = {
+        "event_type": "stage_completed",
+        "stage_id": "deterministic_docx_composition",
+        "gate_evaluation": {
+            "verified_evidence_refs": [
+                {"relative_path": docx_relative, "sha256": docx_hash}
+            ]
+        },
+    }
+    render_context = {"workflow_events": [composition_event, render_event]}
     evidence = {
         "gate_id": stage["gate"],
         "kind": "author_decision",
@@ -413,7 +424,7 @@ def test_author_review_must_reference_and_acknowledge_rendered_pages_when_render
         "evidence_refs": [{"relative_path": report_relative, "sha256": report_hash}],
     }
     result = manager.gate_evaluators.evaluate_manual(
-        stage, evidence, context={"workflow_events": [render_event]}
+        stage, evidence, context=render_context
     )
     assert result["accepted"] is True
     assert result["rendered_page_review_status"] == "VISUAL_REVIEW_RECORDED"
@@ -430,7 +441,7 @@ def test_author_review_must_reference_and_acknowledge_rendered_pages_when_render
     )
     with pytest.raises(GateEvaluationError, match="exact hash recorded by preflight"):
         manager.gate_evaluators.evaluate_manual(
-            stage, tampered_evidence, context={"workflow_events": [render_event]}
+            stage, tampered_evidence, context=render_context
         )
     report_path.write_bytes(original_report_bytes)
 
@@ -439,7 +450,7 @@ def test_author_review_must_reference_and_acknowledge_rendered_pages_when_render
     page_path.write_bytes(original_page_bytes + b"tampered-after-preflight")
     with pytest.raises(GateEvaluationError, match="rendered page hash/size mismatch"):
         manager.gate_evaluators.evaluate_manual(
-            stage, evidence, context={"workflow_events": [render_event]}
+            stage, evidence, context=render_context
         )
     page_path.write_bytes(original_page_bytes)
 
@@ -454,11 +465,11 @@ def test_author_review_must_reference_and_acknowledge_rendered_pages_when_render
     without_report = dict(evidence, evidence_refs=[])
     with pytest.raises(GateEvaluationError, match="must reference every rendered-page report"):
         manager.gate_evaluators.evaluate_manual(
-            stage, without_report, context={"workflow_events": [render_event]}
+            stage, without_report, context=render_context
         )
 
     without_visual_ack = dict(evidence, basis="I approved the changed manuscript content.")
     with pytest.raises(GateEvaluationError, match="explicitly record inspection"):
         manager.gate_evaluators.evaluate_manual(
-            stage, without_visual_ack, context={"workflow_events": [render_event]}
+            stage, without_visual_ack, context=render_context
         )
