@@ -22,7 +22,7 @@ If this is a new project, create its persistent workspace and initialise its reg
 
 ## 2. Interpret the user's request as a bounded task
 
-Map the user's natural-language request to one or more modes in docs/iterative_project_workflow.md. Create a Change Request record using smaf-change create and schemas/change_request.schema.json.
+Map the user's natural-language request to one or more modes in docs/iterative_project_workflow.md. Then read .agents/skills/manuscript-writing/SKILL.md as the canonical writing procedure. Create a Change Request record using smaf-change create and schemas/change_request.schema.json.
 
 The request must preserve the user's original wording and identify:
 - requested task type;
@@ -36,23 +36,27 @@ When a scope can be safely inferred, proceed with the narrowest sufficient scope
 
 The command captures a metadata snapshot. Supply --manuscript-file for each relevant in-project file whose exact hash should be captured; do not imply that the snapshot is a full backup.
 
-## 3. Create and approve the manuscript blueprint before writing
+## 3. Use the canonical writing Skill and apply blueprint approval by task scope
 
-For a new manuscript, or when the author asks to change the scientific story or figure allocation, do not start prose drafting immediately.
+After resuming the project and creating the Change Request, read `.agents/skills/manuscript-writing/SKILL.md` before any manuscript-writing, literature-research, review or DOCX task. This Skill owns the writing task modes, evidence and reference rules, author-figure boundary, quality checks and output contract.
 
-1. Complete deterministic intake and content extraction using the scientific-data-ingestion Skill. Preserve every supplied file and register it.
-2. Create a `manuscript_blueprint` Change Request. The planning task must map every registered artifact to a proposed role or explicitly to `unassigned`.
-3. Have Worker A produce a planning-only proposal containing the research question/gap, candidate thesis, evidence-linked potential contributions, methods map, section outline, figure/table plan, open questions and limitations. It must not write manuscript paragraphs.
-4. Record the proposal with `smaf-blueprint propose`. Show the proposal and its artifact/figure assignments to the author.
-5. Record only the author's explicit decision with `smaf-blueprint approve` or `smaf-blueprint request-changes`. A revised proposal is a new immutable version.
-6. Do not dispatch a Worker A writing task until the newest blueprint is approved. `smaf-bridge prepare` enforces this for `draft_section`, `revise_section`, `update_figure_table`, `update_claims` and `integrate_changes` tasks. The approved blueprint ID is pinned in the handoff.
+A whole-manuscript blueprint is required only for:
+- initial full manuscript development; or
+- a substantial author-requested restructuring of the research story, central claims or figure allocation.
 
-A newer pending proposal suspends the prior approval. Narrow edits to an existing manuscript use the currently approved blueprint; changes to the core argument, claims or figure sequence require a revised and reapproved blueprint. If no parser or source evidence establishes an artifact's role, mark it unassigned and ask rather than guessing.
+For those tasks:
+1. Complete the necessary project intake and map supplied materials to a proposed role or explicitly `unassigned`.
+2. Have Worker A prepare a planning-only proposal with research question/gap, provisional thesis, evidence-linked contributions, methods map, section sequence, figure/table allocation, uncertainties and open author questions. No manuscript prose is written in the planning stage.
+3. Store the proposal as an immutable blueprint version and present it to the author.
+4. Proceed with broad drafting/restructuring only after the author's explicit approval of the latest proposal.
 
+A bounded task such as drafting the discussion for Figure 3, revising Figure 4, editing one section, adding a reference or adjusting an abstract does not require a new global blueprint. It uses the existing project argument where relevant and records a task-level plan. If a local edit reveals that the central research story must change, stop broad expansion and request a new author-approved blueprint.
+
+The Change Request records `blueprint_policy`: `required` for full-scope/restructure tasks, `not_required` for bounded tasks. Legacy requests without the field retain the previous fail-closed bridge behaviour. The bridge pins and rechecks the approved blueprint only when the policy is `required`.
 ## 4. Default to incremental work
 
 - Reuse unaffected, current artifacts.
-- Do not repeat unchanged parsing, analysis, literature search, figure generation or review.
+- Do not repeat unchanged material reading, source verification or review. Search again when the requested claim/evidence is new, unverified, conflicting, freshness-sensitive or requires a novelty check. Figure generation is outside SMAF scope.
 - Do not re-run the full workflow because a new file has arrived.
 - Do not create a complete manuscript when the user asked for data analysis only.
 - Do not invoke Worker B or C automatically for every task.
