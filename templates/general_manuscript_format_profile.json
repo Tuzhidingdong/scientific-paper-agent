@@ -31,8 +31,5 @@
   "columns": 1,
   "line_numbering": true,
   "page_numbering": true,
-  "style_overrides": {},
-  "source_url": "https://example.org/general-fallback-not-a-journal-guide",
-  "source_retrieved_at": "2026-11-09",
-  "article_type": "general-manuscript"
+  "style_overrides": {}
 }
