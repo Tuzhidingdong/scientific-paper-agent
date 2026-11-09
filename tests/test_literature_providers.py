@@ -287,3 +287,32 @@ def test_literature_reference_and_claim_link_records_match_schemas(tmp_path: Pat
     )
     link_record = json.loads((project / link["record_path"]).read_text(encoding="utf-8"))
     jsonschema.validate(link_record, json.loads((schema_root / "claim_reference_link.schema.json").read_text(encoding="utf-8")))
+
+
+
+def test_supplied_bibliography_fields_missing_from_registry_are_partially_verified() -> None:
+    client = CrossrefClient(requester=lambda *_: {
+        "message": _crossref_message(issue=None, volume=None, page=None)
+    })
+    report = ReferenceVerifier(crossref=client).verify({
+        "doi": "10.1000/example.1",
+        "title": "A carefully measured scientific result",
+        "year": 2024,
+        "journal": "Journal of Reproducible Examples",
+        "volume": "12",
+        "issue": "2",
+        "page": "10-19",
+    })
+    assert report.verification_status == "PARTIALLY_VERIFIED"
+    assert set(report.unverified_fields) == {"volume", "issue", "page"}
+
+
+def test_metadata_verified_does_not_mean_claim_verified() -> None:
+    client = CrossrefClient(requester=lambda *_: {"message": _crossref_message()})
+    report = ReferenceVerifier(crossref=client).verify({
+        "doi": "10.1000/example.1",
+        "title": "A carefully measured scientific result",
+        "year": 2024,
+    }).to_dict()
+    assert report["verification_status"] == "METADATA_VERIFIED"
+    assert "claim support" in report["limitations"][0].lower()
