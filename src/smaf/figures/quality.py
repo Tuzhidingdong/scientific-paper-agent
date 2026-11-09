@@ -669,6 +669,24 @@ def _verify_structured_qc_provenance(
         raise ValueError("QC output formats do not match the immutable effective policy")
     if report.get("raster_dpi") != values.get("raster_dpi"):
         raise ValueError("QC raster DPI does not match the immutable effective policy")
+    pdf_value = report.get("files", {}).get("pdf")
+    if not isinstance(pdf_value, str):
+        raise ValueError("structured QC report must include its PDF master")
+    pdf_path = Path(pdf_value).expanduser().resolve(strict=True)
+    pdf_path.relative_to(project_root)
+    output_stem = pdf_path.with_suffix("")
+    stale_files = [
+        output_stem.with_suffix(f".{extension}")
+        for extension in {"pdf", "svg", "tif", "png"} - set(formats)
+        if (
+            output_stem.with_suffix(f".{extension}").exists()
+            or output_stem.with_suffix(f".{extension}").is_symlink()
+        )
+    ]
+    if stale_files:
+        raise ValueError(
+            f"project folder contains output formats excluded by the effective policy: {stale_files}"
+        )
 
     spec_path_value = report.get("figure_spec_path")
     spec_hash = report.get("figure_spec_sha256")
