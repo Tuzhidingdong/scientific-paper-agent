@@ -330,6 +330,33 @@ def test_figure_record_binds_script_exports_qc_and_claims(tmp_path: Path):
     assert result["evidence_source_artifact_ids_verified"] == [artifact["artifact_id"]]
 
 
+def test_figure_record_accepts_pdf_tiff_policy_limited_exports(tmp_path: Path):
+    project, graph, record, _ = _figure_record_fixture(tmp_path)
+    record_path = project / "data/registry/manuscript_records/figures/FIG-figure-001.json"
+    qc_path = project / record["outputs"]["qc_json"]["relative_path"]
+    qc = json.loads(qc_path.read_text(encoding="utf-8"))
+
+    for extension in ("svg", "png"):
+        record["outputs"].pop(extension)
+        qc["files"].pop(extension)
+        qc["output_hashes"].pop(extension)
+
+    qc_path.write_text(json.dumps(qc, ensure_ascii=False, indent=2), encoding="utf-8")
+    qc_bytes = qc_path.read_bytes()
+    record["outputs"]["qc_json"]["sha256"] = hashlib.sha256(qc_bytes).hexdigest()
+    record["outputs"]["qc_json"]["size_bytes"] = len(qc_bytes)
+    record_path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    nodes = {item["node_id"]: item for item in graph.list_nodes()}
+    result = verify_registered_manuscript_records(
+        project,
+        node_records=nodes,
+        relevant_node_ids={"FIG-figure-001"},
+        active_edges=graph.list_edges(),
+    )
+    assert result["figure_record_ids_verified"] == ["FIG-figure-001"]
+
+
 def test_figure_record_detects_export_tampering(tmp_path: Path):
     project, graph, record, _ = _figure_record_fixture(tmp_path)
     (project / record["outputs"]["png"]["relative_path"]).write_text("tampered", encoding="utf-8")
