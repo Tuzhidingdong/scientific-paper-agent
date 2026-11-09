@@ -177,4 +177,5 @@ def test_canonical_writing_skill_defines_scoped_work_and_claim_source_boundary()
     assert "A bounded task such as drafting the discussion for Figure 3" in skill
     assert "Tavily Search" in skill and "Crossref" in skill and "OpenAlex" in skill
     assert "Worker B" in skill and "do not use model majority vote as truth" in skill.lower()
-    assert "must not generate, plot, panel-compose" in skill.lower()
+    assert "must never generate, plot" in skill.lower()
+    assert "panel-compose" in skill.lower()
