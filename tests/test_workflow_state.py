@@ -802,3 +802,58 @@ def test_workflow_os_lock_is_released_after_owner_process_terminates(tmp_path: P
     lock_metadata = json.loads(lock_path.read_text(encoding="utf-8"))
     assert lock_metadata["request_id"] == request_id
     assert lock_metadata["pid"] == os.getpid()
+
+
+def test_rendered_page_preflight_is_skippable_for_low_risk_text_only_change(
+    tmp_path: Path,
+) -> None:
+    root, request_id = _request(tmp_path, task_type="draft_section")
+    manager = WorkflowManager(root)
+    manager.start(request_id)
+
+    prior_stages = [
+        ("approved_blueprint_gate", "runtime_bridge"),
+        ("evidence_grounded_structured_content", "worker_a"),
+        ("deterministic_docx_composition", "python"),
+    ]
+    with manager._locked(request_id):
+        for stage_id, actor in prior_stages:
+            manager._append_event_unlocked(
+                request_id,
+                {
+                    "event_type": "stage_completed",
+                    "stage_id": stage_id,
+                    "actor": actor,
+                    "reason": "Advance the fixture to the optional page-review decision.",
+                },
+            )
+
+    current = manager.status(request_id)["current_stage"]
+    assert current["id"] == "optional_rendered_page_preflight"
+    evidence_path = root / "decisions" / "skip_rendered_page_preflight.json"
+    evidence_path.parent.mkdir(parents=True, exist_ok=True)
+    evidence = {
+        "condition_id": "rendered_page_review_is_requested_or_required_by_layout_risk",
+        "condition_result": False,
+        "evaluated_by": "antigravity",
+        "basis": (
+            "This Change Request changes wording in two existing Results paragraphs only; "
+            "it does not change page geometry, figures, tables, captions or section order."
+        ),
+    }
+    evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
+
+    skipped = manager.skip_optional_stage(
+        request_id,
+        stage_id="optional_rendered_page_preflight",
+        reason="The scoped edit has no rendered-layout impact.",
+        evidence_file=evidence_path,
+        condition_false=True,
+    )
+    render_stage = next(
+        item for item in skipped["stages"]
+        if item["id"] == "optional_rendered_page_preflight"
+    )
+    assert render_stage["status"] == "skipped"
+    assert skipped["current_stage"]["id"] == "author_review"
+    assert skipped["status"] == "in_progress"
