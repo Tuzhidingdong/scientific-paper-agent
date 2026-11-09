@@ -12,6 +12,8 @@ width_profiles_mm:
 max_height_mm: 230.0
 layout_geometry:
   panel_height_mm: 46.0
+  minimum_panel_width_mm: 30.0
+  minimum_panel_height_mm: 38.0
   left_margin_mm: 13.0
   right_margin_mm: 5.0
   top_margin_mm: 5.0
