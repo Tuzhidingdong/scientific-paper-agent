@@ -1,5 +1,8 @@
+import json
 import sys
 from pathlib import Path
+
+import jsonschema
 
 import matplotlib.pyplot as plt
 import pytest
@@ -428,3 +431,94 @@ def test_figure_qc_cli_detects_export_tampering_after_qc(monkeypatch, tmp_path: 
 
     assert quality.main() == 1
     assert "mismatched" in capsys.readouterr().out
+
+
+
+def test_figure_qc_cli_accepts_policy_limited_pdf_tiff_bundle(
+    monkeypatch, tmp_path: Path, capsys
+):
+    stem = tmp_path / "Figure_policy_formats"
+    pdf_path = stem.with_suffix(".pdf")
+    tif_path = stem.with_suffix(".tif")
+    pdf_path.write_bytes(b"%PDF-1.4\\nminimal PDF fixture")
+    Image.new("RGB", (120, 80), "white").save(tif_path, dpi=(600, 600))
+    files = {"pdf": str(pdf_path), "tif": str(tif_path)}
+    output_hashes = {
+        extension: {
+            "sha256": quality._sha256_file(Path(path)),
+            "size_bytes": Path(path).stat().st_size,
+        }
+        for extension, path in files.items()
+    }
+    report = {
+        "status": "PASS_WITH_VISUAL_REVIEW",
+        "raster_dpi": 600,
+        "files": files,
+        "output_hashes": output_hashes,
+        "pdf_font_audit": {
+            "status": "PASS",
+            "fonts": [{
+                "embedded": True,
+                "is_arial": True,
+                "is_truetype": True,
+            }],
+        },
+    }
+    report_path = stem.with_suffix(".qc.json")
+    report_path.write_text(json.dumps(report), encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["smaf-figure-qc", "--report", str(report_path)])
+
+    assert quality.main() == 0
+    assert '"status": "PASS_WITH_VISUAL_REVIEW"' in capsys.readouterr().out
+
+
+def test_figure_record_schema_accepts_policy_limited_pdf_tiff_bundle():
+    schema_path = Path(__file__).resolve().parents[1] / "schemas" / "figure_record.schema.json"
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    file_ref = {
+        "relative_path": "figures/Figure_1.pdf",
+        "sha256": "a" * 64,
+        "size_bytes": 100,
+    }
+    record = {
+        "figure_id": "FIG-policy-subset",
+        "figure_kind": "figure",
+        "version": "1",
+        "caption": "Policy-limited figure export.",
+        "figure_spec": {"schema_version": "1.0"},
+        "source_artifact_ids": ["ART-test-001"],
+        "claim_ids": ["CLM-test-001"],
+        "source_script": {
+            "relative_path": "scripts/figures/Figure_1.py",
+            "sha256": "b" * 64,
+            "size_bytes": 100,
+        },
+        "outputs": {
+            "pdf": file_ref,
+            "tif": {
+                **file_ref,
+                "relative_path": "figures/Figure_1.tif",
+            },
+            "qc_json": {
+                **file_ref,
+                "relative_path": "figures/Figure_1.qc.json",
+            },
+        },
+        "created_at": "2026-11-09T00:00:00Z",
+        "figure_spec_source": {
+            **file_ref,
+            "relative_path": "plans/figures/specs/FIG-policy-subset.json",
+        },
+        "effective_policy": {
+            "policy_id": "FPOL-0123456789abcdef",
+            "record": {
+                **file_ref,
+                "relative_path": "plans/figure_policies/records/FPOL-0123456789abcdef.json",
+            },
+        },
+        "semantic_assignments": [],
+    }
+
+    jsonschema.Draft202012Validator(
+        schema, format_checker=jsonschema.FormatChecker()
+    ).validate(record)
