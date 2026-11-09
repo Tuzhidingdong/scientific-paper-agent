@@ -460,6 +460,20 @@ class FigurePolicyResolver:
                         f"panel {panel['panel_id']} {axis_name} log10 limits must be positive"
                     )
 
+        has_continuous_panel = any(
+            panel["plot_type"] in {"heatmap", "contour"}
+            for panel in figure_spec["panels"]
+        )
+        if figure_spec.get("shared_colourbar", False) and not has_continuous_panel:
+            raise FigurePolicyError(
+                "FigureSpec requests a shared colourbar but declares no heatmap or contour panel"
+            )
+        if figure_spec.get("shared_legend", "none") != "none" and not any(
+            panel.get("series") for panel in figure_spec["panels"]
+        ):
+            raise FigurePolicyError(
+                "FigureSpec requests a shared legend but contains no series labels"
+            )
         _verify_project_artifacts(self.project_root, figure_spec)
         profile = figure_spec["width_profile"]
         width_mm = baseline["width_profiles_mm"].get(profile)
@@ -592,6 +606,7 @@ class FigurePolicyResolver:
             "background_colour": typography["background_colour"],
             "allow_overall_title": bool(typography["allow_overall_title"]),
             "minimum_line_width_pt": float(baseline["line"]["minimum_width_pt"]),
+            "plot_defaults": dict(baseline["line"]),
             "categorical_palette": palette,
             "continuous_colormaps": colormaps,
             "raster_dpi": raster_dpi,
