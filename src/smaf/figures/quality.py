@@ -20,7 +20,8 @@ def _sha256(path: Path) -> str:
 
 def audit_figure(png_path: str | Path, tiff_path: str | Path, *,
                  minimum_dpi: int = 300, one_column_mm: float = 89.0,
-                 three_column_mm: float | None = 183.0,\n                 target_width_mm: float | None = None) -> dict[str, Any]:
+                 three_column_mm: float | None = 183.0,
+                 target_width_mm: float | None = None) -> dict[str, Any]:
     """Audit a PNG/TIFF pair; visual and scientific review remain separate."""
     try:
         from PIL import Image
