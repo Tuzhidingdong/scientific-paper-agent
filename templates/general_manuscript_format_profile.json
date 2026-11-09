@@ -1,0 +1,35 @@
+{
+  "profile_version": "1.0",
+  "profile_id": "GENERAL_BASELINE",
+  "font_family": "Times New Roman",
+  "page_size_mm": {
+    "width": 210,
+    "height": 297
+  },
+  "margins_inches": {
+    "top": 1,
+    "bottom": 1,
+    "left": 1,
+    "right": 1
+  },
+  "font_sizes_pt": {
+    "body": 12,
+    "title": 14,
+    "caption": 12,
+    "references": 12,
+    "table": 10,
+    "header_footer": 10
+  },
+  "line_spacing": {
+    "body": 2,
+    "caption": 1,
+    "references": 1,
+    "table": 1,
+    "figure_image": 1,
+    "header_footer": 1
+  },
+  "columns": 1,
+  "line_numbering": true,
+  "page_numbering": true,
+  "style_overrides": {}
+}
