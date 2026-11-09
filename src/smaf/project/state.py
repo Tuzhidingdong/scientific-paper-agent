@@ -134,7 +134,7 @@ class ProjectState:
         root = self.project_root / "literature"
         counts: dict[str, int] = {}
         digest = hashlib.sha256()
-        for label in ("searches", "references"):
+        for label in ("searches", "references", "claim_links"):
             folder = root / label
             files = sorted(folder.glob("*.json")) if folder.is_dir() else []
             counts[label] = len(files)
