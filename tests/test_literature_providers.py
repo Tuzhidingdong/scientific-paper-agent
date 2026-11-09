@@ -139,7 +139,9 @@ def test_crossref_404_is_not_reported_as_proof_of_fake_doi() -> None:
         "title": "A carefully measured scientific result",
         "publication_year": 2024,
         "authorships": [{"author": {"display_name": "Ada Lovelace"}}],
-        "primary_location": {"source": {"display_name": "Journal of Reproducible Examples"}},
+        "primary_location": {"landing_page_url": "https://publisher.example/article", "source": {"display_name": "Journal of Reproducible Examples"}},
+        "open_access": {"is_oa": True, "oa_status": "green", "oa_url": "https://repository.example/article.pdf", "any_repository_has_fulltext": True},
+        "locations": [{"landing_page_url": "https://repository.example/article", "pdf_url": "https://repository.example/article.pdf", "is_oa": True, "source": {"display_name": "Institutional Repository"}}],
     })
     report = ReferenceVerifier(crossref=crossref, openalex=openalex).verify({
         "doi": "10.1000/example.1",
@@ -218,3 +220,70 @@ def test_author_order_is_checked_only_when_supplied_list_is_complete() -> None:
     assert partial.verification_status == "METADATA_VERIFIED"
     assert complete.verification_status == "METADATA_MISMATCH"
     assert any("author order/list mismatch" in item for item in complete.discrepancies)
+
+
+
+def test_openalex_metadata_exposes_oa_landing_page_and_pdf_candidates() -> None:
+    result = OpenAlexClient(requester=lambda *_: {
+        "id": "https://openalex.org/W123",
+        "doi": "https://doi.org/10.1000/example.1",
+        "title": "A carefully measured scientific result",
+        "publication_year": 2024,
+        "authorships": [{"author": {"display_name": "Ada Lovelace"}}],
+        "primary_location": {
+            "landing_page_url": "https://publisher.example/article",
+            "pdf_url": None,
+            "source": {"display_name": "Journal of Reproducible Examples"},
+        },
+        "open_access": {
+            "is_oa": True,
+            "oa_status": "green",
+            "oa_url": "https://repository.example/article.pdf",
+            "any_repository_has_fulltext": True,
+        },
+        "locations": [{
+            "landing_page_url": "https://repository.example/article",
+            "pdf_url": "https://repository.example/article.pdf",
+            "is_oa": True,
+            "source": {"display_name": "Institutional Repository"},
+        }],
+    }).get_by_doi("10.1000/example.1")
+    assert result is not None
+    assert result["url"] == "https://publisher.example/article"
+    assert result["open_access"]["oa_url"] == "https://repository.example/article.pdf"
+    assert result["locations"][0]["source"] == "Institutional Repository"
+
+
+def test_literature_reference_and_claim_link_records_match_schemas(tmp_path: Path) -> None:
+    import json
+    from pathlib import Path
+    import jsonschema
+    from smaf.literature import LiteratureRegistry
+
+    project = tmp_path / "paper"
+    project.mkdir()
+    registry = LiteratureRegistry(project)
+    audit = registry.record_reference_audit(verification={
+        "verification_status": "METADATA_VERIFIED",
+        "supplied_reference": {"doi": "10.1000/example.1"},
+        "matched_metadata": {"doi": "10.1000/example.1", "url": "https://doi.org/10.1000/example.1"},
+        "metadata_source": "Crossref",
+        "publication_update_signal": "NO_UPDATE_SIGNAL_IN_CROSSREF_RECORD",
+        "limitations": ["Metadata does not verify claim support."],
+        "discrepancies": [],
+    })
+    reference_record = json.loads((project / audit["record_path"]).read_text(encoding="utf-8"))
+    schema_root = Path(__file__).resolve().parents[1] / "schemas"
+    jsonschema.validate(reference_record, json.loads((schema_root / "literature_reference.schema.json").read_text(encoding="utf-8")))
+    link = registry.record_claim_reference_link(
+        claim_id="CLM-001",
+        reference_id=audit["reference_id"],
+        support_type="direct",
+        verification_status="CLAIM_VERIFIED",
+        assessment="Inspected source passage supports the bounded claim.",
+        source_locator={"section": "Results"},
+        reviewed_by="worker_a",
+        request_id="CR-20261109T120000000000Z-a1b2c3d4",
+    )
+    link_record = json.loads((project / link["record_path"]).read_text(encoding="utf-8"))
+    jsonschema.validate(link_record, json.loads((schema_root / "claim_reference_link.schema.json").read_text(encoding="utf-8")))
