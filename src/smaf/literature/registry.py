@@ -119,6 +119,7 @@ class LiteratureRegistry:
             "source_locator": verification.get("source_locator") or {},
             "limitations": verification.get("limitations") or [],
             "discrepancies": verification.get("discrepancies") or [],
+            "unverified_fields": verification.get("unverified_fields") or [],
             "claim_support_checks": verification.get("claim_support_checks") or [],
         }
         path = self.reference_root / f"{reference_id}.json"
