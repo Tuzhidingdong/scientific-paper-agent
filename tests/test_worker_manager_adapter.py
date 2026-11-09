@@ -547,6 +547,9 @@ def test_execution_receipt_is_indexed_and_usage_report_verifies_its_hash(
     assert report["token_usage"]["cache_write_tokens"] == 25
     assert report["token_usage"]["cache_tokens_included_in_input_output_total"] is False
     assert report["group_by_worker_model"][0]["worker_role"] == "worker_c"
+    assert report["execution_records"][0]["duration_seconds"] == 90
+    assert report["performance"]["median_duration_seconds"] == 90
+    assert report["performance"]["output_tokens_per_second"] == 5
     assert report["integrity_issues"] == []
 
     # Replaying the same host-reported result repairs a missing event if needed,
