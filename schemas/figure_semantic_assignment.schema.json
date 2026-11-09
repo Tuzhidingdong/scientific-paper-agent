@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/figure_semantic_assignment.schema.json",
+  "title": "SMAF Append-only Figure Semantic Assignment",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "entity_id",
+    "colour_hex",
+    "palette_sha256",
+    "assigned_at",
+    "assigned_by",
+    "host"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "entity_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "colour_hex": {
+      "type": "string",
+      "pattern": "^#[A-Fa-f0-9]{6}$"
+    },
+    "palette_sha256": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$"
+    },
+    "assigned_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "assigned_by": {
+      "const": "smaf.figure_semantic_registry"
+    },
+    "host": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": false
+}
