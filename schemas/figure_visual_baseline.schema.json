@@ -16,7 +16,8 @@
     "continuous_colormaps",
     "raster",
     "layout_templates",
-    "supported_plot_types"
+    "supported_plot_types",
+    "layout_geometry"
   ],
   "properties": {
     "policy_version": {
@@ -225,6 +226,59 @@
           "image"
         ]
       }
+    },
+    "layout_geometry": {
+      "type": "object",
+      "required": [
+        "panel_height_mm",
+        "left_margin_mm",
+        "right_margin_mm",
+        "top_margin_mm",
+        "bottom_margin_mm",
+        "horizontal_gap_mm",
+        "vertical_gap_mm",
+        "external_legend_margin_mm",
+        "shared_colourbar_margin_mm"
+      ],
+      "properties": {
+        "panel_height_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "left_margin_mm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "right_margin_mm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "top_margin_mm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "bottom_margin_mm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "horizontal_gap_mm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "vertical_gap_mm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "external_legend_margin_mm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "shared_colourbar_margin_mm": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false
