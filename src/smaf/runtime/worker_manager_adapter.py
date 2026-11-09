@@ -740,12 +740,16 @@ def build_usage_report(
     if not root.is_dir():
         raise NotADirectoryError(root)
     manager = WorkflowManager(root)
-    if request_id is not None and not SAFE_ID.fullmatch(request_id):
+    if request_id is not None and (
+        not isinstance(request_id, str) or not SAFE_ID.fullmatch(request_id)
+    ):
         raise ValueError(f"invalid Change Request ID: {request_id!r}")
     if worker_role is not None and worker_role not in ROLES:
         raise ValueError(f"worker_role must be one of {sorted(ROLES)}")
-    if model_id is not None and (not isinstance(model_id, str) or not model_id.strip()):
-        raise ValueError("model_id filter must be a non-empty string")
+    if model_id is not None:
+        if not isinstance(model_id, str) or not model_id.strip():
+            raise ValueError("model_id filter must be a non-empty string")
+        model_id = model_id.strip()
 
     if request_id is not None:
         request_ids = [request_id]
@@ -772,10 +776,6 @@ def build_usage_report(
             request_events = manager._load_events_unlocked(current_request_id)
         for event in request_events:
             if event.get("event_type") != "worker_execution_recorded":
-                continue
-            if worker_role is not None and event.get("worker_role") != worker_role:
-                continue
-            if model_id is not None and event.get("model_id") != model_id:
                 continue
             receipt_id = event.get("receipt_id")
             relative = event.get("worker_execution_receipt_relative_path")
@@ -857,6 +857,10 @@ def build_usage_report(
                     if _hash(result_path.read_bytes()) != receipt["handoff_result_sha256"]:
                         raise DispatchPreviewError("Bridge result SHA-256 differs from execution receipt")
                 seen_receipts.add(receipt_id)
+                if worker_role is not None and receipt["worker_role"] != worker_role:
+                    continue
+                if model_id is not None and receipt["model_id"] != model_id:
+                    continue
             except (OSError, ValueError, KeyError, json.JSONDecodeError, jsonschema.ValidationError) as exc:
                 integrity_issues.append({
                     "request_id": current_request_id,
