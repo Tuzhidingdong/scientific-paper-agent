@@ -1060,6 +1060,82 @@ def verify_registered_manuscript_records(
                     raise ManuscriptRecordError(
                         f"FigureSpec, effective policy, canonical baseline and QC report are not consistently bound: {node_id}"
                     )
+                if (
+                    qc.get("figure_spec_path") != spec_source["relative_path"]
+                    or qc.get("figure_spec_sha256") != spec_source["sha256"]
+                ):
+                    raise ManuscriptRecordError(
+                        f"Figure QC report does not bind the registered FigureSpec source: {node_id}"
+                    )
+                semantic_assignments = record.get("semantic_assignments")
+                if (
+                    not isinstance(semantic_assignments, list)
+                    or qc.get("semantic_assignments") != semantic_assignments
+                ):
+                    raise ManuscriptRecordError(
+                        f"Figure QC report does not match the immutable semantic assignment list: {node_id}"
+                    )
+                palette = policy_record.get("resolved_values", {}).get("categorical_palette")
+                if not isinstance(palette, list) or not palette:
+                    raise ManuscriptRecordError(
+                        f"effective figure policy has no categorical palette: {node_id}"
+                    )
+                palette_sha256 = hashlib.sha256(
+                    json.dumps(
+                        palette, ensure_ascii=False, separators=(",", ":")
+                    ).encode("utf-8")
+                ).hexdigest()
+                required_entities = {
+                    series.get("entity_id") or f"{series['source_artifact_id']}:{series['series_id']}"
+                    for panel in spec_file_value["panels"]
+                    for series in panel.get("series", [])
+                }
+                seen_entities: set[str] = set()
+                from smaf.figures.semantics import _validate_assignment
+                for assignment in semantic_assignments:
+                    if not isinstance(assignment, dict):
+                        raise ManuscriptRecordError(
+                            f"figure semantic assignment is malformed: {node_id}"
+                        )
+                    entity_id = assignment.get("entity_id")
+                    expected_path = (
+                        Path("plans") / "figure_semantics" / "entities"
+                        / f"{hashlib.sha256(str(entity_id).encode('utf-8')).hexdigest()}.json"
+                    ).as_posix()
+                    if (
+                        not isinstance(entity_id, str)
+                        or entity_id in seen_entities
+                        or assignment.get("relative_path") != expected_path
+                        or assignment.get("palette_sha256") != palette_sha256
+                    ):
+                        raise ManuscriptRecordError(
+                            f"figure semantic assignment identity/path/palette is invalid: {node_id}"
+                        )
+                    _verify_project_file(
+                        root, assignment, label=f"figure {node_id} semantic assignment {entity_id}"
+                    )
+                    semantic_path = root / expected_path
+                    try:
+                        semantic_record = json.loads(semantic_path.read_text(encoding="utf-8"))
+                        _validate_assignment(semantic_record)
+                    except Exception as exc:
+                        raise ManuscriptRecordError(
+                            f"figure semantic assignment record is invalid: {entity_id}: {exc}"
+                        ) from exc
+                    if (
+                        semantic_record.get("entity_id") != entity_id
+                        or semantic_record.get("colour_hex") != assignment.get("colour_hex")
+                        or semantic_record.get("palette_sha256") != palette_sha256
+                        or assignment.get("colour_hex") not in palette
+                    ):
+                        raise ManuscriptRecordError(
+                            f"figure semantic assignment does not match the effective palette: {entity_id}"
+                        )
+                    seen_entities.add(entity_id)
+                if seen_entities != required_entities:
+                    raise ManuscriptRecordError(
+                        f"Figure semantic assignments must cover every and only FigureSpec series entity: {node_id}"
+                    )
         if record_type == "figure" and active_edges is not None:
             declared_claims = set(record["claim_ids"])
             linked_claims = {
