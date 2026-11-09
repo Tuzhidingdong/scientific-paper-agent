@@ -328,6 +328,37 @@ def _render_review_fixture(root: Path) -> tuple[str, str, str, str]:
     )
 
 
+def test_optional_render_condition_survives_registry_and_run_schemas(tmp_path: Path) -> None:
+    root, manager = _manager(tmp_path)
+    from smaf.runtime.workflow import _registry_path
+
+    repository_root = _registry_path().parents[1]
+    workflow_schema = json.loads(
+        (repository_root / "schemas" / "task_workflow_registry.schema.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    run_schema = json.loads(
+        (repository_root / "schemas" / "workflow_run.schema.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    jsonschema.validate(manager.registry, workflow_schema)
+
+    request_id = next(
+        path.stem for path in (root / "tasks/change_requests/records").glob("CR-*.json")
+    )
+    run_path = root / "state" / "workflows" / "records" / f"{request_id}.json"
+    run_record = json.loads(run_path.read_text(encoding="utf-8"))
+    jsonschema.validate(run_record, run_schema)
+    render_stage = next(
+        item for item in run_record["stages"]
+        if item["id"] == "optional_rendered_page_preflight"
+    )
+    assert render_stage["required"] is False
+    assert render_stage["when"] == "rendered_page_review_is_requested_or_required_by_layout_risk"
+
+
 def test_optional_render_stage_is_conditionally_registered_and_not_required(tmp_path: Path) -> None:
     _, manager = _manager(tmp_path)
     workflow = next(
