@@ -351,6 +351,55 @@ def _write_create_only(root: Path, relative_directory: str, filename: str, recor
     return relative, _hash(raw)
 
 
+def verify_authorized_dispatch(
+    project_root: str | Path,
+    plan_id: str,
+) -> dict[str, Any]:
+    """Revalidate author approval and all pinned inputs immediately before host start."""
+    root = Path(project_root).expanduser().resolve()
+    plan, plan_relative, plan_digest = _load_dispatch_plan(root, plan_id)
+    authorization_relative = f"tasks/worker_manager/authorizations/{plan_id}.json"
+    authorization_path = _safe_project_file(root, authorization_relative)
+    authorization_bytes = authorization_path.read_bytes()
+    try:
+        authorization = json.loads(authorization_bytes)
+    except json.JSONDecodeError as exc:
+        raise DispatchPreviewError("author authorization receipt is not valid JSON") from exc
+    _validate_with_schema(root, "worker_manager_authorization.schema.json", authorization)
+    if (
+        authorization.get("plan_id") != plan_id
+        or authorization.get("plan_relative_path") != plan_relative
+        or authorization.get("plan_sha256") != plan_digest
+        or authorization.get("decision") != "approve"
+        or authorization.get("approved_by") != "author"
+    ):
+        raise DispatchPreviewError("no valid author approval exists for this exact dispatch plan")
+    _assert_plan_handoff_current(root, plan)
+    _load_inventory_from_plan(root, plan)
+    return {
+        "plan_id": plan_id,
+        "plan_relative_path": plan_relative,
+        "plan_sha256": plan_digest,
+        "authorization_id": authorization["authorization_id"],
+        "authorization_relative_path": authorization_relative,
+        "authorization_sha256": _hash(authorization_bytes),
+        "request_id": plan["request_id"],
+        "workflow_run_id": plan["workflow_run_id"],
+        "stage_id": plan["stage_id"],
+        "handoff_id": plan["handoff_id"],
+        "handoff_relative_path": plan["handoff_relative_path"],
+        "worker_role": plan["worker_role"],
+        "model_id": plan["model_selection"]["selected_model_id"],
+        "session": plan["session"],
+        "start_ready": True,
+        "worker_manager_started": False,
+        "instruction": (
+            "All pinned inputs and the explicit author approval are current. "
+            "The host may now invoke the existing Worker Manager with these exact values."
+        ),
+    }
+
+
 def authorize_dispatch(
     project_root: str | Path,
     plan_id: str,
@@ -569,6 +618,10 @@ def main() -> int:
     preview.add_argument("--session-id")
     preview.add_argument("--parent-session-id")
 
+    verify = sub.add_parser("verify", help="Revalidate author approval and pinned inputs immediately before host start.")
+    verify.add_argument("--project-root", required=True, type=Path)
+    verify.add_argument("--plan-id", required=True)
+
     authorize = sub.add_parser("authorize", help="Record explicit author approval; does not start the job.")
     authorize.add_argument("--project-root", required=True, type=Path)
     authorize.add_argument("--plan-id", required=True)
@@ -602,6 +655,8 @@ def main() -> int:
                 session_id=args.session_id,
                 parent_session_id=args.parent_session_id,
             )
+        elif args.command == "verify":
+            result = verify_authorized_dispatch(args.project_root, args.plan_id)
         elif args.command == "authorize":
             result = authorize_dispatch(
                 args.project_root, args.plan_id,
