@@ -32,6 +32,17 @@ Antigravity evaluates the condition against the current Change Request, the actu
 4. A prior review identified clipping, overflow, split captions, repeated-header problems, unexpected blank pages, broken equations or other unresolved layout risks.
 5. The deliverable is specifically intended as a final submission-ready/camera-ready package and the author requests rendered-layout confirmation.
 
+The trigger is recorded with one or more controlled codes:
+
+| CLI trigger code | Use |
+|---|---|
+| `author_request` | The author explicitly requests page rendering/inspection |
+| `page_geometry_or_template_change` | Margins, page size, section breaks, template styles or major layout changed |
+| `figure_table_or_caption_change` | Figure/table insertion, resizing, rearrangement or caption-flow change |
+| `known_layout_defect` | A prior review found clipping, overflow, split captions, blank pages or similar defects |
+| `final_layout_confirmation` | The author requests final submission/camera-ready layout confirmation |
+| `other_documented_layout_risk` | Another concrete layout risk is described in the scheduling basis |
+
 ### Normally skip L2 for
 
 - Small wording, grammar or terminology edits within existing paragraphs.
@@ -67,10 +78,10 @@ A skipped stage means rendered-page review was not performed. It must never be r
 The renderer is invoked only when the optional stage is current:
 
 ~~~powershell
-smaf-manuscript-render-review --project-root "E:/Research/Paper1" --request-id CR-... --document manuscript/MainText.docx --output-dir manuscript/rendered_page_review
+smaf-manuscript-render-review --project-root "E:/Research/Paper1" --request-id CR-... --document manuscript/MainText.docx --output-dir manuscript/rendered_page_review --trigger author_request --trigger-basis "The author explicitly requested a PDF and page-image layout check."
 ~~~
 
-Repeat --document to review more than one DOCX in the same stage. Use forward-slash project-relative paths in machine-generated manifests. Optional --dpi accepts 72–300 (default 120); --timeout-seconds accepts 30–600 (default 180).
+Repeat --document to review more than one DOCX in the same stage. Repeat --trigger for multiple applicable reasons. The trigger basis is required and limited to 2,000 characters. Use forward-slash project-relative paths in machine-generated manifests. Optional --dpi accepts 72–300 (default 120); --timeout-seconds accepts 30–600 (default 180).
 
 The command requires LibreOffice (soffice or libreoffice) and Poppler (pdfinfo and pdftoppm) to be available on PATH. These external tools are not added to the mandatory SMAF installation dependencies. They are needed only when the feature is requested. A missing executable or failed conversion is an explicit error; it cannot produce a passing gate.
 
