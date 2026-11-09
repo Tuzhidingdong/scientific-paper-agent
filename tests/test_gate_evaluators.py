@@ -274,8 +274,6 @@ def test_workflow_dispatches_machine_gate_to_local_registry_evaluator(tmp_path: 
 
 
 def _render_review_fixture(root: Path) -> tuple[str, str, str, str]:
-    from smaf.manuscript.rendering import RENDER_GATE_ID
-
     manuscript = root / "manuscript"
     manuscript.mkdir(parents=True, exist_ok=True)
     source = manuscript / "draft.docx"
@@ -396,7 +394,7 @@ def test_author_review_must_reference_and_acknowledge_rendered_pages_when_render
     tmp_path: Path,
 ) -> None:
     root, manager = _manager(tmp_path)
-    docx_relative, report_relative, docx_hash, report_hash = _render_review_fixture(root)
+    _, report_relative, _, report_hash = _render_review_fixture(root)
     stage = {"gate": "author_has_reviewed_changed_content_before_final_acceptance"}
     render_event = {
         "event_type": "stage_completed",
