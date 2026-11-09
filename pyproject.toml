@@ -46,6 +46,7 @@ smaf-manuscript-qc = "smaf.manuscript.formatting:qc_main"
 smaf-manuscript-normalize = "smaf.manuscript.formatting:normalise_main"
 smaf-manuscript-content-qc = "smaf.manuscript.formatting:manuscript_content_qc_main"
 smaf-manuscript-insert-figure = "smaf.manuscript.formatting:insert_figure_main"
+smaf-manuscript-render-review = "smaf.manuscript.rendering:render_review_main"
 
 [tool.setuptools.package-data]
 "smaf.manuscript" = ["templates/*.docx", "templates/*.json"]
