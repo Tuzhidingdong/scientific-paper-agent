@@ -102,12 +102,53 @@
     "line": {
       "type": "object",
       "required": [
-        "minimum_width_pt"
+        "default_width_pt",
+        "minimum_width_pt",
+        "marker_size_pt",
+        "errorbar_cap_size_pt",
+        "bar_group_width_fraction",
+        "bar_edge_width_pt",
+        "contour_levels",
+        "image_interpolation"
       ],
       "properties": {
         "minimum_width_pt": {
           "type": "number",
           "exclusiveMinimum": 0
+        },
+        "default_width_pt": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "marker_size_pt": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "errorbar_cap_size_pt": {
+          "type": "number",
+          "minimum": 0
+        },
+        "bar_group_width_fraction": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "bar_edge_width_pt": {
+          "type": "number",
+          "minimum": 0
+        },
+        "contour_levels": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 64
+        },
+        "image_interpolation": {
+          "enum": [
+            "nearest",
+            "none",
+            "bilinear",
+            "bicubic"
+          ]
         }
       },
       "additionalProperties": false
