@@ -611,6 +611,60 @@ def test_prepare_worker_a_handoff_uses_model_lane_but_only_short_brief(tmp_path:
     )
 
 
+def test_protocol_12_worker_manager_receipt_is_required_before_collect(
+    tmp_path: Path,
+) -> None:
+    root, request_id = _project(tmp_path)
+    fixture_bridge = SMAFBridge(root)
+    _advance_to_handoff_stage(root, request_id, target="worker_a", lane="model_worker")
+    handoff = fixture_bridge.prepare(
+        request_id=request_id,
+        target="worker_a",
+        objective="Verify the Worker Manager audit requirement.",
+    )
+    fixture_bridge.complete(
+        handoff_id=handoff["handoff_id"],
+        status="completed",
+        summary="The Worker completed the test task.",
+        model_name="opencode-go/test-model",
+        input_tokens=100,
+        output_tokens=25,
+    )
+
+    # Bypass the test host simulator: a valid Bridge result alone is insufficient.
+    with pytest.raises(PermissionError, match="WORKER_MANAGER_AUDIT_REQUIRED"):
+        _SMAFBridge(root).collect(handoff["handoff_id"])
+
+
+def test_protocol_12_worker_collect_returns_verified_execution_receipt(
+    tmp_path: Path,
+) -> None:
+    root, request_id = _project(tmp_path)
+    bridge = SMAFBridge(root)
+    _advance_to_handoff_stage(root, request_id, target="worker_a", lane="model_worker")
+    handoff = bridge.prepare(
+        request_id=request_id,
+        target="worker_a",
+        objective="Verify the complete Worker Manager receipt chain.",
+    )
+    bridge.complete(
+        handoff_id=handoff["handoff_id"],
+        status="completed",
+        summary="The Worker completed the test task.",
+        model_name="opencode-go/test-model",
+        input_tokens=100,
+        output_tokens=25,
+    )
+
+    collected = bridge.collect(handoff["handoff_id"])
+    verification = collected["verification"]
+    assert verification["worker_manager_execution_verified"] is True
+    assert verification["worker_execution_receipt"]["handoff_id"] == handoff["handoff_id"]
+    assert verification["worker_execution_receipt"]["model_id"] == "opencode-go/test-model"
+    assert verification["worker_execution_receipt"]["token_usage"]["input_tokens"] == 100
+    assert verification["ready_for_antigravity_integration"] is True
+
+
 def test_prepare_rejects_large_brief_and_outside_project_input(tmp_path: Path) -> None:
     root, request_id = _project(tmp_path)
     bridge = SMAFBridge(root)
