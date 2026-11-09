@@ -729,7 +729,7 @@ def render_figure_content(
 ) -> tuple[Any, dict[str, Any]]:
     """Render a persisted FigureSpec under its immutable effective policy."""
     root = Path(project_root).expanduser().resolve()
-    spec, policy, _, _ = _load_spec_and_policy(root, figure_spec_path, policy_record_path)
+    spec, policy, spec_path, _ = _load_spec_and_policy(root, figure_spec_path, policy_record_path)
     records, artifact_paths = _verified_artifacts(root, spec)
     prepared = _prepare_panels(spec, artifact_paths)
     values = policy["resolved_values"]
@@ -742,6 +742,7 @@ def render_figure_content(
     semantic_registry = FigureSemanticRegistry(root, list(values["categorical_palette"]))
     try:
         colours = semantic_registry.assign(entity_ids)
+        semantic_assignments = semantic_registry.describe(entity_ids)
     except FigureSemanticError as exc:
         raise FigureRenderError(str(exc)) from exc
 
@@ -754,6 +755,9 @@ def render_figure_content(
         "source_artifact_ids": source_ids,
         "source_hashes": [records[item]["sha256"] for item in source_ids],
         "figure_spec": spec,
+        "figure_spec_path": spec_path.relative_to(root).as_posix(),
+        "figure_spec_sha256": _sha256_file(spec_path),
+        "semantic_assignments": semantic_assignments,
         "source_script": str(source_script),
         "effective_policy_id": policy["policy_id"],
         "effective_policy_path": policy_file.relative_to(root).as_posix(),
@@ -870,6 +874,10 @@ def render_main() -> int:
             "runner_script": script_path.relative_to(root).as_posix(),
             "qc_report": report_path.relative_to(root).as_posix(),
             "policy_record": policy_path.relative_to(root).as_posix(),
+            "figure_spec": report["figure_spec_path"],
+            "semantic_assignment_records": [
+                item["relative_path"] for item in report.get("semantic_assignments", [])
+            ],
             "files": {
                 key: Path(value).relative_to(root).as_posix()
                 for key, value in report["files"].items()
