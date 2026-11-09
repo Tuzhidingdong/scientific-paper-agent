@@ -9,10 +9,13 @@ import hashlib
 import json
 import os
 import socket
+import sysconfig
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Iterator
+from typing import Any, Iterator
+
+import jsonschema
 
 
 class FigureSemanticError(ValueError):
@@ -29,6 +32,33 @@ def _sha256_bytes(value: bytes) -> str:
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _semantic_schema_path() -> Path:
+    source = Path(__file__).resolve().parents[3] / "schemas" / "figure_semantic_assignment.schema.json"
+    installed = (
+        Path(sysconfig.get_path("data"))
+        / "share" / "smaf" / "schemas" / "figure_semantic_assignment.schema.json"
+    )
+    for candidate in (source, installed):
+        if candidate.is_file():
+            return candidate
+    raise FigureSemanticError("figure semantic assignment schema is not installed")
+
+
+def _validate_assignment(record: Any) -> None:
+    try:
+        schema = json.loads(_semantic_schema_path().read_text(encoding="utf-8"))
+        jsonschema.Draft202012Validator(
+            schema, format_checker=jsonschema.FormatChecker()
+        ).validate(record)
+    except jsonschema.ValidationError as exc:
+        location = ".".join(str(item) for item in exc.absolute_path) or "<root>"
+        raise FigureSemanticError(
+            f"figure semantic assignment violates its schema at {location}: {exc.message}"
+        ) from exc
+    except (OSError, json.JSONDecodeError, jsonschema.SchemaError) as exc:
+        raise FigureSemanticError(f"cannot validate figure semantic assignment: {exc}") from exc
 
 
 class FigureSemanticRegistry:
@@ -95,6 +125,7 @@ class FigureSemanticRegistry:
                 record = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError) as exc:
                 raise FigureSemanticError(f"cannot read figure semantic record {path.name}: {exc}") from exc
+            _validate_assignment(record)
             entity_id = record.get("entity_id")
             colour = record.get("colour_hex")
             if (
@@ -145,6 +176,7 @@ class FigureSemanticRegistry:
                     "assigned_by": "smaf.figure_semantic_registry",
                     "host": socket.gethostname(),
                 }
+                _validate_assignment(record)
                 target = self.records_root / f"{_sha256_text(entity_id)}.json"
                 encoded = (json.dumps(record, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
                 try:
