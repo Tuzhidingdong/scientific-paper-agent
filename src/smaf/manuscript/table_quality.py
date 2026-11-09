@@ -67,6 +67,13 @@ def configure_editable_table(
     ):
         raise ValueError("column_widths_twips must contain one positive integer per column")
     table_width_twips = sum(column_widths_twips)
+    document = table.part.document
+    if "SMAF Table Text" not in document.styles:
+        raise ValueError("document must contain the SMAF Table Text paragraph style")
+    for row in table.rows:
+        for cell in row.cells:
+            for paragraph in cell.paragraphs:
+                paragraph.style = document.styles["SMAF Table Text"]
     if table_width_twips > available_width_twips:
         raise ValueError("column widths exceed the available printable table width")
 
@@ -134,6 +141,7 @@ def audit_table_layout(document: Any) -> dict[str, Any]:
     import re
 
     from docx.text.paragraph import Paragraph
+    from docx.table import Table
 
     errors: list[str] = []
     body_blocks = list(document._element.body.iterchildren())
@@ -153,6 +161,10 @@ def audit_table_layout(document: Any) -> dict[str, Any]:
         available_width = min(available_widths)
     else:
         available_width = 0
+
+    all_table_count = sum(1 for _ in document._element.body.iter(qn("w:tbl")))
+    if all_table_count != len(table_blocks):
+        errors.append("nested Word tables are not supported; use a flat editable table structure")
 
     table_caption_indices: set[int] = set()
     for table_number, (block_index, table_xml) in enumerate(table_blocks, 1):
@@ -229,6 +241,16 @@ def audit_table_layout(document: Any) -> dict[str, Any]:
                         f"table {table_number}: {side} cell margin must be explicitly set "
                         f"between {_MIN_CELL_MARGIN_TWIPS} and {_MAX_CELL_MARGIN_TWIPS} twips"
                     )
+
+        table_object = Table(table_xml, document)
+        for row_index, row_object in enumerate(table_object.rows, 1):
+            for cell_index, cell_object in enumerate(row_object.cells, 1):
+                for paragraph in cell_object.paragraphs:
+                    if paragraph.style.name != "SMAF Table Text":
+                        errors.append(
+                            f"table {table_number}, row {row_index}, cell {cell_index}: "
+                            "table paragraphs must use SMAF Table Text (no first-line indent)"
+                        )
 
         rows = list(table_xml.findall(qn("w:tr")))
         if not rows:
