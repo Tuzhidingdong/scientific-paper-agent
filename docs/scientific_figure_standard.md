@@ -24,7 +24,7 @@ A policy-only proposal can be checked and resolved with:
 smaf-figure-policy resolve --project-root <project> --figure-spec <project-relative-figure-spec.json>
 ```
 
-The command writes an immutable effective-policy snapshot under `plans/figure_policies/records/`. It requires the current author-approved Blueprint and only author-selected, hash-valid ART sources. This resolver creates policy; it does **not** yet render or compose figures. The legacy Matplotlib exporter remains the current supported rendering path until the typed Panel Renderer and Figure Composer are implemented.
+The command writes an immutable effective-policy snapshot under `plans/figure_policies/records/`. It requires the current author-approved Blueprint and only author-selected, hash-valid ART sources. Policy resolution is a separate stage from rendering; the bounded deterministic Panel Renderer and fixed-grid Figure Composer are implemented and invoked by `smaf-figure-render` below.
 
 Journal-specific figure rules are not accepted from a standalone JSON that self-declares `VERIFIED`. A journal override must bind to a completed Worker C handoff, the exact hash-verified compliance report output, the same journal/article type/submission stage, and passing Worker C checks that carry the exact structured figure-rule values. If any evidence is missing or conflicts with the framework constraints, resolution stops.
 
