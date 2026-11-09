@@ -329,7 +329,95 @@ def _verify_worker_c_compliance_evidence(
         "handoff_id": handoff_id,
         "request_sha256": _sha256_file(request_path),
         "result_sha256": _sha256_file(result_path),
+        "report_size_bytes": report_path.stat().st_size,
     }
+
+
+def verify_effective_figure_policy_sources(
+    project_root: str | Path,
+    policy_record: dict[str, Any],
+) -> None:
+    """Revalidate the current baseline and every external source behind a policy snapshot.
+
+    A valid policy ID is not, by itself, proof that its Worker C source evidence
+    still exists. This function rechecks the report, handoff request/result,
+    and every exact verified rule at render, delivery and record reconciliation.
+    """
+    root = Path(project_root).expanduser().resolve()
+    _validate(policy_record, "effective_figure_policy.schema.json", "effective figure policy")
+    baseline_path = figure_policy_baseline_path()
+    baseline_hash = _sha256_file(baseline_path)
+    canonical_hashes = policy_record["canonical_input_hashes"]
+    if baseline_hash != canonical_hashes["baseline_sha256"]:
+        raise FigurePolicyError("canonical figure baseline changed after policy resolution")
+
+    source_register = policy_record.get("source_register")
+    if not isinstance(source_register, list):
+        raise FigurePolicyError("effective figure policy has no source register")
+    defaults = [
+        item for item in source_register
+        if isinstance(item, dict) and item.get("authority") == "framework_default"
+    ]
+    if (
+        len(defaults) != 1
+        or defaults[0].get("source_id") != "smaf_figure_visual_baseline"
+        or defaults[0].get("sha256") != baseline_hash
+        or defaults[0].get("path") != baseline_path.name
+    ):
+        raise FigurePolicyError("effective figure policy framework source register is invalid")
+
+    external = [
+        item for item in source_register
+        if isinstance(item, dict) and item.get("authority") == "verified_external_source"
+    ]
+    if len(external) > 1 or len(external) + len(defaults) != len(source_register):
+        raise FigurePolicyError("effective figure policy contains unknown or duplicate source authorities")
+    if bool(external) != (policy_record.get("source_verification_state") == "VERIFIED"):
+        raise FigurePolicyError("effective figure policy source verification state is inconsistent")
+
+    override_hash = canonical_hashes.get("journal_override_sha256")
+    if not external:
+        if override_hash is not None:
+            raise FigurePolicyError("effective figure policy declares an unused journal override hash")
+        return
+    if not isinstance(override_hash, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", override_hash):
+        raise FigurePolicyError("effective figure policy journal override hash is invalid")
+
+    source = external[0]
+    rules = source.get("verified_rules")
+    required = (
+        "source_url", "retrieved_at", "article_type", "submission_stage",
+        "override_sha256", "compliance_report_sha256", "compliance_report_path",
+        "compliance_handoff_id", "handoff_request_sha256", "handoff_result_sha256",
+    )
+    if any(key not in source for key in required) or not isinstance(rules, dict) or not rules:
+        raise FigurePolicyError("effective figure policy external source register is incomplete")
+    if source["override_sha256"] != override_hash:
+        raise FigurePolicyError("effective figure policy journal override hash does not match its source register")
+
+    reconstructed_override = {
+        "compliance_handoff_id": source["compliance_handoff_id"],
+        "compliance_report_path": source["compliance_report_path"],
+        "compliance_report_sha256": source["compliance_report_sha256"],
+        "source_url": source["source_url"],
+        "retrieved_at": source["retrieved_at"],
+        "journal": source["source_id"],
+        "article_type": source["article_type"],
+        "submission_stage": source["submission_stage"],
+        "rules": rules,
+    }
+    evidence = _verify_worker_c_compliance_evidence(root, reconstructed_override)
+    if (
+        evidence["report_sha256"] != source["compliance_report_sha256"]
+        or evidence["report_relative_path"] != source["compliance_report_path"]
+        or evidence["handoff_id"] != source["compliance_handoff_id"]
+        or evidence["request_sha256"] != source["handoff_request_sha256"]
+        or evidence["result_sha256"] != source["handoff_result_sha256"]
+        or evidence["report_size_bytes"] != source.get("compliance_report_size_bytes")
+    ):
+        raise FigurePolicyError(
+            "Worker C compliance report or handoff bytes changed after effective policy resolution"
+        )
 
 
 def _verify_project_artifacts(project_root: Path, figure_spec: dict[str, Any]) -> None:
@@ -622,7 +710,9 @@ class FigurePolicyResolver:
                 "article_type": journal_override["article_type"],
                 "submission_stage": journal_override["submission_stage"],
                 "override_sha256": journal_hash,
+                "verified_rules": dict(rules),
                 "compliance_report_sha256": compliance_evidence["report_sha256"],
+                "compliance_report_size_bytes": compliance_evidence["report_size_bytes"],
                 "compliance_report_path": compliance_evidence["report_relative_path"],
                 "compliance_handoff_id": compliance_evidence["handoff_id"],
                 "handoff_request_sha256": compliance_evidence["request_sha256"],
