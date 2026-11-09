@@ -135,3 +135,14 @@ Previously, the plotting rules lived in Skills and documentation, while `export_
 
 
 Failure-state handling: the QC gate applies to outputs marked `completed`, because only completed figure bundles are eligible for integration. A `failed` or `blocked` worker result may retain partial/debug images for diagnosis, but the result remains non-integrable and those images must not be described as accepted figures. Collection does not promote such files into the manuscript.
+
+
+## Immutable Figure record registration
+
+Passing the Bridge delivery gate does not invent or auto-approve a manuscript caption or Claim linkage. After the author or Worker A has supplied the final caption and exact registered Claim IDs, create a `figure_record.schema.json`-conforming record binding the source script, each policy-selected export, QC report, FigureSpec, effective policy and semantic assignment records. Register it append-only:
+
+```powershell
+smaf-manuscript-record --project-root <project> --change-request-id <CR-ID> register-figure --record-json <figure-record.json>
+```
+
+The registry validates the canonical schema, requires the approved Blueprint for figure-update tasks, records an immutable registration event, and creates the dependency-graph node. Its verification command then checks actual export/QC bytes, the policy-selected format set, source ART registry files, FigureSpec/policy hashes, semantic assignments, exact Claim links and complete graph ART ancestry. A changed caption or scientific linkage requires a new versioned Figure ID/record; an existing record is never overwritten.
