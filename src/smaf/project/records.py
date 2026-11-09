@@ -986,11 +986,20 @@ def verify_registered_manuscript_records(
                 source_hashes.append(artifact.get("sha256"))
             if qc.get("source_hashes") != source_hashes:
                 raise ManuscriptRecordError(f"figure QC report source hashes do not match ART records: {node_id}")
-            qc_files = qc.get("files", {})
+            qc_files = qc.get("files")
             qc_hashes = qc.get("output_hashes")
-            if not isinstance(qc_hashes, dict):
-                raise ManuscriptRecordError(f"figure QC report lacks output hashes: {node_id}")
-            for fmt in ("pdf", "svg", "tif", "png"):
+            recorded_formats = set(record["outputs"]) - {"qc_json"}
+            if (
+                not isinstance(qc_files, dict)
+                or not isinstance(qc_hashes, dict)
+                or not {"pdf", "tif"}.issubset(recorded_formats)
+                or set(qc_files) != recorded_formats
+                or set(qc_hashes) != recorded_formats
+            ):
+                raise ManuscriptRecordError(
+                    f"figure record outputs must match the QC-declared format set and include PDF/TIFF: {node_id}"
+                )
+            for fmt in sorted(recorded_formats):
                 output_record = record["outputs"][fmt]
                 recorded = (root / output_record["relative_path"]).resolve()
                 reported = Path(qc_files.get(fmt, "")).resolve()
@@ -1028,6 +1037,13 @@ def verify_registered_manuscript_records(
                     raise ManuscriptRecordError(
                         f"structured FigureSpec file does not match the immutable Figure record: {node_id}"
                     )
+                if (
+                    spec_file_value.get("source_artifact_ids") != record["source_artifact_ids"]
+                    or spec_file_value.get("claim_ids") != record["claim_ids"]
+                ):
+                    raise ManuscriptRecordError(
+                        f"structured FigureSpec sources/claims differ from the immutable Figure record: {node_id}"
+                    )
                 policy_file_record = effective_policy.get("record")
                 policy_id = effective_policy.get("policy_id")
                 if not isinstance(policy_file_record, dict) or not isinstance(policy_id, str):
@@ -1045,6 +1061,18 @@ def verify_registered_manuscript_records(
                 except Exception as exc:
                     raise ManuscriptRecordError(f"structured Figure effective policy is invalid: {node_id}: {exc}") from exc
                 baseline_path = figure_policy_baseline_path()
+                policy_formats = policy_record.get("resolved_values", {}).get("output_formats")
+                if (
+                    not isinstance(policy_formats, list)
+                    or any(not isinstance(item, str) for item in policy_formats)
+                    or len(policy_formats) != len(set(policy_formats))
+                    or not {"pdf", "tif"}.issubset(policy_formats)
+                    or not set(policy_formats).issubset({"pdf", "svg", "tif", "png"})
+                    or set(policy_formats) != recorded_formats
+                ):
+                    raise ManuscriptRecordError(
+                        f"Figure record output formats differ from the immutable effective policy: {node_id}"
+                    )
                 if (
                     policy_record.get("policy_id") != policy_id
                     or policy_id != f"FPOL-{effective_figure_policy_digest(policy_record)[:16]}"
@@ -1056,6 +1084,9 @@ def verify_registered_manuscript_records(
                     or qc.get("effective_policy_id") != policy_id
                     or qc.get("effective_policy_path") != policy_file_record["relative_path"]
                     or qc.get("effective_policy_sha256") != policy_file_record["sha256"]
+                    or qc.get("output_hashes") is None
+                    or set(qc.get("output_hashes", {})) != set(policy_formats)
+                    or set(qc.get("files", {})) != set(policy_formats)
                 ):
                     raise ManuscriptRecordError(
                         f"FigureSpec, effective policy, canonical baseline and QC report are not consistently bound: {node_id}"
