@@ -146,6 +146,8 @@ Do not use bridge-level polling or intermediate acknowledgements. The bridge doe
 
 - Before a model Worker starts, capture the active model inventory from opencode_go_inspect, create a no-start preview with smaf-worker-manager-plan preview, and show the author the exact project, task, Worker role, selected model, session strategy and handoff. Wait for explicit author approval before writing the immutable authorization receipt with smaf-worker-manager-plan authorize; this command still does not start a job. Immediately before the host start call, run smaf-worker-manager-plan verify and proceed only when start_ready=true for the same plan, model inventory and active handoff.
 - The existing Worker Manager remains the only component that starts/waits for jobs. After wait_result, record actual Job/Session/model/timestamps/token counters with smaf-worker-manager-plan record-result **before** smaf-bridge collect, while the handoff is still active. Failed/cancelled jobs may have a receipt with null Bridge-result references if the Worker terminated before writing a result. Read docs/worker_manager_dispatch.md for the complete contract and examples.
+---
+- After recording and collecting, use `smaf-worker-manager-plan usage --project-root <project>` when reporting Worker consumption. The report counts only execution records whose event references and SHA-256-verified receipt bytes agree; it separates input/output from cache-read/cache-write and never estimates missing counters.
 
 ## 10. Reuse model-assisted asset interpretations
 
