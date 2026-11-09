@@ -1,4 +1,4 @@
-registry_version: "1.4"
+registry_version: "1.5"
 authority: design_time_static
 change_policy: human_maintained_only
 purpose: >-
@@ -82,6 +82,16 @@ profiles:
     required_path_suffixes:
       verified_figure_qc_reports: [.qc.json]
     trust_boundary: "Bridge must supply only paths from its verified output and QC collections."
+  machine_figure_record:
+    kind: machine
+    implementation: evaluate_figure_record
+    allowed_actors: [python]
+    allowed_modes: [deterministic]
+    required_fields: [verified_figure_record_ids]
+    trust_boundary: >-
+      The evaluator independently reloads Figure records, append-only registration events,
+      FigureSpec, effective policy, semantic assignments, QC/export bytes and active dependency
+      graph. Submitted IDs select records only; they are not assertions of success.
   machine_project_workspace:
     kind: machine
     implementation: evaluate_project_workspace
@@ -242,6 +252,10 @@ gates:
     stage_id: "author_visual_and_scientific_review"
     evaluator_profile: author_decision
     allowed_decisions: [approve]
+  - gate_id: "immutable_figure_record_registration"
+    workflow_id: "figure_table_update"
+    stage_id: "immutable_figure_record_registration"
+    evaluator_profile: machine_figure_record
   - gate_id: "exact_manuscript_version_and_review_scope_are_pinned"
     workflow_id: "scientific_review"
     stage_id: "freeze_review_scope"
