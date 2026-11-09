@@ -20,7 +20,7 @@ def _sha256(path: Path) -> str:
 
 def audit_figure(png_path: str | Path, tiff_path: str | Path, *,
                  minimum_dpi: int = 300, one_column_mm: float = 89.0,
-                 three_column_mm: float = 183.0) -> dict[str, Any]:
+                 three_column_mm: float | None = 183.0,\n                 target_width_mm: float | None = None) -> dict[str, Any]:
     """Audit a PNG/TIFF pair; visual and scientific review remain separate."""
     try:
         from PIL import Image
@@ -63,7 +63,15 @@ def audit_figure(png_path: str | Path, tiff_path: str | Path, *,
             add(f"{key.upper()} readable", False, str(exc))
 
     if len(metadata) == 2:
-        for label, width_mm in (("one-column", one_column_mm), ("three-column", three_column_mm)):
+        width_checks = (
+            [("target", target_width_mm)] if target_width_mm is not None else
+            [("one-column", one_column_mm)] +
+            ([("three-column", three_column_mm)] if three_column_mm is not None else [])
+        )
+        for label, width_mm in width_checks:
+            if width_mm is None or width_mm <= 0:
+                add(f"TIFF {label} width", False, "Target width must be positive.")
+                continue
             required_px = math.ceil(width_mm / 25.4 * minimum_dpi)
             enough = metadata["tif"]["width_px"] >= required_px
             add(f"TIFF {label} width", enough,
@@ -102,7 +110,7 @@ def export_figure(
     set explicitly. No tight bounding-box crop or upscaling is applied.
     """
     try:
-        import matplotlib.pyplot as plt  # noqa: F401
+        import matplotlib  # noqa: F401
     except ImportError as exc:
         raise ImportError('Install plotting support with: pip install -e ".[figures]"') from exc
     if dpi < 1 or width_mm <= 0:
@@ -123,8 +131,8 @@ def export_figure(
     target_size = (width_mm / 25.4, original_size[1] * width_mm / 25.4 / original_size[0])
     figure.set_size_inches(*target_size, forward=True)
     try:
-        figure.savefig(png_path, format="png", dpi=dpi, facecolor="white", edgecolor="white")
-        figure.savefig(tiff_path, format="tiff", dpi=dpi, facecolor="white", edgecolor="white")
+        render_dpi = dpi + 1  # Matplotlib/Pillow may round DPI metadata just below an integer target.\n        figure.savefig(png_path, format="png", dpi=render_dpi, facecolor="white", edgecolor="white")
+        figure.savefig(tiff_path, format="tiff", dpi=render_dpi, facecolor="white", edgecolor="white")
     finally:
         figure.set_size_inches(*original_size, forward=True)
 
