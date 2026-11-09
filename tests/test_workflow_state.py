@@ -857,3 +857,23 @@ def test_rendered_page_preflight_is_skippable_for_low_risk_text_only_change(
     assert render_stage["status"] == "skipped"
     assert skipped["current_stage"]["id"] == "author_review"
     assert skipped["status"] == "in_progress"
+
+    import jsonschema
+
+    repository_root = Path(__file__).resolve().parents[1]
+    event_schema = json.loads(
+        (repository_root / "schemas" / "workflow_event.schema.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    event_files = sorted(
+        (root / "state" / "workflows" / "events" / request_id).glob("*.json")
+    )
+    skip_event = next(
+        json.loads(path.read_text(encoding="utf-8"))
+        for path in event_files
+        if json.loads(path.read_text(encoding="utf-8")).get("event_type") == "stage_skipped"
+    )
+    jsonschema.validate(skip_event, event_schema)
+    assert skip_event["condition_evaluation"]["evaluated_by"] == "antigravity"
+    assert skip_event["condition_result"] is False
