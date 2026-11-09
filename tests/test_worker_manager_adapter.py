@@ -78,7 +78,7 @@ def test_dispatch_preview_is_visible_and_never_starts_worker(tmp_path: Path) -> 
     assert receipt["status"] == "AWAITING_EXPLICIT_AUTHOR_CONFIRMATION"
     assert receipt["start_authorized"] is False
     assert plan["worker_role"] == "worker_c"
-    assert plan["selected_model_id"] if "selected_model_id" in plan else plan["model_selection"]["selected_model_id"] == "opencode-go/model-fixture-beta"
+    assert plan["model_selection"]["selected_model_id"] == "opencode-go/model-fixture-beta"
     assert plan["model_selection"]["inventory_source"] == "opencode_go_inspect"
     assert plan["session"]["strategy"] == "new"
     assert plan["execution_metadata"]["state"] == "NOT_STARTED"
