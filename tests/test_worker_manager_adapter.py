@@ -14,6 +14,7 @@ from smaf.runtime.worker_manager_adapter import (
     DispatchPreviewError,
     authorize_dispatch,
     build_dispatch_preview,
+    build_usage_report,
     record_execution,
     verify_authorized_dispatch,
 )
@@ -462,3 +463,134 @@ def test_pre_start_verification_rejects_inventory_changed_after_author_approval(
 
     with pytest.raises(DispatchPreviewError, match="model inventory changed after dispatch preview"):
         verify_authorized_dispatch(root, preview["plan_id"])
+
+def test_execution_receipt_is_indexed_and_usage_report_verifies_its_hash(
+    tmp_path: Path,
+) -> None:
+    root, request_id, handoff_id = _prepared_worker_c_handoff(tmp_path)
+    preview, _ = _preview_for_authorization(root, handoff_id)
+    authorize_dispatch(
+        root,
+        preview["plan_id"],
+        basis="I approve this exact Worker C execution.",
+        confirmed_by_author=True,
+    )
+
+    result_path = root / "tasks" / "handoffs" / "results" / f"{handoff_id}.json"
+    result_path.parent.mkdir(parents=True, exist_ok=True)
+    result_path.write_text(json.dumps({
+        "protocol_version": "1.2",
+        "handoff_id": handoff_id,
+        "request_id": request_id,
+        "worker": "worker_c",
+        "execution_lane": "model_worker",
+        "status": "completed",
+        "summary": "The selected journal requirements were checked.",
+        "output_files": [],
+    }), encoding="utf-8")
+
+    execution = {
+        "job_id": "job-usage-fixture-001",
+        "session_id": "ses-usage-fixture-001",
+        "model_id": "opencode-go/model-fixture-beta",
+        "state": "completed",
+        "started_at": "2026-11-09T10:10:00+08:00",
+        "finished_at": "2026-11-09T10:11:30+08:00",
+        "result_summary": "Worker C completed the official journal audit.",
+        "input_tokens": 1500,
+        "output_tokens": 450,
+        "cache_read_tokens": 900,
+        "cache_write_tokens": 25,
+    }
+    receipt = record_execution(root, preview["plan_id"], **execution)
+
+    events_dir = root / "state" / "workflows" / "events" / request_id
+    event_files = sorted(events_dir.glob("*.json"))
+    audit_events = [
+        json.loads(path.read_text(encoding="utf-8"))
+        for path in event_files
+        if json.loads(path.read_text(encoding="utf-8")).get("event_type")
+        == "worker_execution_recorded"
+    ]
+    assert len(audit_events) == 1
+    event = audit_events[0]
+    assert event["receipt_id"] == receipt["receipt_id"]
+    assert event["worker_execution_receipt_sha256"] == receipt["receipt_sha256"]
+    assert event["token_usage"]["input_tokens"] == 1500
+
+    schema_root = Path(__file__).resolve().parents[1] / "schemas"
+    jsonschema.validate(
+        event,
+        json.loads((schema_root / "workflow_event.schema.json").read_text(encoding="utf-8")),
+    )
+
+    status = WorkflowManager(root).status(request_id)
+    assert status["worker_execution_summary"]["jobs"] == 1
+    assert status["worker_execution_summary"]["states"] == {
+        "completed": 1, "failed": 0, "cancelled": 0
+    }
+    assert status["current_stage"]["status"] == "in_progress"
+
+    report = build_usage_report(root, request_id=request_id)
+    assert report["jobs"] == 1
+    assert report["token_usage"]["input_tokens"] == 1500
+    assert report["token_usage"]["output_tokens"] == 450
+    assert report["token_usage"]["input_output_total"] == 1950
+    assert report["token_usage"]["cache_read_tokens"] == 900
+    assert report["token_usage"]["cache_write_tokens"] == 25
+    assert report["token_usage"]["cache_tokens_included_in_input_output_total"] is False
+    assert report["group_by_worker_model"][0]["worker_role"] == "worker_c"
+    assert report["integrity_issues"] == []
+
+    # Replaying the same host-reported result repairs a missing event if needed,
+    # but cannot duplicate a receipt or usage row.
+    replay = record_execution(root, preview["plan_id"], **execution)
+    assert replay["idempotent_replay"] is True
+    assert replay["receipt_id"] == receipt["receipt_id"]
+    assert WorkflowManager(root).status(request_id)["worker_execution_summary"]["jobs"] == 1
+    assert build_usage_report(root, request_id=request_id)["jobs"] == 1
+
+
+def test_usage_report_excludes_receipt_whose_bytes_no_longer_match_workflow_event(
+    tmp_path: Path,
+) -> None:
+    root, request_id, handoff_id = _prepared_worker_c_handoff(tmp_path)
+    preview, _ = _preview_for_authorization(root, handoff_id)
+    authorize_dispatch(
+        root,
+        preview["plan_id"],
+        basis="I approve this exact Worker C execution.",
+        confirmed_by_author=True,
+    )
+    result_path = root / "tasks" / "handoffs" / "results" / f"{handoff_id}.json"
+    result_path.parent.mkdir(parents=True, exist_ok=True)
+    result_path.write_text(json.dumps({
+        "handoff_id": handoff_id,
+        "request_id": request_id,
+        "worker": "worker_c",
+        "execution_lane": "model_worker",
+        "status": "completed",
+        "summary": "Completed.",
+        "output_files": [],
+    }), encoding="utf-8")
+    receipt = record_execution(
+        root,
+        preview["plan_id"],
+        job_id="job-tamper-fixture-001",
+        session_id="ses-tamper-fixture-001",
+        model_id="opencode-go/model-fixture-beta",
+        state="completed",
+        started_at="2026-11-09T10:10:00+08:00",
+        finished_at="2026-11-09T10:11:00+08:00",
+        result_summary="Completed.",
+        input_tokens=100,
+        output_tokens=20,
+    )
+    (root / receipt["receipt_relative_path"]).write_text("{}\n", encoding="utf-8")
+
+    report = build_usage_report(root, request_id=request_id)
+    assert report["jobs"] == 0
+    assert report["token_usage"]["input_tokens"] is None
+    assert len(report["integrity_issues"]) == 1
+    assert "SHA-256 differs" in report["integrity_issues"][0]["issue"]
+
