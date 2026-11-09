@@ -92,3 +92,21 @@ def test_figure_insertion_places_image_after_first_citation_and_audits(tmp_path:
     assert result.paragraphs[citation_index + 2].text.startswith("Figure 1.")
     assert texts.index("A later paragraph follows the citation.") > citation_index + 2
     assert audit_document(output)["status"] == "PASS_WITH_VISUAL_REVIEW"
+
+
+
+def test_table_formatter_applies_repeatable_header_and_compact_cell_style(tmp_path: Path) -> None:
+    target = create_template(tmp_path / "with-table.docx")
+    document = Document(target)
+    table = document.add_table(rows=2, cols=2)
+    table.cell(0, 0).text = "Parameter"
+    table.cell(0, 1).text = "Value"
+    table.cell(1, 0).text = "Temperature"
+    table.cell(1, 1).text = "25 °C"
+    format_table(table)
+    document.save(target)
+
+    audited = audit_document(target)
+    assert audited["status"] == "PASS_WITH_VISUAL_REVIEW"
+    assert audited["summary"]["failed"] == 0
+    assert table.style.name == "Table Grid"
