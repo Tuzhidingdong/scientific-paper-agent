@@ -421,7 +421,7 @@ def audit_document(path: str | Path) -> dict[str, Any]:
                 content_errors.append(f"colour {colour}: {run.text[:25]}")
             if run.font.highlight_color is not None:
                 content_errors.append(f"highlight: {run.text[:25]}")
-            expected_size = 14 if name == "Title" else 10 if name in {"Header", "Footer"} else 12
+            expected_size = 14 if name == "Title" else 10 if name in {"Header", "Footer", "SMAF Table Text"} else 12
             if size is not None and abs(size - expected_size) > 0.01:
                 content_errors.append(f"font size {size}: {run.text[:25]}")
         line = para.paragraph_format.line_spacing or para.style.paragraph_format.line_spacing
