@@ -10,6 +10,11 @@ import pytest
 from smaf.project.state import ProjectState
 from smaf.runtime.bridge import SMAFBridge as _SMAFBridge
 from smaf.runtime.workflow import WorkflowManager
+from smaf.runtime.worker_manager_adapter import (
+    authorize_dispatch,
+    build_dispatch_preview,
+    record_execution,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -55,7 +60,85 @@ class SMAFBridge(_SMAFBridge):
             kwargs["output_files"] = output_files
         return super().complete(**kwargs)
 
-
+    def collect(self, handoff_id: str):
+        packet = self._load_handoff(handoff_id)
+        if (
+            packet.get("protocol_version") == "1.2"
+            and packet.get("target") in {"worker_a", "worker_b", "worker_c"}
+            and packet.get("execution_lane") == "model_worker"
+            and packet.get("routing", {}).get("worker_manager_required") is True
+        ):
+            result_path = self.results_root / f"{handoff_id}.json"
+            if result_path.is_file():
+                result = json.loads(result_path.read_text(encoding="utf-8"))
+                if (
+                    result.get("handoff_id") == handoff_id
+                    and result.get("request_id") == packet["request_id"]
+                    and result.get("worker") == packet["target"]
+                    and result.get("execution_lane") == "model_worker"
+                    and result.get("status") in {"completed", "blocked", "failed"}
+                ):
+                    # The test adapter simulates the external host Worker Manager.
+                    # Production Bridge code never creates or infers this receipt.
+                    model_id = result.get("model_name") or "opencode-go/smaf-test-fixture"
+                    inventory_path = (
+                        self.project_root / "state" / "worker_manager" / "model_inventory.json"
+                    )
+                    inventory_path.parent.mkdir(parents=True, exist_ok=True)
+                    inventory = {
+                        "schema_version": "1.0",
+                        "source": "opencode_go_inspect",
+                        "inspected_at": packet["created_at"],
+                        "active_models": [{"model_id": model_id}],
+                    }
+                    inventory_path.write_text(
+                        json.dumps(inventory, ensure_ascii=False, indent=2),
+                        encoding="utf-8",
+                    )
+                    preview = build_dispatch_preview(
+                        self.project_root,
+                        handoff_id,
+                        selected_model_id=model_id,
+                        model_inventory_relative_path=(
+                            "state/worker_manager/model_inventory.json"
+                        ),
+                        session_strategy="new",
+                    )
+                    authorize_dispatch(
+                        self.project_root,
+                        preview["plan_id"],
+                        basis="Test fixture simulates explicit author approval.",
+                        confirmed_by_author=True,
+                    )
+                    usage = result.get("model_usage") or {}
+                    input_tokens = usage.get("input_tokens")
+                    output_tokens = usage.get("output_tokens")
+                    if type(input_tokens) is not int or type(output_tokens) is not int:
+                        input_tokens = output_tokens = None
+                    cache_read_tokens = usage.get("cache_read_tokens")
+                    cache_write_tokens = usage.get("cache_write_tokens")
+                    if type(cache_read_tokens) is not int:
+                        cache_read_tokens = None
+                    if type(cache_write_tokens) is not int:
+                        cache_write_tokens = None
+                    record_execution(
+                        self.project_root,
+                        preview["plan_id"],
+                        job_id=f"job-test-{handoff_id}",
+                        session_id=f"ses-test-{handoff_id}",
+                        model_id=model_id,
+                        state=(
+                            "completed" if result["status"] == "completed" else "failed"
+                        ),
+                        started_at=packet["created_at"],
+                        finished_at=result.get("completed_at") or packet["created_at"],
+                        result_summary="Test fixture: host Worker Manager execution completed.",
+                        input_tokens=input_tokens,
+                        output_tokens=output_tokens,
+                        cache_read_tokens=cache_read_tokens,
+                        cache_write_tokens=cache_write_tokens,
+                    )
+        return super().collect(handoff_id)
 
 
 def _write_test_manuscript_provenance(
