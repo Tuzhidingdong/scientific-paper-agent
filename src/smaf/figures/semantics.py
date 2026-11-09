@@ -149,6 +149,40 @@ class FigureSemanticRegistry:
             used_colours[colour] = entity_id
         return mapping
 
+    def describe(self, entity_ids: list[str]) -> list[dict[str, Any]]:
+        """Return project-relative immutable assignment file references for selected entities."""
+        requested = sorted(set(entity_ids))
+        with self._locked():
+            mapping = self._load_assignments()
+            missing = sorted(set(requested) - set(mapping))
+            if missing:
+                raise FigureSemanticError(
+                    f"semantic colour assignments are missing for entities: {missing}"
+                )
+            result = []
+            for entity_id in requested:
+                record_path = self.records_root / f"{_sha256_text(entity_id)}.json"
+                if record_path.is_symlink() or not record_path.is_file():
+                    raise FigureSemanticError(
+                        f"semantic assignment record is missing or unsafe: {entity_id}"
+                    )
+                record_bytes = record_path.read_bytes()
+                record = json.loads(record_bytes.decode("utf-8"))
+                _validate_assignment(record)
+                if record.get("entity_id") != entity_id:
+                    raise FigureSemanticError(
+                        f"semantic assignment identity mismatch: {entity_id}"
+                    )
+                result.append({
+                    "entity_id": entity_id,
+                    "colour_hex": record["colour_hex"],
+                    "palette_sha256": record["palette_sha256"],
+                    "relative_path": record_path.relative_to(self.project_root).as_posix(),
+                    "sha256": _sha256_bytes(record_bytes),
+                    "size_bytes": len(record_bytes),
+                })
+            return result
+
     def assign(self, entity_ids: list[str]) -> dict[str, str]:
         requested = sorted(set(entity_ids))
         if any(not isinstance(value, str) or not value.strip() for value in requested):
