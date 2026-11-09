@@ -102,7 +102,7 @@ The receipt records the immutable preview hash, author-authorization hash, Job I
 
 A failed/cancelled Worker may terminate before writing a Bridge result file. In that case, record the real host execution receipt with --state failed or --state cancelled. Its Bridge result path and hash are explicitly null; SMAF does not create a fake placeholder result. Actual host-reported usage is retained.
 
-A host-reported completed state requires the Worker to have written a matching completed Bridge result file. A missing file or a result for another handoff/role/lane blocks receipt creation.
+A host-reported completed state requires the Worker to have written a matching Bridge result file, but the Bridge task outcome may be `completed`, `blocked` or `failed`. These are two separate status axes: the former describes whether the host Worker Manager job terminated normally; the latter describes whether the requested task was successfully completed. A failed/cancelled host execution cannot authorize a `completed` Bridge result. A missing file or a result for another handoff/role/lane blocks receipt creation.
 
 If a job is still running, do not record a terminal receipt and do not abandon the in-flight workflow stage. After a failed/cancelled job is confirmed terminal, reconcile or resume the workflow through its normal explicit recovery path; the receipt itself does not complete or collect the Bridge handoff.
 
