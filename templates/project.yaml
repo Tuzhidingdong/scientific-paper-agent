@@ -29,6 +29,7 @@ submission_requires_explicit_author_approval: true
 research_materials: []
 
 scope:
+  analyse_supplied_results: true # Legacy field: interpret existing author-completed results only.
   read_and_interpret_author_supplied_results: true
   conduct_literature_review: true
   write_manuscript: true
