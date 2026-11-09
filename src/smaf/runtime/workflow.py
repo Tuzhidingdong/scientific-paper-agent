@@ -437,7 +437,7 @@ class WorkflowManager:
             }
         worker_execution_summary = {
             "jobs": len(worker_execution_events),
-            "states": {
+            "host_execution_states": {
                 execution_state: sum(
                     1 for event in worker_execution_events
                     if event.get("execution_state") == execution_state
