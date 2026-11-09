@@ -56,7 +56,7 @@ def _worker_evidence(gate_id: str, reference: dict, outcome: str = "EVIDENCE_REC
 def test_all_workflow_gates_have_one_exact_evaluator_mapping(tmp_path: Path) -> None:
     _, manager = _manager(tmp_path)
     manager.gate_evaluators.validate_workflow_registry(manager.registry["workflows"])
-    assert len(manager.gate_evaluators.registry["gates"]) == 42
+    assert len(manager.gate_evaluators.registry["gates"]) == 43
 
 
 def test_worker_evidence_is_recorded_not_scientifically_passed(tmp_path: Path) -> None:
