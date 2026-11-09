@@ -179,7 +179,7 @@ See [the evidence integration contract](docs/structured_manuscript_evidence_inte
 
 
 ### Explicit Worker Manager dispatch and execution receipts
-See [Worker Manager Dispatch and Execution Receipts](docs/worker_manager_dispatch.md) for the no-start preview, explicit author approval, host-only start/wait, pre-collection execution receipt, and actual token usage audit. The `smaf-worker-manager-plan usage --project-root <project>` command aggregates only SHA-256-verified execution receipts and reports cache counters separately.
+See [Worker Manager Dispatch and Execution Receipts](docs/worker_manager_dispatch.md) for the no-start preview, explicit author approval, host-only start/wait, pre-collection execution receipt, and actual token usage audit. The `smaf-worker-manager-plan usage --project-root <project>` command aggregates only SHA-256-verified execution receipts, reports cache counters separately, and summarizes elapsed time/output throughput.
 
 ### Literature source-to-claim review
 See [Literature source-to-claim review](docs/literature_source_review.md) for Worker B's claim-by-claim assessments, immutable Review registration and deterministic re-validation.
