@@ -305,7 +305,7 @@ components:
   - id: figure_semantic_registry
     layer: contracts_and_policies
     type: policy_registry
-    sources: [src/smaf/figures/semantics.py, plans/figure_semantics]
+    sources: [src/smaf/figures/semantics.py, schemas/figure_semantic_assignment.schema.json, plans/figure_semantics]
     status: partial
     owner: python
     decision_authority: deterministic_code
