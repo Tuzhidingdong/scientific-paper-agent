@@ -356,7 +356,7 @@ def _verify_docx_figure_bindings(
     drawing_ns = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
     office_rel_ns = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
     package_rel_ns = "{http://schemas.openxmlformats.org/package/2006/relationships}"
-    figure_pattern = re.compile(r"^\\s*(?:Figure|Fig\\.?)\\s*(\\d+)\\.", re.IGNORECASE)
+    figure_pattern = re.compile(r"^\s*(?:Figure|Fig\.?)\s*(\d+)\.", re.IGNORECASE)
 
     try:
         with zipfile.ZipFile(docx_file) as archive:
@@ -501,7 +501,7 @@ def _verify_docx_figure_bindings(
         expected_caption = json.loads(
             (record_root / f"{expected_id}.json").read_text(encoding="utf-8")
         )["caption"].strip()
-        if re.sub(r"\\s+", " ", actual_caption) != re.sub(r"\\s+", " ", expected_caption):
+        if re.sub(r"\s+", " ", actual_caption) != re.sub(r"\s+", " ", expected_caption):
             raise ManuscriptRecordError(
                 f"Figure {number} DOCX caption differs from immutable FigureRecord {expected_id}"
             )
