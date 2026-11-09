@@ -91,3 +91,115 @@ def test_renderer_refuses_to_overwrite_an_existing_bundle(tmp_path: Path, monkey
 
     with pytest.raises(FileExistsError, match="must be new or empty"):
         rendering.render_docx_to_pages(root, "draft.docx", "rendered/review")
+
+
+def test_render_cli_records_controlled_trigger_rationale(tmp_path: Path, monkeypatch, capsys) -> None:
+    import sys
+
+    from smaf.runtime import workflow as workflow_module
+
+    root = tmp_path / "project"
+    root.mkdir()
+    docx = root / "draft.docx"
+    docx.write_bytes(b"PK\x03\x04fixture-docx")
+
+    captured: dict[str, object] = {}
+
+    class FakeWorkflowManager:
+        def __init__(self, project_root):
+            assert Path(project_root).resolve() == root.resolve()
+
+        def status(self, request_id: str):
+            return {
+                "request_id": request_id,
+                "status": "in_progress",
+                "current_stage": {
+                    "id": rendering.RENDER_STAGE_ID,
+                    "actor": "python",
+                    "mode": "deterministic",
+                },
+            }
+
+        def complete_internal_stage(self, request_id: str, **kwargs):
+            captured["request_id"] = request_id
+            captured.update(kwargs)
+            return {"status": "in_progress"}
+
+    monkeypatch.setattr(workflow_module, "WorkflowManager", FakeWorkflowManager)
+    monkeypatch.setattr(
+        rendering,
+        "render_docx_to_pages",
+        lambda *args, **kwargs: {
+            "report_relative_path": "rendered/batch/draft/render_review.json",
+            "status": "RENDERED_VISUAL_REVIEW_PENDING",
+        },
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "smaf-manuscript-render-review",
+            "--project-root", str(root),
+            "--request-id", "CR-render-cli",
+            "--document", "draft.docx",
+            "--output-dir", "rendered",
+            "--trigger", "author_request",
+            "--trigger", "figure_table_or_caption_change",
+            "--trigger-basis", "The author requested layout review after a table/caption change.",
+        ],
+    )
+
+    assert rendering.render_review_main() == 0
+    assert captured["stage_id"] == rendering.RENDER_STAGE_ID
+    assert captured["gate"] == rendering.RENDER_GATE_ID
+    assert captured["evidence"]["trigger_codes"] == [
+        "author_request",
+        "figure_table_or_caption_change",
+    ]
+    assert captured["evidence"]["trigger_basis"].startswith("The author requested")
+    rendered = json.loads(capsys.readouterr().out)
+    assert rendered["visual_review_status"] == "PENDING"
+
+
+def test_render_cli_refuses_to_run_outside_the_registered_optional_stage(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    import sys
+
+    from smaf.runtime import workflow as workflow_module
+
+    root = tmp_path / "project"
+    root.mkdir()
+    (root / "draft.docx").write_bytes(b"PK\x03\x04fixture-docx")
+
+    class WrongStageWorkflowManager:
+        def __init__(self, project_root):
+            pass
+
+        def status(self, request_id: str):
+            return {
+                "current_stage": {
+                    "id": "author_review",
+                    "actor": "author",
+                    "mode": "author",
+                }
+            }
+
+    monkeypatch.setattr(workflow_module, "WorkflowManager", WrongStageWorkflowManager)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "smaf-manuscript-render-review",
+            "--project-root", str(root),
+            "--request-id", "CR-render-cli-blocked",
+            "--document", "draft.docx",
+            "--output-dir", "rendered",
+            "--trigger", "author_request",
+            "--trigger-basis", "The author requested review.",
+        ],
+    )
+
+    assert rendering.render_review_main() == 2
+    assert "not the current authorized workflow stage" in capsys.readouterr().err
+    assert not (root / "rendered").exists()
