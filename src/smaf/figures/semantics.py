@@ -135,7 +135,7 @@ class FigureSemanticRegistry:
             self.records_root.mkdir(parents=True, exist_ok=True)
             if self.records_root.is_symlink():
                 raise FigureSemanticError("figure semantic records directory must not be a symbolic link")
-            for entity_id, colour in zip(new_ids, available, strict=True):
+            for entity_id, colour in zip(new_ids, available[:len(new_ids)], strict=True):
                 record = {
                     "schema_version": 1,
                     "entity_id": entity_id,
