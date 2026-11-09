@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.org/smaf/schemas/worker_manager_usage_report.schema.json",
   "title": "SMAF verified Worker Manager usage report",
-  "description": "Read-only aggregate of workflow-indexed Worker execution receipts whose receipt, plan, authorization and optional Bridge-result hashes and identities have been verified.",
+  "description": "Read-only aggregate of workflow-indexed Worker executions whose immutable receipt, dispatch plan, author authorization and optional Bridge-result bytes and identities have been verified. Host Worker Manager execution state is deliberately separate from the Bridge task-result outcome.",
   "type": "object",
   "required": [
     "schema_version",
@@ -113,10 +113,12 @@
             "$ref": "#/$defs/performance"
           },
           "host_execution_states": {
-            "$ref": "#/$defs/state_counts"
+            "$ref": "#/$defs/state_counts",
+            "description": "Host Worker Manager terminal states for this Worker role and exact model."
           },
           "bridge_result_outcomes": {
-            "$ref": "#/$defs/bridge_result_outcomes"
+            "$ref": "#/$defs/bridge_result_outcomes",
+            "description": "Bridge task outcomes for this Worker role and exact model."
           },
           "bridge_result_not_written": {
             "type": "integer",
@@ -212,7 +214,8 @@
               "completed",
               "failed",
               "cancelled"
-            ]
+            ],
+            "description": "Actual host Worker Manager terminal state."
           },
           "bridge_result_status": {
             "enum": [
@@ -220,7 +223,8 @@
               "blocked",
               "failed",
               null
-            ]
+            ],
+            "description": "Bridge task outcome; null when this execution produced no Bridge result."
           }
         },
         "additionalProperties": false
@@ -250,10 +254,12 @@
       }
     },
     "host_execution_states": {
-      "$ref": "#/$defs/state_counts"
+      "$ref": "#/$defs/state_counts",
+      "description": "Actual terminal state reported by the host Worker Manager, not the Bridge task outcome."
     },
     "bridge_result_outcomes": {
-      "$ref": "#/$defs/bridge_result_counts"
+      "$ref": "#/$defs/bridge_result_counts",
+      "description": "Task outcome in the Bridge result. not_written counts executions that terminated before writing a result."
     }
   },
   "$defs": {
