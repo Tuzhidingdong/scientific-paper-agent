@@ -324,3 +324,17 @@ def test_project_semantic_registry_fails_closed_when_palette_is_exhausted(tmp_pa
 
     with pytest.raises(FigureSemanticError, match="palette exhausted"):
         registry.assign(["entity-a", "entity-b", "entity-c"])
+
+
+def test_project_semantic_registry_rejects_malformed_assignment_record(tmp_path: Path) -> None:
+    root = tmp_path / "semantic-project"
+    root.mkdir()
+    registry = FigureSemanticRegistry(root, ["#000000", "#E69F00"])
+    registry.assign(["entity-a"])
+    record_path = next((root / "plans/figure_semantics/entities").glob("*.json"))
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    record.pop("host")
+    record_path.write_text(json.dumps(record), encoding="utf-8")
+
+    with pytest.raises(FigureSemanticError, match="violates its schema"):
+        registry.assign(["entity-a"])
