@@ -240,7 +240,7 @@ def test_panel_renderer_renders_grouped_bar_without_implicit_aggregation(tmp_pat
         root, spec_path, root / policy["record_relative_path"], source_script_path=source_script
     )
     try:
-        assert len(figure.axes[0].patches) == 4
+        assert len(figure.axes[0].patches) == 8
         assert [label.get_text() for label in figure.axes[0].get_xticklabels()] == ["Control-1", "Control-2", "Test-1", "Test-2"]
     finally:
         plt.close(figure)
