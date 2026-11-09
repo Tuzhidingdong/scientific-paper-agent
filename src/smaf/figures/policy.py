@@ -315,7 +315,7 @@ def _verify_worker_c_compliance_evidence(
             )
             and isinstance(check.get("official_source_location"), str)
             and bool(check["official_source_location"].strip())
-            and check.get("official_source_url") in source_by_url
+            and check.get("official_source_url") == override["source_url"]
             and check.get("verified_figure_rules", {}).get(rule_name, object()) == rule_value
         ]
         if not matching_checks:
@@ -628,6 +628,22 @@ class FigurePolicyResolver:
                 "handoff_request_sha256": compliance_evidence["request_sha256"],
                 "handoff_result_sha256": compliance_evidence["result_sha256"],
             })
+
+        if total_height > max_height_mm:
+            raise FigurePolicyError(
+                f"UNSATISFIABLE_CONSTRAINTS: deterministic layout height {total_height:g} mm "
+                f"exceeds the applicable maximum {max_height_mm:g} mm"
+            )
+        semantic_entities = {
+            series.get("entity_id") or f"{series['source_artifact_id']}:{series['series_id']}"
+            for panel in figure_spec["panels"]
+            for series in panel.get("series", [])
+        }
+        if len(semantic_entities) > len(palette):
+            raise FigurePolicyError(
+                f"UNSATISFIABLE_CONSTRAINTS: FigureSpec requires {len(semantic_entities)} distinct "
+                f"series colours but the effective palette contains only {len(palette)}"
+            )
 
         resolved_values = {
             "width_profile": profile,
