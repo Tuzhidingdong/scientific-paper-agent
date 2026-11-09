@@ -90,7 +90,7 @@ When the optional render stage completes, the subsequent author-review evidence 
 - Explicitly record that the rendered pages/page images were inspected.
 - Record any layout findings and whether they were corrected, accepted or remain unresolved.
 
-The runtime checks report binding and the explicit review attestation. It does not authenticate the person who typed the decision or independently judge visual quality.
+The author gate additionally re-hashes the report, PDF and every page image against the preflight evidence at the time of author review; changing any bundle byte after preflight blocks the review. The runtime checks report binding and the explicit review attestation. It does not authenticate the person who typed the decision or independently judge visual quality.
 
 When the optional stage is skipped, the existing author-review gate continues to cover the changed scientific content; it does not demand a PDF or page images.
 
