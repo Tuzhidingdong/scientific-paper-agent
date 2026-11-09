@@ -47,9 +47,7 @@ def build_dispatch_preview(
     handoff_id: str,
     *,
     selected_model_id: str,
-    active_model_ids: list[str],
-    model_inventory_sha256: str,
-    model_inventory_inspected_at: str,
+    model_inventory_relative_path: str,
     session_strategy: str,
     session_id: str | None = None,
     parent_session_id: str | None = None,
@@ -60,26 +58,52 @@ def build_dispatch_preview(
         raise NotADirectoryError(root)
     if not isinstance(handoff_id, str) or not handoff_id.startswith("HND-") or not SAFE_ID.fullmatch(handoff_id):
         raise DispatchPreviewError(f"invalid handoff ID: {handoff_id!r}")
+    if (
+        not isinstance(model_inventory_relative_path, str)
+        or not model_inventory_relative_path
+        or Path(model_inventory_relative_path).is_absolute()
+        or ".." in Path(model_inventory_relative_path).parts
+        or chr(92) in model_inventory_relative_path
+    ):
+        raise DispatchPreviewError("model inventory path must be a safe project-relative path")
+    inventory_path = root / model_inventory_relative_path
+    cursor = root
+    for part in Path(model_inventory_relative_path).parts:
+        cursor /= part
+        if cursor.is_symlink():
+            raise DispatchPreviewError("model inventory path must not traverse symlinks")
+    try:
+        inventory_resolved = inventory_path.resolve(strict=True)
+        inventory_resolved.relative_to(root)
+    except (OSError, ValueError) as exc:
+        raise DispatchPreviewError("model inventory file is missing or outside the project") from exc
+    if not inventory_resolved.is_file():
+        raise DispatchPreviewError("model inventory must be a regular file")
+    inventory_bytes = inventory_resolved.read_bytes()
+    try:
+        inventory = json.loads(inventory_bytes)
+    except json.JSONDecodeError as exc:
+        raise DispatchPreviewError("model inventory is not valid JSON") from exc
+    inventory_schema_path = Path(__file__).resolve().parents[3] / "schemas" / "worker_manager_model_inventory.schema.json"
+    try:
+        inventory_schema = json.loads(inventory_schema_path.read_text(encoding="utf-8"))
+        jsonschema.Draft202012Validator(
+            inventory_schema, format_checker=jsonschema.FormatChecker()
+        ).validate(inventory)
+    except jsonschema.ValidationError as exc:
+        raise DispatchPreviewError(f"model inventory violates its schema: {exc.message}") from exc
+    except OSError as exc:
+        raise DispatchPreviewError(f"cannot load model inventory schema: {exc}") from exc
     if not isinstance(selected_model_id, str) or not selected_model_id.strip():
         raise DispatchPreviewError("selected_model_id must be non-empty")
-    if (
-        not isinstance(active_model_ids, list) or not active_model_ids
-        or any(not isinstance(x, str) or not x.strip() for x in active_model_ids)
-        or len(active_model_ids) != len(set(active_model_ids))
-    ):
-        raise DispatchPreviewError("active_model_ids must be a non-empty unique list from opencode_go_inspect")
+    selected_model_id = selected_model_id.strip()
+    active_model_ids = [item["model_id"] for item in inventory["active_models"]]
     if selected_model_id not in active_model_ids:
-        raise DispatchPreviewError(f"selected model {selected_model_id!r} is not in the inspected active-model list")
-    if not isinstance(model_inventory_sha256, str) or not SHA256.fullmatch(model_inventory_sha256):
-        raise DispatchPreviewError("model_inventory_sha256 must be a lowercase SHA-256 digest")
-    if not isinstance(model_inventory_inspected_at, str) or not model_inventory_inspected_at.strip():
-        raise DispatchPreviewError("model_inventory_inspected_at is required")
-    try:
-        inspected = datetime.fromisoformat(model_inventory_inspected_at.replace("Z", "+00:00"))
-    except ValueError as exc:
-        raise DispatchPreviewError("model inventory inspection time must be ISO 8601") from exc
-    if inspected.tzinfo is None:
-        raise DispatchPreviewError("model inventory inspection time must include a timezone")
+        raise DispatchPreviewError(
+            f"selected model {selected_model_id!r} is not in the inspected active-model inventory"
+        )
+    model_inventory_sha256 = _hash(inventory_bytes)
+    inspected = datetime.fromisoformat(inventory["inspected_at"].replace("Z", "+00:00"))
     if session_strategy not in STRATEGIES:
         raise DispatchPreviewError(f"session_strategy must be one of {sorted(STRATEGIES)}")
     if session_strategy == "new" and (session_id or parent_session_id):
@@ -150,6 +174,7 @@ def build_dispatch_preview(
         "model_selection": {
             "selected_model_id": selected_model_id,
             "inventory_source": "opencode_go_inspect",
+            "inventory_relative_path": model_inventory_relative_path,
             "inventory_inspected_at": inspected.isoformat(),
             "inventory_sha256": model_inventory_sha256,
             "active_model_ids": sorted(active_model_ids),
@@ -175,12 +200,13 @@ def build_dispatch_preview(
     _validate(plan)
 
     plans_dir = root / "tasks" / "worker_manager" / "dispatch_plans"
-    plans_dir.mkdir(parents=True, exist_ok=True)
     cursor = root
     for part in Path("tasks/worker_manager/dispatch_plans").parts:
         cursor /= part
-        if cursor.is_symlink():
-            raise DispatchPreviewError("dispatch-plan directory must not traverse symlinks")
+        if cursor.exists() and (cursor.is_symlink() or not cursor.is_dir()):
+            raise DispatchPreviewError("dispatch-plan directory is unsafe")
+        if not cursor.exists():
+            cursor.mkdir()
     plan_path = plans_dir / f"{plan_id}.json"
     with plan_path.open("x", encoding="utf-8", newline="\n") as stream:
         stream.write(json.dumps(plan, ensure_ascii=False, sort_keys=True, indent=2) + "\n")
@@ -213,9 +239,7 @@ def main() -> int:
     preview.add_argument("--project-root", required=True, type=Path)
     preview.add_argument("--handoff-id", required=True)
     preview.add_argument("--model-id", required=True)
-    preview.add_argument("--active-model-id", action="append", required=True)
-    preview.add_argument("--model-inventory-sha256", required=True)
-    preview.add_argument("--model-inventory-inspected-at", required=True)
+    preview.add_argument("--model-inventory-file", required=True)
     preview.add_argument("--session-strategy", required=True, choices=sorted(STRATEGIES))
     preview.add_argument("--session-id")
     preview.add_argument("--parent-session-id")
@@ -224,9 +248,7 @@ def main() -> int:
         result = build_dispatch_preview(
             args.project_root, args.handoff_id,
             selected_model_id=args.model_id,
-            active_model_ids=args.active_model_id,
-            model_inventory_sha256=args.model_inventory_sha256,
-            model_inventory_inspected_at=args.model_inventory_inspected_at,
+            model_inventory_relative_path=args.model_inventory_file,
             session_strategy=args.session_strategy,
             session_id=args.session_id,
             parent_session_id=args.parent_session_id,
