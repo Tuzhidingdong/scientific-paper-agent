@@ -421,6 +421,9 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
 
     effective_policy_id = metadata.get("effective_policy_id")
     effective_policy_sha256 = metadata.get("effective_policy_sha256")
+    figure_spec_path_value = metadata.get("figure_spec_path")
+    figure_spec_sha256 = metadata.get("figure_spec_sha256")
+    semantic_assignments = metadata.get("semantic_assignments")
     if effective_policy_id is not None or effective_policy_sha256 is not None:
         if (
             not isinstance(effective_policy_id, str)
@@ -428,8 +431,87 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
             or not isinstance(effective_policy_sha256, str)
             or not re.fullmatch(r"[a-fA-F0-9]{64}", effective_policy_sha256)
             or not isinstance(metadata.get("effective_policy_path"), str)
+            or not isinstance(figure_spec_path_value, str)
+            or not isinstance(figure_spec_sha256, str)
+            or not re.fullmatch(r"[a-fA-F0-9]{64}", figure_spec_sha256)
+            or not isinstance(semantic_assignments, list)
         ):
-            raise ValueError("effective figure policy provenance must include a policy ID, path and SHA-256")
+            raise ValueError(
+                "structured figure provenance must include policy, FigureSpec and semantic assignment records"
+            )
+        from smaf.figures.policy import _validate
+        from smaf.figures.semantics import _validate_assignment
+
+        cwd = Path.cwd().resolve()
+        spec_relative = Path(figure_spec_path_value)
+        if (
+            spec_relative.is_absolute()
+            or ".." in spec_relative.parts
+            or "\\" in figure_spec_path_value
+        ):
+            raise ValueError("FigureSpec source path must be a safe project-relative path")
+        spec_path = cwd / spec_relative
+        cursor = cwd
+        for part in spec_relative.parts:
+            cursor = cursor / part
+            if cursor.is_symlink():
+                raise ValueError("FigureSpec source path must not traverse symbolic links")
+        spec_path = spec_path.resolve(strict=True)
+        spec_path.relative_to(cwd)
+        if _sha256_file(spec_path) != figure_spec_sha256:
+            raise ValueError("FigureSpec source bytes do not match structured renderer metadata")
+        spec_payload = json.loads(spec_path.read_text(encoding="utf-8"))
+        _validate(spec_payload, "figure_spec.schema.json", "FigureSpec")
+        if spec_payload != metadata["figure_spec"]:
+            raise ValueError("FigureSpec object in renderer metadata differs from the source file")
+
+        required_entities = {
+            series.get("entity_id") or f"{series['source_artifact_id']}:{series['series_id']}"
+            for panel in spec_payload["panels"]
+            for series in panel.get("series", [])
+        }
+        seen_entities: set[str] = set()
+        for assignment in semantic_assignments:
+            if not isinstance(assignment, dict):
+                raise ValueError("semantic assignment metadata must contain objects")
+            relative_value = assignment.get("relative_path")
+            relative = Path(relative_value) if isinstance(relative_value, str) else Path()
+            if (
+                not isinstance(relative_value, str)
+                or relative.is_absolute()
+                or ".." in relative.parts
+                or "\\" in relative_value
+            ):
+                raise ValueError("semantic assignment path must be project-relative")
+            assignment_path = cwd / relative
+            cursor = cwd
+            for part in relative.parts:
+                cursor = cursor / part
+                if cursor.is_symlink():
+                    raise ValueError("semantic assignment path must not traverse symbolic links")
+            assignment_path = assignment_path.resolve(strict=True)
+            assignment_path.relative_to(cwd)
+            assignment_bytes = assignment_path.read_bytes()
+            if (
+                len(assignment_bytes) != assignment.get("size_bytes")
+                or hashlib.sha256(assignment_bytes).hexdigest() != assignment.get("sha256")
+            ):
+                raise ValueError("semantic assignment bytes do not match renderer metadata")
+            record = json.loads(assignment_bytes.decode("utf-8"))
+            _validate_assignment(record)
+            entity_id = assignment.get("entity_id")
+            if (
+                entity_id in seen_entities
+                or record.get("entity_id") != entity_id
+                or record.get("colour_hex") != assignment.get("colour_hex")
+                or record.get("palette_sha256") != assignment.get("palette_sha256")
+            ):
+                raise ValueError("semantic assignment metadata does not match its immutable record")
+            seen_entities.add(entity_id)
+        if seen_entities != required_entities:
+            raise ValueError(
+                "semantic assignment records must cover every and only categorical series entity in the FigureSpec"
+            )
     report = {
         "status": qc_status,
         "profile": profile,
@@ -446,6 +528,9 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
         "source_artifact_ids": artifact_ids,
         "source_hashes": [value.lower() for value in source_hashes],
         "figure_spec": metadata["figure_spec"],
+        "figure_spec_path": figure_spec_path_value,
+        "figure_spec_sha256": figure_spec_sha256,
+        "semantic_assignments": semantic_assignments,
         "source_script": str(source_script),
         "source_script_sha256": _sha256_file(source_script),
         "files": {key: str(file_path) for key, file_path in paths.items()},
