@@ -504,6 +504,7 @@ def search_main() -> int:
     parser.add_argument("--provider", choices=["tavily", "crossref", "openalex"], default="tavily")
     parser.add_argument("--limit", type=int, default=10)
     parser.add_argument("--json", dest="json_path")
+    parser.add_argument("--project-root", help="Persist the search record in this manuscript project.")
     args = parser.parse_args()
     try:
         if args.provider == "tavily":
@@ -512,7 +513,15 @@ def search_main() -> int:
             results = CrossrefClient().search(args.query, rows=args.limit)
         else:
             results = OpenAlexClient().search_works(args.query, per_page=args.limit)
-        rendered = json.dumps({"provider": args.provider, "query": args.query, "results": results}, ensure_ascii=False, indent=2)
+        record = None
+        if args.project_root:
+            from smaf.literature.registry import LiteratureRegistry
+            record = LiteratureRegistry(args.project_root).record_search(
+                provider={"tavily": "Tavily", "crossref": "Crossref", "openalex": "OpenAlex"}[args.provider],
+                query=args.query, results=results,
+                parameters={"limit": args.limit},
+            )
+        rendered = json.dumps({"provider": args.provider, "query": args.query, "results": results, "project_record": record}, ensure_ascii=False, indent=2)
         if args.json_path:
             from pathlib import Path
             Path(args.json_path).write_text(rendered + "\n", encoding="utf-8")
@@ -530,6 +539,7 @@ def verify_main() -> int:
     parser.add_argument("--year", type=int)
     parser.add_argument("--journal")
     parser.add_argument("--first-author")
+    parser.add_argument("--project-root", help="Persist the verification result in this manuscript project.")
     args = parser.parse_args()
     reference: _JSON = {}
     for key in ("doi", "title", "year", "journal"):
@@ -540,7 +550,11 @@ def verify_main() -> int:
         reference["authors"] = [args.first_author]
     try:
         report = ReferenceVerifier().verify(reference).to_dict()
-        print(json.dumps(report, ensure_ascii=False, indent=2))
+        record = None
+        if args.project_root:
+            from smaf.literature.registry import LiteratureRegistry
+            record = LiteratureRegistry(args.project_root).record_reference_audit(verification=report)
+        print(json.dumps({"verification": report, "project_record": record}, ensure_ascii=False, indent=2))
         return 0 if report["verification_status"] == "METADATA_VERIFIED" else 1
     except (ValueError, LiteratureAPIError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
