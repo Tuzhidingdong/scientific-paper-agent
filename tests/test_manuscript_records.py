@@ -558,7 +558,13 @@ def test_direct_figure_record_registration_requires_approved_blueprint(tmp_path:
 
 
 
-def _bind_structured_figure_policy(project: Path, record: dict, *, tamper_policy: bool = False) -> None:
+def _bind_structured_figure_policy(
+    project: Path,
+    record: dict,
+    *,
+    tamper_policy: bool = False,
+    output_formats: list[str] | None = None,
+) -> None:
     import hashlib
     from datetime import datetime, timezone
 
@@ -623,7 +629,11 @@ def _bind_structured_figure_policy(project: Path, record: dict, *, tamper_policy
         "status": "RESOLVED",
         "resolution_outcomes": ["RESOLVED"],
         "figure_id": record["figure_id"],
-        "resolved_values": {"width_mm": 89.0, "categorical_palette": ["#000000"]},
+        "resolved_values": {
+            "width_mm": 89.0,
+            "categorical_palette": ["#000000"],
+            "output_formats": output_formats or ["pdf", "svg", "tif", "png"],
+        },
         "source_verification_state": "NOT_REQUIRED",
         "canonical_input_hashes": {
             "baseline_sha256": baseline_hash,
@@ -709,6 +719,34 @@ def test_structured_figure_record_binds_spec_policy_qc_and_baseline(tmp_path: Pa
     )
     jsonschema.validate(record, figure_schema)
     record_path = project / "data/registry/manuscript_records/figures/FIG-figure-001.json"
+    record_path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    nodes = {item["node_id"]: item for item in graph.list_nodes()}
+    result = verify_registered_manuscript_records(
+        project,
+        node_records=nodes,
+        relevant_node_ids={"FIG-figure-001"},
+        active_edges=graph.list_edges(),
+    )
+    assert result["figure_record_ids_verified"] == ["FIG-figure-001"]
+
+
+def test_structured_figure_record_accepts_policy_limited_pdf_tiff_exports(tmp_path: Path):
+    project, graph, record, _ = _figure_record_fixture(tmp_path)
+    record_path = project / "data/registry/manuscript_records/figures/FIG-figure-001.json"
+    qc_path = project / record["outputs"]["qc_json"]["relative_path"]
+    qc = json.loads(qc_path.read_text(encoding="utf-8"))
+
+    for extension in ("svg", "png"):
+        record["outputs"].pop(extension)
+        qc["files"].pop(extension)
+        qc["output_hashes"].pop(extension)
+
+    qc_path.write_text(json.dumps(qc, ensure_ascii=False, indent=2), encoding="utf-8")
+    qc_bytes = qc_path.read_bytes()
+    record["outputs"]["qc_json"]["sha256"] = hashlib.sha256(qc_bytes).hexdigest()
+    record["outputs"]["qc_json"]["size_bytes"] = len(qc_bytes)
+    _bind_structured_figure_policy(project, record, output_formats=["pdf", "tif"])
     record_path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
 
     nodes = {item["node_id"]: item for item in graph.list_nodes()}
