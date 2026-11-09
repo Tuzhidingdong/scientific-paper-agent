@@ -400,18 +400,27 @@ def test_manuscript_record_cli_verifies_a_registered_figure(tmp_path: Path, monk
 
 
 def test_machine_figure_record_gate_reverifies_registered_figure(tmp_path: Path):
-    from smaf.runtime.gates import GateEvaluatorRegistry
+    from smaf.runtime.gates import GateEvaluationError, GateEvaluatorRegistry
 
     project, _, record, _ = _figure_record_fixture(tmp_path)
     evaluator = GateEvaluatorRegistry(project)
+    evidence = {"verified_figure_record_ids": [record["figure_id"]]}
     result = evaluator.evaluate_machine(
         {"gate": "immutable_figure_record_registration"},
-        {"verified_figure_record_ids": [record["figure_id"]]},
+        evidence,
     )
 
     assert result["outcome"] == "PASS"
     assert result["machine_checks"]["verified_figure_record_ids"] == [record["figure_id"]]
     assert result["machine_checks"]["full_dependency_graph_reconciled"] is True
+
+    changed_export = project / record["outputs"]["tif"]["relative_path"]
+    changed_export.write_bytes(b"tampered after Figure record registration")
+    with pytest.raises(GateEvaluationError, match="immutable Figure record audit failed"):
+        evaluator.evaluate_machine(
+            {"gate": "immutable_figure_record_registration"},
+            evidence,
+        )
 
 
 def test_figure_record_detects_export_tampering(tmp_path: Path):
