@@ -12,6 +12,7 @@ from typing import Any
 try:
     from docx import Document
     from docx.enum.style import WD_STYLE_TYPE
+    from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
@@ -47,7 +48,7 @@ STYLES: dict[str, tuple[Any, ...]] = {
     "SMAF Figure Caption": (12, False, False, WD_ALIGN_PARAGRAPH.LEFT, 6, 6, 0, 0),
     "SMAF Table Caption": (12, False, False, WD_ALIGN_PARAGRAPH.LEFT, 6, 6, 0, 0),
     "SMAF References": (12, False, False, WD_ALIGN_PARAGRAPH.LEFT, 0, 0, -0.5, 0.5),
-    "SMAF Table Text": (12, False, False, WD_ALIGN_PARAGRAPH.LEFT, 0, 0, 0, 0),
+    "SMAF Table Text": (10, False, False, WD_ALIGN_PARAGRAPH.LEFT, 0, 0, 0, 0),
     "SMAF Declarations": (12, False, False, WD_ALIGN_PARAGRAPH.LEFT, 0, 0, 0.5, 0),
 }
 ALLOWED = set(STYLES) | {"Header", "Footer", "Heading 1", "Heading 2", "Heading 3"}
@@ -88,7 +89,7 @@ def _configure_styles(document: Any) -> None:
         size, bold, italic, align, before, after, first, hanging = values
         _set_font(style, size, bold, italic)
         fmt = style.paragraph_format
-        fmt.line_spacing = SINGLE if name in SINGLE_SPACED_STYLES or name == "SMAF Figure Image" else DOUBLE
+        fmt.line_spacing = SINGLE if name in SINGLE_SPACED_STYLES or name in {"SMAF Figure Image", "SMAF Table Text"} else DOUBLE
         fmt.space_before, fmt.space_after = Pt(before), Pt(after)
         fmt.alignment = align
         fmt.left_indent = Inches(hanging) if hanging else Inches(0)
@@ -265,6 +266,36 @@ def _paragraphs(doc: Any):
                 for row in table.rows:
                     for cell in row.cells:
                         yield from cell.paragraphs
+
+
+
+def format_table(table: Any) -> Any:
+    """Apply the neutral GENERAL_BASELINE table layout without changing cell values."""
+    table.style = "Table Grid"
+    for row_index, row in enumerate(table.rows):
+        for cell in row.cells:
+            cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+            for paragraph in cell.paragraphs:
+                paragraph.style = "SMAF Table Text"
+                for run in paragraph.runs:
+                    run.bold = run.bold or row_index == 0
+                    run.font.name = FONT
+                    run.font.size = Pt(10)
+                    run.font.color.rgb = BLACK
+                    r_pr = run._element.get_or_add_rPr()
+                    fonts = r_pr.rFonts
+                    if fonts is None:
+                        fonts = OxmlElement("w:rFonts")
+                        r_pr.insert(0, fonts)
+                    for key in ("ascii", "hAnsi", "eastAsia", "cs"):
+                        fonts.set(qn(f"w:{key}"), FONT)
+    if table.rows:
+        tr_pr = table.rows[0]._tr.get_or_add_trPr()
+        if tr_pr.find(qn("w:tblHeader")) is None:
+            header = OxmlElement("w:tblHeader")
+            header.set(qn("w:val"), "true")
+            tr_pr.append(header)
+    return table
 
 
 def audit_document(path: str | Path) -> dict[str, Any]:
@@ -452,6 +483,24 @@ def audit_document(path: str | Path) -> dict[str, Any]:
                 figure_layout_errors.append(f"Figure {n} is not positioned directly after its first citation paragraph")
     add("Embedded figures are placed after first citation and kept with captions", not figure_layout_errors,
         "; ".join(figure_layout_errors[:20]) or "Embedded figure blocks are structurally placed and page-paired.")
+
+    table_errors = []
+    for table_index, table in enumerate(doc.tables, 1):
+        if table.style is None or table.style.name != "Table Grid":
+            table_errors.append(f"table {table_index}: expected neutral Table Grid style")
+        if not table.rows or not any(cell.text.strip() for cell in table.rows[0].cells):
+            table_errors.append(f"table {table_index}: missing or empty header row")
+        elif table.rows[0]._tr.trPr is None or table.rows[0]._tr.trPr.find(qn("w:tblHeader")) is None:
+            table_errors.append(f"table {table_index}: header row is not marked to repeat across pages")
+        for row in table.rows:
+            for cell in row.cells:
+                if cell.vertical_alignment != WD_CELL_VERTICAL_ALIGNMENT.CENTER:
+                    table_errors.append(f"table {table_index}: cell vertical alignment is not centred")
+                for paragraph in cell.paragraphs:
+                    if paragraph.text.strip() and paragraph.style.name != "SMAF Table Text":
+                        table_errors.append(f"table {table_index}: cell text must use SMAF Table Text")
+    add("Tables use neutral grid, repeatable header and compact cell style", not table_errors,
+        "; ".join(table_errors[:20]) or "All tables match the GENERAL_BASELINE table profile.")
 
     failures = sum(item["status"] == "FAIL" for item in checks)
     return {
