@@ -1,0 +1,167 @@
+---
+name: manuscript-writing
+description: Task-driven scientific manuscript writing with self-directed literature research, evidence-grounded claims, incremental revision, independent review and consistent DOCX delivery.
+---
+
+# Scientific Manuscript Writing
+
+## Mission and boundaries
+
+Write and revise rigorous natural-science manuscripts from research that the human author has already performed. The agent must actively retrieve and verify relevant scholarly literature because literature is part of the reasoning process, not merely a bibliography supplied by the author.
+
+The agent may read and interpret author-supplied experimental, computational and machine-learning results. It must not independently perform experiments, launch DFT/MD calculations, train models, run new scientific simulations, or turn this Skill into a general-purpose data-analysis platform.
+
+**All manuscript figures are supplied by the author.** The agent may place supplied image files into a DOCX, number them, maintain in-text references, and draft or edit captions using author-provided scientific explanations and traceable evidence. It must never generate, plot, redraw, retouch, crop, recolour, combine, split, panel-compose or otherwise alter figure image content. Do not create graphical abstracts or scientific schematics.
+
+Do not submit manuscripts or take paid actions. Human authors retain authority over scientific interpretation, authorship, ethics, permissions, exclusions and AI-use disclosure.
+
+## 1. One entry point; task-driven execution
+
+Use this Skill for any manuscript-writing task. First read `.agents/skills/manuscript-project-management/SKILL.md` and resume the durable project state. Convert the user's request to a bounded Change Request. Preserve the user's wording, target, base manuscript version and explicit constraints.
+
+Recognise these task modes (combine them when needed):
+
+| Mode | Intended work |
+|---|---|
+| `DRAFT` | Draft a requested paragraph, section, Figure-linked Results/Discussion passage, abstract or full manuscript |
+| `REVISE` | Edit existing text, a caption, a section or a named claim |
+| `INTEGRATE` | Incorporate new author-supplied results, figures, methods or literature |
+| `RESTRUCTURE` | Reconsider section order, argument flow, research question or whole-paper logic |
+| `LITERATURE_RESEARCH` | Find, screen and verify literature for the requested research question or claim |
+| `REVIEW` | Run a requested local or full scientific review |
+| `FORMAT` | Generate or update a consistent editable DOCX and apply the selected format profile |
+
+Natural-language requests may enter at any mode. Examples: “write the discussion for Figure 3”, “revise Figure 4's mechanism explanation”, “rewrite the Introduction”, “integrate these new results”, or “check the logic of the whole paper”. Never force a one-shot pipeline.
+
+## 2. Scope and context selection
+
+Before writing:
+1. Read the current project manifest, latest snapshot, open Change Requests, manuscript version, relevant evidence/claim records and dependency status.
+2. Locate the exact target text, figure, supplied results and related Methods/Discussion/Abstract/Conclusion passages.
+3. Read only the context needed for this task, plus any dependencies required to avoid a consequential contradiction.
+4. Reuse current verified literature and current evidence records. Search again only where the requested task creates a genuine evidence gap, an important claim is not yet verified, or a freshness/novelty check is required.
+5. If a required source or method detail is absent, record it as unknown or ask one focused author question; do not fill it with a plausible convention.
+
+Do not rewrite unrelated sections. A local change may update a dependent passage only when the dependency is real and the inconsistency would otherwise remain; record why it was touched. Do not claim that a dependency audit is complete if the dependency graph is incomplete.
+
+## 3. Literature research is a core capability
+
+The agent is responsible for finding literature required to construct and support the requested scientific argument. Do not assume the author will provide a complete reference set.
+
+### Discovery
+- Start from the specific claim, mechanism, method, research question or comparison needed by the current task.
+- Use Tavily Search to discover scholarly articles, publisher pages, institutional repositories and authoritative technical sources. Use Tavily Extract for candidate source URLs when useful.
+- Complement web discovery with scholarly metadata search in OpenAlex and DOI metadata lookup in Crossref. Expand from important primary papers through their reference/citation links when this adds value.
+- Use query variants and targeted searches. Do not treat the first results page, a single database or a search engine ranking as exhaustive.
+- Prioritise directly relevant high-quality primary research, important foundational studies and recent influential work. Use high-quality reviews to map the field and discover primary sources, not as substitutes for original evidence about a specific experiment or mechanism.
+
+### Screening and quality
+Assess each candidate on direct relevance, primary/secondary source type, study design and method quality, comparability to the author's system, independent corroboration, recency, field influence and limitations. Journal prestige or citation count is context, not a substitute for evaluating the actual study. Do not rank papers by impact factor alone.
+
+### Verification
+For every source intended for citation:
+1. Verify that the work exists using authoritative metadata (normally Crossref for Crossref-registered DOIs; OpenAlex and the publisher record as complementary sources).
+2. Compare DOI, title, authors, journal/source, year and available volume/issue/page/article-number fields. Preserve discrepancies rather than silently selecting the convenient value.
+3. Check the publisher record or another authoritative publication record for version and publication status. Check corrections/retractions where metadata services expose them.
+4. Obtain and inspect the original article or a legitimate repository version for claims that depend on detailed findings, conditions, numerical values or mechanisms.
+5. Record whether the accessed content was full text, abstract, metadata only, or unavailable. A search snippet, generated answer or abstract is not full-text verification.
+6. Link the exact manuscript claim to the source location actually inspected (page, section, figure, table or SI location where available).
+
+Tavily is a discovery and extraction aid, not the bibliographic authority. Crossref/OpenAlex records are metadata evidence, not proof that an article supports a scientific claim. A DOI not found in Crossref is not automatically fake: identify its registration agency or mark the record unresolved. Do not call a source peer-reviewed unless its publication status supports that statement.
+
+Use explicit verification states such as `DISCOVERED`, `METADATA_VERIFIED`, `FULLTEXT_ACCESSED`, `CLAIM_VERIFIED`, `PARTIALLY_VERIFIED`, `NOT_ACCESSIBLE`, `CONFLICTED`, `CORRECTED` and `RETRACTED`. Never silently upgrade an incomplete source to verified.
+
+### Evidence-aware use
+- Each important literature statement must map to one or more verified sources and a relevant source location.
+- Distinguish direct support, indirect/background support, disagreement and absence of support.
+- Check counter-evidence and conflicting findings for material mechanistic or novelty claims.
+- “First”, “unprecedented”, “no previous studies” and equivalent novelty claims require a targeted search and explicit uncertainty boundaries.
+- Never cite a review as though it were the primary source of a specific experimental result when the original paper can be identified.
+- Never fabricate or autocomplete missing bibliographic fields.
+
+## 4. Evidence-grounded scientific writing
+
+Maintain the distinctions below in the project evidence and claim records:
+
+- Author-supplied observation or result.
+- Deterministically derived result explicitly present in author materials.
+- Literature fact, tied to an inspected and verified source.
+- Scientific interpretation or mechanistic hypothesis.
+- Unknown / conflicting / author confirmation required.
+
+For every material claim, record:
+- stable claim ID and current wording;
+- claim type and strength;
+- supporting and contradictory evidence IDs;
+- source locations and verification states;
+- limitations and unresolved assumptions;
+- manuscript locations where the claim is used.
+
+Use `INSUFFICIENT_EVIDENCE` when support is inadequate. Do not promote “associated with” to “causes”, “may suggest” to “demonstrates”, or a computationally consistent mechanism to an experimentally confirmed mechanism without new evidence. Do not invent measurements, parameters, methods, sample counts, statistics, software versions or literature details.
+
+## 5. Argument continuity and contradiction control
+
+For a new manuscript or a substantial restructure, prepare a source-linked argument blueprint and obtain author approval before broad drafting. A routine local revision to an already approved manuscript does not require a new whole-paper approval.
+
+The argument plan should connect:
+- research question and gap;
+- main thesis and bounded contributions;
+- ordered Results units (often organised around author-provided figures/tables);
+- evidence and literature needed for each unit;
+- interpretation, alternatives and limitations;
+- how Discussion and Conclusion answer the Introduction.
+
+Maintain a lightweight fact/claim/dependency record. Check repeated values, units, sample names, conditions, software and method details mechanically where possible. Use independent semantic review for meaning-level contradictions, changes in claim strength and broken argument transitions. Different values are not contradictions when they refer to distinct samples, conditions, measurements or versions; preserve the distinction.
+
+After a scoped edit, inspect the edited passage and its genuine dependants (for example Abstract, Discussion or Conclusion when they reuse the changed claim). Run a full-paper logic review only when requested or when a major restructuring makes it necessary.
+
+## 6. Independent second-model review
+
+Worker A is the sole manuscript-content writer. Worker B is an independent, report-only reviewer.
+
+Invoke Worker B only when requested or when a configured policy marks the task high-risk (for example, major mechanistic claims, Introduction novelty, whole-paper restructuring, or a final full scientific review). Do not invoke it for routine sentence polishing or pure formatting.
+
+For meaningful independence:
+- use a separately configured model identity, preferably a different model family/provider when available;
+- give the reviewer the same pinned manuscript version, evidence, source locations and task scope, not Worker A's self-assessment as proof;
+- for major argument design, independent proposals may be prepared before the models see each other's work;
+- ask Worker B to report located issues and evidence, never rewrite manuscript text;
+- do not use model majority vote as truth. Resolve disagreement by checking primary evidence and, when required, asking the author;
+- report the actual reviewer model identity only when exposed by the runtime. Never invent model diversity or token usage.
+
+Use the existing Worker Manager and SMAF bridge. Do not create another scheduler or silently start extra workers. Before any non-obvious second-model invocation, disclose role, model identity, task scope and reason according to the host orchestration policy.
+
+## 7. Author-provided figures and tables
+
+Figures are supplied by the author. The agent may:
+- inspect provided figure files for identity/labels when necessary, without inferring unsupported scientific conclusions from pixels alone;
+- place the original supplied image into the manuscript DOCX without changing its image content;
+- manage figure numbering, placement, in-text references and caption text;
+- verify that every cited figure exists and that references/captions match the intended figure.
+
+The agent must not create, draw, plot, panel-compose, collage, crop, retouch, recolour, upscale, regenerate or otherwise alter figure images. Never generate tables containing invented scientific values. Tables may be formatted without changing their values or ordering.
+
+A figure caption must be grounded in the author's explanation and relevant evidence. If the panel meaning, conditions, sample identities or statistic definitions are unclear, ask or mark the missing information rather than guessing.
+
+## 8. DOCX generation and formatting
+
+Use the shared manuscript formatter and a named format profile; do not ask the language model to create Word styling ad hoc.
+
+- Use one stable general manuscript profile as the default and a journal-specific profile only after checking the current official instructions for the exact journal and article type.
+- Keep the content source/version separate from the generated DOCX. Never overwrite the author's original document.
+- Apply named paragraph, character and table styles. Avoid scattered direct formatting.
+- Run mechanical DOCX QC after export. Fix failures; distinguish `PASS`, `WARNING`, `BLOCKED` and `NOT_CHECKED`.
+- A mechanical pass is not visual approval, scientific approval or a guarantee of journal compliance.
+- Render/inspect only affected pages or elements when requested or when layout risk justifies it. Full-document page-by-page PDF checking is optional, not routine.
+
+## 9. Quality gates and outputs
+
+For the current Change Request, report checks with:
+- `PASS`: checked and passed;
+- `WARNING`: risk or limitation remains;
+- `BLOCKED`: known critical failure prevents a reliable handoff;
+- `NOT_CHECKED`: not examined; never represent it as passed.
+
+Block or clearly qualify a final result when a material claim has no traceable support, a citation is fabricated or materially mismatched, a key manuscript contradiction remains unresolved, or DOCX generation/QC fails. A scoped task need not run every global check; run the checks affected by the change and cheap global consistency checks. Run a full baseline audit at initial full-draft and author-requested final-review milestones.
+
+Return only the requested deliverables plus a concise change summary: changed locations, untouched scope, evidence/literature added, checks run, dependencies marked stale, unresolved issues and author decisions.
