@@ -356,6 +356,7 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
         policy_formats = policy_values.get("output_formats")
         if (
             not isinstance(policy_formats, list)
+            or any(not isinstance(item, str) for item in policy_formats)
             or not {"pdf", "tif"}.issubset(policy_formats)
             or not set(policy_formats).issubset(OUTPUT_FORMATS)
         ):
@@ -396,7 +397,9 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
         else list(OUTPUT_FORMATS)
     )
     if (
-        not requested_formats
+        not isinstance(requested_formats, list)
+        or not requested_formats
+        or any(not isinstance(item, str) for item in requested_formats)
         or len(requested_formats) != len(set(requested_formats))
         or not set(requested_formats).issubset(OUTPUT_FORMATS)
         or not {"pdf", "tif"}.issubset(requested_formats)
@@ -405,6 +408,16 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
             "effective output formats must be a unique supported subset containing PDF and TIFF for mandatory QC"
         )
     paths = {ext: stem.with_suffix(f".{ext}") for ext in requested_formats}
+    stale_outputs = [
+        stem.with_suffix(f".{extension}")
+        for extension in OUTPUT_FORMATS
+        if extension not in requested_formats and stem.with_suffix(f".{extension}").exists()
+    ]
+    if stale_outputs:
+        raise ValueError(
+            "stale output files are present for formats excluded by the effective policy; "
+            f"use a clean output stem or move them first: {stale_outputs}"
+        )
     format_names = {"pdf": "pdf", "svg": "svg", "tif": "tiff", "png": "png"}
     for extension, file_path in paths.items():
         fig.savefig(file_path, format=format_names[extension], dpi=dpi)
