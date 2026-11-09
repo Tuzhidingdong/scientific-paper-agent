@@ -184,7 +184,11 @@
       "pattern": "^[a-f0-9]{64}$"
     },
     "worker_role": {
-      "enum": ["worker_a", "worker_b", "worker_c"]
+      "enum": [
+        "worker_a",
+        "worker_b",
+        "worker_c"
+      ]
     },
     "model_id": {
       "type": "string",
@@ -199,7 +203,11 @@
       "minLength": 1
     },
     "execution_state": {
-      "enum": ["completed", "failed", "cancelled"]
+      "enum": [
+        "completed",
+        "failed",
+        "cancelled"
+      ]
     },
     "token_usage": {
       "type": "object",
@@ -210,13 +218,80 @@
         "cache_write_tokens"
       ],
       "properties": {
-        "input_tokens": {"type": ["integer", "null"], "minimum": 0},
-        "output_tokens": {"type": ["integer", "null"], "minimum": 0},
-        "cache_read_tokens": {"type": ["integer", "null"], "minimum": 0},
-        "cache_write_tokens": {"type": ["integer", "null"], "minimum": 0}
+        "input_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "output_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "cache_read_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "cache_write_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
       },
       "additionalProperties": false
     }
   },
-  "additionalProperties": true
+  "additionalProperties": true,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "worker_execution_recorded"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "required": [
+          "stage_id",
+          "handoff_id",
+          "reason",
+          "plan_id",
+          "plan_sha256",
+          "authorization_id",
+          "authorization_sha256",
+          "receipt_id",
+          "worker_execution_receipt_relative_path",
+          "worker_execution_receipt_sha256",
+          "worker_role",
+          "model_id",
+          "job_id",
+          "session_id",
+          "execution_state",
+          "token_usage"
+        ],
+        "properties": {
+          "actor": {
+            "const": "worker_manager_audit"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  ]
 }
