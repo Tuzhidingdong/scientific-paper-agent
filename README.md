@@ -76,6 +76,9 @@ Install core validation and development tools with python -m pip install -e ".[d
 - smaf-audit-submission — existing submission-package mechanical checks.
 - smaf-figure-qc figure.png figure.tif — PNG/TIFF integrity, resolution, column-width and hash audit. A pass still requires visual review.
 - smaf-docx-template [output.docx] — create the GENERAL_BASELINE Word template.
+- smaf-docx-qc manuscript.docx — audit Word styles, tables and figure placement.
+- smaf-insert-figure — insert a QC-passed figure after its first in-text citation.
+- smaf-docx-template [output.docx] — create the GENERAL_BASELINE Word template.
 - smaf-docx-qc manuscript.docx — mechanically audit Word formatting.
 - smaf-insert-figure — insert a QC-passed figure after its first in-text citation.
 - smaf-bridge prepare|inspect|complete|collect — low-overhead task/result protocol between Antigravity, OpenCode and Workers.
@@ -95,7 +98,7 @@ External readers remain optional and are not installed automatically. The existe
 
 ## Repository layout
 
-- .agents/skills/ — project management, scientific data ingestion, analysis/writing and review skills.
+- .agents/skills/ — project management, scientific data ingestion, manuscript formatting, figure production, analysis/writing and review skills.
 - agents/ — role definitions.
 - workflows/ — request-scoped manuscript project workflow.
 - schemas/ — contracts for project, data, change requests, handoffs, evidence, claims, review, compliance and tool/format registries.
