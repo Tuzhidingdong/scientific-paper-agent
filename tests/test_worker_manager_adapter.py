@@ -419,7 +419,7 @@ def test_failed_worker_without_bridge_result_still_records_real_usage(tmp_path: 
     }
     status = WorkflowManager(root).status(stored["request_id"])
     assert status["worker_execution_summary"]["jobs"] == 1
-    assert status["worker_execution_summary"]["states"]["failed"] == 1
+    assert status["worker_execution_summary"]["host_execution_states"]["failed"] == 1
     usage = build_usage_report(root, request_id=stored["request_id"])
     assert usage["jobs"] == 1
     assert usage["host_execution_states"]["failed"] == 1
