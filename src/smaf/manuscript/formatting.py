@@ -77,6 +77,9 @@ def _set_font(style: Any, size: int, bold: bool, italic: bool) -> None:
 DEFAULT_FORMAT_PROFILE = {
     "profile_version": "1.0",
     "profile_id": "GENERAL_BASELINE",
+    "source_url": None,
+    "source_retrieved_at": None,
+    "article_type": None,
     "columns": 1,
     "line_numbering": True,
     "page_numbering": True,
@@ -118,6 +121,10 @@ def load_format_profile(profile_path: str | Path | None = None) -> dict[str, Any
         raise ValueError("profile_id must be a non-empty string")
     if not isinstance(profile["font_family"], str) or not profile["font_family"].strip():
         raise ValueError("font_family must be a non-empty string")
+    if profile["source_url"] is not None and (not isinstance(profile["source_url"], str) or not profile["source_url"].startswith(("https://", "http://"))):
+        raise ValueError("source_url must be an HTTP(S) official-guide URL")
+    if profile["source_retrieved_at"] is not None and not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", str(profile["source_retrieved_at"])):
+        raise ValueError("source_retrieved_at must use YYYY-MM-DD")
     if profile["columns"] not in {1, 2}:
         raise ValueError("columns must be 1 or 2")
     if not isinstance(profile["line_numbering"], bool) or not isinstance(profile["page_numbering"], bool):
@@ -486,7 +493,7 @@ def audit_document(path: str | Path, profile_path: str | Path | None = None) -> 
         if actual_columns != PROFILE_COLUMNS:
             geometry = False
             geometry_errors.append(f"section {index}: expected {PROFILE_COLUMNS} columns, found {actual_columns}")
-    add(f"Page geometry for {PROFILE_ID}, single column", geometry,
+    add(f"Page geometry and column count for {PROFILE_ID}", geometry,
         "; ".join(geometry_errors) or "All sections match the baseline.")
 
     line_ok, line_errors = True, []
@@ -582,7 +589,7 @@ def audit_document(path: str | Path, profile_path: str | Path | None = None) -> 
                 content_errors.append(f"colour {colour}: {run.text[:25]}")
             if run.font.highlight_color is not None:
                 content_errors.append(f"highlight: {run.text[:25]}")
-            expected_size = FONT_SIZES["title"] if name == "Title" else FONT_SIZES["header_footer"] if name in {"Header", "Footer"} else FONT_SIZES["table"] if name == "SMAF Table Text" else FONT_SIZES["caption"] if name in {"SMAF Figure Caption", "SMAF Table Caption"} else FONT_SIZES["references"] if name == "SMAF References" else FONT_SIZES["body"]
+            expected_size = STYLES[name][0] if name in STYLES else FONT_SIZES["header_footer"]
             if size is not None and abs(size - expected_size) > 0.01:
                 content_errors.append(f"font size {size}: {run.text[:25]}")
         line = para.paragraph_format.line_spacing or para.style.paragraph_format.line_spacing
