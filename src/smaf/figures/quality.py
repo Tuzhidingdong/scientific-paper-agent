@@ -343,6 +343,21 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
     """Validate and export PDF, SVG, TIFF and PNG with hashes and font audit."""
     from PIL import Image
 
+    policy_values = metadata.get("effective_policy_values")
+    if policy_values is not None:
+        if not isinstance(policy_values, dict):
+            raise ValueError("effective_policy_values must be an object")
+        policy_dpi = policy_values.get("raster_dpi")
+        if not isinstance(policy_dpi, int) or isinstance(policy_dpi, bool):
+            raise ValueError("effective figure policy must provide an integer raster_dpi")
+        if dpi != DEFAULT_RASTER_DPI and dpi != policy_dpi:
+            raise ValueError("explicit export DPI conflicts with the effective figure policy")
+        dpi = policy_dpi
+        policy_formats = policy_values.get("output_formats")
+        if not isinstance(policy_formats, list) or tuple(policy_formats) != OUTPUT_FORMATS:
+            raise ValueError(
+                "effective figure policy output_formats do not match the current deterministic exporter contract"
+            )
     errors = validate_figure(fig, profile, allow_title=allow_title)
     if errors:
         raise ValueError(json.dumps({"status": "FAIL", "errors": errors}, ensure_ascii=False))
