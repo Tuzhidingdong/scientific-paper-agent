@@ -3,33 +3,176 @@
   "$id": "https://example.org/smaf/schemas/evidence_record.schema.json",
   "title": "SMAF Evidence Record",
   "type": "object",
-  "required": ["evidence_id", "evidence_type", "description", "source", "verification_status"],
+  "required": [
+    "evidence_id",
+    "evidence_type",
+    "description",
+    "source",
+    "verification_status"
+  ],
   "properties": {
-    "evidence_id": {"type": "string", "pattern": "^EVD-[A-Za-z0-9._-]+$"},
-    "evidence_type": {"enum": ["supplied_data", "derived_analysis", "computational_output", "ml_output", "literature", "author_statement", "interpretation"]},
-    "description": {"type": "string", "minLength": 1},
+    "evidence_id": {
+      "type": "string",
+      "pattern": "^EVD-[A-Za-z0-9._-]+$"
+    },
+    "evidence_type": {
+      "enum": [
+        "supplied_data",
+        "derived_analysis",
+        "computational_output",
+        "ml_output",
+        "literature",
+        "author_statement",
+        "interpretation"
+      ]
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
     "source": {
       "type": "object",
-      "required": ["path_or_identifier"],
+      "required": [
+        "path_or_identifier"
+      ],
       "properties": {
-        "path_or_identifier": {"type": "string"},
-        "doi": {"type": "string"},
-        "url": {"type": "string", "format": "uri"},
-        "page": {"type": ["string", "integer"]},
-        "figure": {"type": "string"},
-        "table": {"type": "string"},
-        "supporting_information_location": {"type": "string"},
-        "sha256": {"type": "string", "pattern": "^[a-fA-F0-9]{64}$"}
+        "path_or_identifier": {
+          "type": "string"
+        },
+        "doi": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "page": {
+          "type": [
+            "string",
+            "integer"
+          ]
+        },
+        "figure": {
+          "type": "string"
+        },
+        "table": {
+          "type": "string"
+        },
+        "supporting_information_location": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        }
       },
       "additionalProperties": false
     },
-    "extraction_or_analysis_method": {"type": "string"},
-    "units": {"type": "string"},
-    "conditions": {"type": "object"},
-    "limitations": {"type": "array", "items": {"type": "string"}},
-    "verification_status": {"enum": ["verified", "partially_verified", "unverified", "not_applicable"]},
-    "verified_by": {"type": "string"},
-    "verified_at": {"type": "string", "format": "date-time"}
+    "extraction_or_analysis_method": {
+      "type": "string"
+    },
+    "units": {
+      "type": "string"
+    },
+    "conditions": {
+      "type": "object"
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "verification_status": {
+      "enum": [
+        "verified",
+        "partially_verified",
+        "unverified",
+        "not_applicable"
+      ]
+    },
+    "verified_by": {
+      "type": "string"
+    },
+    "verified_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "literature_source_id": {
+      "type": "string",
+      "pattern": "^LREF-[A-Za-z0-9._-]+$"
+    },
+    "source_access_level": {
+      "enum": [
+        "full_text",
+        "abstract",
+        "metadata_only",
+        "search_snippet",
+        "author_supplied_copy",
+        "unavailable"
+      ]
+    },
+    "publication_status": {
+      "enum": [
+        "published",
+        "accepted",
+        "preprint",
+        "corrected",
+        "retracted",
+        "expression_of_concern",
+        "unknown"
+      ]
+    },
+    "metadata_verification_status": {
+      "enum": [
+        "verified",
+        "mismatch",
+        "crossref_not_found",
+        "openalex_only",
+        "not_checked",
+        "conflicted"
+      ]
+    },
+    "source_locator": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": [
+            "string",
+            "integer"
+          ]
+        },
+        "section": {
+          "type": "string"
+        },
+        "paragraph_or_heading": {
+          "type": "string"
+        },
+        "figure": {
+          "type": "string"
+        },
+        "table": {
+          "type": "string"
+        },
+        "supporting_information_location": {
+          "type": "string"
+        },
+        "quote_or_passage_hash": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "claim_support_type": {
+      "enum": [
+        "direct",
+        "indirect",
+        "contextual",
+        "contradictory",
+        "not_assessed"
+      ]
+    }
   },
   "additionalProperties": false
 }
