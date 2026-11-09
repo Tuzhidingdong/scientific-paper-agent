@@ -1,4 +1,4 @@
-registry_version: "1.7"
+registry_version: "1.8"
 authority: design_time_static
 change_policy: human_maintained_only
 purpose: >-
@@ -68,7 +68,7 @@ profiles:
     implementation: evaluate_docx_render_review
     allowed_actors: [python]
     allowed_modes: [deterministic]
-    required_fields: [verified_render_review_reports]
+    required_fields: [verified_render_review_reports, trigger_codes, trigger_basis]
     path_fields: [verified_render_review_reports]
     required_path_suffixes:
       verified_render_review_reports: [.json]
