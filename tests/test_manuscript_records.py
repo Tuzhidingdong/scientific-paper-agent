@@ -382,29 +382,7 @@ def test_manuscript_record_cli_verifies_a_registered_figure(tmp_path: Path, monk
 
     from smaf.project.records import main as record_main
 
-    project, graph, record, _ = _figure_record_fixture(tmp_path)
-    event_root = project / "data" / "registry" / "manuscript_records" / "events"
-    registration_events = [
-        json.loads(path.read_text(encoding="utf-8"))
-        for path in event_root.glob("EVT-*.json")
-    ]
-    figure_event = next(
-        item for item in registration_events
-        if item.get("record_type") == "figure" and item.get("record_id") == record["figure_id"]
-    )
-    request_id = figure_event["change_request_id"]
-    graph.add_edge(
-        record["source_artifact_ids"][0],
-        record["figure_id"],
-        edge_type="derived_from",
-        change_request_id=request_id,
-    )
-    graph.add_edge(
-        record["claim_ids"][0],
-        record["figure_id"],
-        edge_type="illustrates",
-        change_request_id=request_id,
-    )
+    project, _, record, _ = _figure_record_fixture(tmp_path)
     monkeypatch.setattr(
         sys,
         "argv",
@@ -419,6 +397,21 @@ def test_manuscript_record_cli_verifies_a_registered_figure(tmp_path: Path, monk
     )
 
     assert record_main() == 0
+
+
+def test_machine_figure_record_gate_reverifies_registered_figure(tmp_path: Path):
+    from smaf.runtime.gates import GateEvaluatorRegistry
+
+    project, _, record, _ = _figure_record_fixture(tmp_path)
+    evaluator = GateEvaluatorRegistry(project)
+    result = evaluator.evaluate_machine(
+        {"gate": "immutable_figure_record_registration"},
+        {"verified_figure_record_ids": [record["figure_id"]]},
+    )
+
+    assert result["outcome"] == "PASS"
+    assert result["machine_checks"]["verified_figure_record_ids"] == [record["figure_id"]]
+    assert result["machine_checks"]["full_dependency_graph_reconciled"] is True
 
 
 def test_figure_record_detects_export_tampering(tmp_path: Path):
