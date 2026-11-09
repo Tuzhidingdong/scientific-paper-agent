@@ -141,6 +141,39 @@ def export_figure(
     report = audit_figure(
         png_path, tiff_path, minimum_dpi=dpi, target_width_mm=width_mm
     )
+    # Raster pixels cannot prove typography. Inspect the Matplotlib source artists
+    # before export so a wrong font/size cannot pass merely because the TIFF is sharp.
+    from matplotlib.text import Text
+    text_artists = [artist for artist in figure.findobj(match=Text) if artist.get_text().strip()]
+    font_errors, colour_warnings = [], []
+    for artist in text_artists:
+        family = [name.lower() for name in artist.get_fontfamily()]
+        if "arial" not in family:
+            font_errors.append(f"{artist.get_text()[:40]!r}: font family {artist.get_fontfamily()}")
+        if abs(float(artist.get_fontsize()) - 7.0) > 0.01:
+            font_errors.append(f"{artist.get_text()[:40]!r}: {artist.get_fontsize():g} pt (expected 7 pt)")
+        try:
+            from matplotlib.colors import to_rgba
+            rgba = to_rgba(artist.get_color())
+            if rgba[:3] != (0.0, 0.0, 0.0):
+                colour_warnings.append(f"{artist.get_text()[:40]!r}: colour {artist.get_color()}")
+        except (TypeError, ValueError):
+            colour_warnings.append(f"{artist.get_text()[:40]!r}: unparsed colour {artist.get_color()}")
+    report["checks"].append({
+        "check": "Matplotlib source typography (Arial, 7 pt)",
+        "status": "FAIL" if font_errors else "PASS",
+        "detail": "; ".join(font_errors[:20]) if font_errors else f"All {len(text_artists)} non-empty text artists use Arial 7 pt.",
+    })
+    report["checks"].append({
+        "check": "Matplotlib source text colour",
+        "status": "WARN" if colour_warnings else "PASS",
+        "detail": "; ".join(colour_warnings[:20]) if colour_warnings else "All non-empty text artists are black.",
+    })
+    failures = sum(item["status"] == "FAIL" for item in report["checks"])
+    warnings = sum(item["status"] == "WARN" for item in report["checks"])
+    report["status"] = "FAIL" if failures else "PASS_WITH_VISUAL_REVIEW"
+    report["summary"] = {"passed": len(report["checks"]) - failures - warnings,
+                         "failed": failures, "warnings": warnings}
     report["export"] = {
         "requested_width_mm": width_mm,
         "minimum_dpi": dpi,
