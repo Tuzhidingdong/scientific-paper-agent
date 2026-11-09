@@ -203,3 +203,51 @@ def test_render_cli_refuses_to_run_outside_the_registered_optional_stage(
     assert rendering.render_review_main() == 2
     assert "not the current authorized workflow stage" in capsys.readouterr().err
     assert not (root / "rendered").exists()
+
+
+def test_render_cli_rejects_blank_trigger_basis_before_rendering(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    import sys
+
+    from smaf.runtime import workflow as workflow_module
+
+    root = tmp_path / "project"
+    root.mkdir()
+    (root / "draft.docx").write_bytes(b"PK\x03\x04fixture-docx")
+
+    class AuthorizedWorkflowManager:
+        def __init__(self, project_root):
+            pass
+
+        def status(self, request_id: str):
+            return {
+                "current_stage": {
+                    "id": rendering.RENDER_STAGE_ID,
+                    "actor": "python",
+                    "mode": "deterministic",
+                }
+            }
+
+    def unexpected_render(*args, **kwargs):
+        raise AssertionError("renderer must not start when the scheduling basis is blank")
+
+    monkeypatch.setattr(workflow_module, "WorkflowManager", AuthorizedWorkflowManager)
+    monkeypatch.setattr(rendering, "render_docx_to_pages", unexpected_render)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "smaf-manuscript-render-review",
+            "--project-root", str(root),
+            "--request-id", "CR-render-cli-empty-basis",
+            "--document", "draft.docx",
+            "--output-dir", "rendered",
+            "--trigger", "author_request",
+            "--trigger-basis", "   ",
+        ],
+    )
+
+    assert rendering.render_review_main() == 2
+    assert "trigger-basis must contain 1–2000" in capsys.readouterr().err
+    assert not (root / "rendered").exists()
