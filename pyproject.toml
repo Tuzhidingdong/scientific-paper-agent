@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "scientific-paper-agent"
-version = "0.6.0"
+version = "0.7.0"
 description = "Iterative, evidence-governed scientific manuscript project framework"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -14,9 +14,14 @@ dependencies = []
 [project.optional-dependencies]
 validation = ["jsonschema>=4.20", "PyYAML>=6.0"]
 dev = ["pytest>=8.0", "ruff>=0.6"]
+manuscript = ["python-docx>=1.1", "Pillow>=10.0"]
 
 [project.scripts]
 smaf-audit-submission = "smaf.audit_submission:main"
+smaf-figure-qc = "smaf.figures.quality:main"
+smaf-docx-template = "smaf.manuscript.formatting:template_main"
+smaf-docx-qc = "smaf.manuscript.formatting:qc_main"
+smaf-insert-figure = "smaf.manuscript.formatting:insert_figure_main"
 smaf-inventory = "smaf.ingestion.inventory:main"
 smaf-register-data = "smaf.project.registry:register_main"
 smaf-data-decide = "smaf.project.registry:decide_main"
