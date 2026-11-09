@@ -85,6 +85,7 @@ Tavily is optional for runtime calls but requires TAVILY_API_KEY. CROSSREF_MAILT
 - smaf-register-data, smaf-data-status, smaf-data-decide — preserve and govern author-supplied files.
 - smaf-bridge — bounded, hash-verified task/result packets through the existing worker runtime.
 - smaf-literature-search — Tavily, Crossref or OpenAlex discovery; optionally persist results to a manuscript project.
+- smaf-literature-extract — extract selected publisher/repository URLs with Tavily; preserve partial extraction failures.
 - smaf-reference-verify — compare a supplied citation with Crossref/OpenAlex metadata; optionally persist the audit.
 - smaf-docx-template — create a new DOCX from the general or a custom JSON format profile.
 - smaf-docx-qc — audit a DOCX against the selected profile.
@@ -93,6 +94,7 @@ Tavily is optional for runtime calls but requires TAVILY_API_KEY. CROSSREF_MAILT
 Examples:
 
     smaf-literature-search "zinc battery electrolyte additive interface" --provider tavily --limit 10
+    smaf-literature-extract "https://publisher.example/article" --project-root "E:\\Research\\Paper1" --request-id CR-001
     smaf-reference-verify --doi "10.xxxx/example" --title "Article title" --year 2024 --project-root "E:\Research\Paper1"
     smaf-docx-template "E:\Research\Paper1\manuscript.docx"
     smaf-docx-qc "E:\Research\Paper1\manuscript.docx"
