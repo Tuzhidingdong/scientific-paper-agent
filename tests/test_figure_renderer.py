@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt
 import pytest
 
 from smaf.figures.policy import FigurePolicyResolver
-from smaf.figures.renderer import FigureRenderError, render_figure_content
+from smaf.figures.renderer import FigureRenderError, _write_runner_script, render_figure_content
 from smaf.figures.semantics import FigureSemanticError, FigureSemanticRegistry
 from smaf.project.blueprint import BlueprintManager
 from smaf.project.registry import DataRegistry
@@ -272,6 +272,25 @@ def test_panel_renderer_renders_heatmap_with_shared_colourbar(tmp_path: Path) ->
         assert figure.axes[1].get_ylabel() == "Value"
     finally:
         plt.close(figure)
+
+
+def test_generated_figure_runner_loads_style_before_render_and_uses_audited_export(tmp_path: Path) -> None:
+    root, artifact, _ = _project_with_render_data(tmp_path)
+    spec_path, policy = _persist_spec_and_policy(root, _line_spec(artifact["artifact_id"]))
+    policy_path = root / policy["record_relative_path"]
+    output_stem = root / "figures" / "Figure_1"
+
+    script_path = _write_runner_script(root, spec_path, policy_path, output_stem)
+    source = script_path.read_text(encoding="utf-8")
+    compile(source, str(script_path), "exec")
+
+    assert source.index('plt.style.use("styles/smaf_publication.mplstyle")') < source.index(
+        "render_figure_content("
+    )
+    assert "from smaf.figures.quality import export_figure" in source
+    assert "export_figure(" in source
+    assert ".savefig(" not in source
+    assert "POLICY_RECORD_PATH" in source
 
 
 def test_renderer_rejects_source_bytes_changed_after_blueprint_approval(tmp_path: Path) -> None:
