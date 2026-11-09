@@ -203,6 +203,9 @@
             "lawful_fulltext_cache",
             "no_fulltext_cache"
           ]
+        },
+        "claim_reference_links": {
+          "type": "string"
         }
       },
       "additionalProperties": false
