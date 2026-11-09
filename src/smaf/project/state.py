@@ -130,6 +130,19 @@ class ProjectState:
                 digest.update(_sha256(path).encode("ascii"))
         return {**counts, "sha256": digest.hexdigest()}
 
+    def _literature_registry_fingerprint(self) -> dict[str, Any]:
+        root = self.project_root / "literature"
+        counts: dict[str, int] = {}
+        digest = hashlib.sha256()
+        for label in ("searches", "references"):
+            folder = root / label
+            files = sorted(folder.glob("*.json")) if folder.is_dir() else []
+            counts[label] = len(files)
+            for path in files:
+                digest.update(path.name.encode("utf-8"))
+                digest.update(_sha256(path).encode("ascii"))
+        return {**counts, "sha256": digest.hexdigest()}
+
     def create_snapshot(
         self,
         *,
@@ -177,10 +190,11 @@ class ProjectState:
             "change_request_count_before_snapshot": request_count,
             "dependency_graph": self._dependency_fingerprint(),
             "data_registry": self._data_registry_fingerprint(),
+            "literature_registry": self._literature_registry_fingerprint(),
             "note": note,
             "snapshot_scope": (
                 "manifest hash, explicitly supplied manuscript-file hashes, registered artifact IDs, "
-                "data-registry fingerprint and dependency-log fingerprint"
+                "data-registry, literature-registry and dependency-log fingerprints"
             ),
         }
         _write_json_new(self.snapshots_root / f"{snapshot['snapshot_id']}.json", snapshot)
