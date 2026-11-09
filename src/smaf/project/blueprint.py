@@ -32,6 +32,7 @@ WRITING_TASK_TYPES = {
     "update_figure_table",
     "update_claims",
     "integrate_changes",
+    "restructure_manuscript",
 }
 
 
