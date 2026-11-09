@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.org/smaf/schemas/worker_manager_execution_receipt.schema.json",
   "title": "SMAF Worker Manager execution receipt",
-  "description": "Append-only receipt of an actual completed Worker Manager job. Token counters are recorded only when the host reports actual values.",
+  "description": "Append-only receipt of a terminal Worker Manager job. Token counters are recorded only when the host reports actual values. A Bridge result hash is required for completed jobs; failed/cancelled jobs may have no Bridge result if the Worker terminated before writing one.",
   "type": "object",
   "required": [
     "schema_version",
@@ -177,11 +177,17 @@
       "additionalProperties": false
     },
     "handoff_result_relative_path": {
-      "type": "string",
+      "type": [
+        "string",
+        "null"
+      ],
       "pattern": "^tasks/handoffs/results/HND-[A-Za-z0-9._-]+\\.json$"
     },
     "handoff_result_sha256": {
-      "type": "string",
+      "type": [
+        "string",
+        "null"
+      ],
       "pattern": "^[a-f0-9]{64}$"
     }
   },
@@ -241,6 +247,68 @@
           "parent_session_id": {
             "type": "string",
             "minLength": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "completed"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "handoff_result_relative_path": {
+            "type": "string",
+            "pattern": "^tasks/handoffs/results/HND-[A-Za-z0-9._-]+\\.json$"
+          },
+          "handoff_result_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "handoff_result_relative_path": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "handoff_result_relative_path"
+        ]
+      },
+      "then": {
+        "properties": {
+          "handoff_result_sha256": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "handoff_result_sha256": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "handoff_result_sha256"
+        ]
+      },
+      "then": {
+        "properties": {
+          "handoff_result_relative_path": {
+            "type": "null"
           }
         }
       }
