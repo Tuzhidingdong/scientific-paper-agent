@@ -87,6 +87,62 @@ def audit_figure(png_path: str | Path, tiff_path: str | Path, *,
     }
 
 
+
+def export_figure(
+    figure: Any,
+    output_stem: str | Path,
+    *,
+    width_mm: float = 183.0,
+    dpi: int = 300,
+    force: bool = False,
+) -> dict[str, Any]:
+    """Export a Matplotlib Figure as matched PNG/TIFF and write its QC report.
+
+    The figure's aspect ratio is preserved while its final physical width is
+    set explicitly. No tight bounding-box crop or upscaling is applied.
+    """
+    try:
+        import matplotlib.pyplot as plt  # noqa: F401
+    except ImportError as exc:
+        raise ImportError('Install plotting support with: pip install -e ".[figures]"') from exc
+    if dpi < 1 or width_mm <= 0:
+        raise ValueError("dpi and width_mm must be positive.")
+    stem = Path(output_stem).expanduser().resolve()
+    stem.parent.mkdir(parents=True, exist_ok=True)
+    png_path = stem.with_suffix(".png")
+    tiff_path = stem.with_suffix(".tif")
+    report_path = stem.with_name(stem.name + ".figure-qc.json")
+    targets = (png_path, tiff_path, report_path)
+    existing = [str(path) for path in targets if path.exists()]
+    if existing and not force:
+        raise FileExistsError("Refusing to overwrite existing figure outputs: " + ", ".join(existing))
+
+    original_size = tuple(float(value) for value in figure.get_size_inches())
+    if original_size[0] <= 0 or original_size[1] <= 0:
+        raise ValueError("Matplotlib figure has an invalid physical size.")
+    target_size = (width_mm / 25.4, original_size[1] * width_mm / 25.4 / original_size[0])
+    figure.set_size_inches(*target_size, forward=True)
+    try:
+        figure.savefig(png_path, format="png", dpi=dpi, facecolor="white", edgecolor="white")
+        figure.savefig(tiff_path, format="tiff", dpi=dpi, facecolor="white", edgecolor="white")
+    finally:
+        figure.set_size_inches(*original_size, forward=True)
+
+    report = audit_figure(png_path, tiff_path, minimum_dpi=dpi,
+                          one_column_mm=89.0, three_column_mm=183.0)
+    report["export"] = {
+        "requested_width_mm": width_mm,
+        "dpi": dpi,
+        "aspect_ratio_preserved": True,
+        "bbox_inches": None,
+        "source_figure_size_inches": list(original_size),
+        "exported_size_inches": list(target_size),
+    }
+    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    report["report_path"] = str(report_path)
+    return report
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Audit a PNG/TIFF scientific figure export pair.")
     parser.add_argument("png")
