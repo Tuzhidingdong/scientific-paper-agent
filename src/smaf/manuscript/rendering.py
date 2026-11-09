@@ -16,7 +16,6 @@ import sys
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
 
 
 REPORT_SCHEMA_VERSION = "1.0"
@@ -82,8 +81,10 @@ def _version(executable: str, args: list[str], *, timeout: int) -> str:
         )
     except (OSError, subprocess.TimeoutExpired):
         return "unavailable"
+    if result.returncode != 0:
+        return "unavailable"
     value = (result.stdout or result.stderr).strip().splitlines()
-    return value[0][:240] if value else "version not reported"
+    return value[0][:240] if value else "unavailable"
 
 
 def _create_output_directory(root: Path, relative: str) -> Path:
@@ -307,22 +308,31 @@ def render_review_main() -> int:
                 f"current stage is {stage.get('id') if isinstance(stage, dict) else None!r}"
             )
         reports = []
+        project_root = Path(args.project_root).expanduser().resolve()
         output_root = Path(args.output_dir)
+        render_batch_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        seen_documents: set[str] = set()
         for document_relative in args.document:
+            normalized_document = document_relative.replace(chr(92), "/")
             source = _safe_relative_path(
-                Path(args.project_root).expanduser().resolve(),
-                document_relative,
+                project_root,
+                normalized_document,
                 must_exist=True,
             )
+            source_relative = source.relative_to(project_root).as_posix()
+            if source_relative in seen_documents:
+                raise ValueError(f"duplicate DOCX in render request: {source_relative}")
+            seen_documents.add(source_relative)
             document_hash = _sha256(source)[:10]
             directory = (
-                output_root / f"{source.stem}-{document_hash}"
+                output_root / render_batch_id / f"{source.stem}-{document_hash}"
             ).as_posix()
             receipt = render_docx_to_pages(
-                args.project_root, document_relative, directory,
+                project_root, source_relative, directory,
                 dpi=args.dpi, timeout_seconds=args.timeout_seconds,
             )
             reports.append(receipt["report_relative_path"])
+
 
         manager.complete_internal_stage(
             args.request_id,
