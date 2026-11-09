@@ -488,13 +488,43 @@ class ReferenceVerifier:
                 )
         expected_authors = supplied.get("authors") or []
         actual_authors = metadata.get("authors") or []
+
+        def surname(value: Any) -> str:
+            name = str(value or "").strip()
+            if "," in name:
+                return _normalise_space(name.split(",", 1)[0]).split(" ")[-1]
+            parts = _normalise_space(name).split()
+            return parts[-1] if parts else ""
+
         if expected_authors and actual_authors:
-            first_expected = _normalise_space(str(expected_authors[0])).split(" ")
-            first_actual = _normalise_space(str(actual_authors[0])).split(" ")
-            if first_expected[-1] != first_actual[-1]:
+            if surname(expected_authors[0]) != surname(actual_authors[0]):
                 discrepancies.append(
                     f"first-author surname mismatch: supplied={expected_authors[0]!r}; registry={actual_authors[0]!r}"
                 )
+            if supplied.get("authors_complete") is True:
+                expected_surnames = [surname(item) for item in expected_authors]
+                actual_surnames = [surname(item) for item in actual_authors]
+                if expected_surnames != actual_surnames:
+                    discrepancies.append(
+                        "author order/list mismatch: supplied surnames do not match registry order"
+                    )
+
+        for field in ("volume", "issue", "page", "article_number"):
+            expected_value = supplied.get(field)
+            actual_value = metadata.get(field)
+            if expected_value not in (None, "") and actual_value not in (None, ""):
+                expected_clean = _normalise_space(str(expected_value)).replace("–", "-")
+                actual_clean = _normalise_space(str(actual_value)).replace("–", "-")
+                if expected_clean != actual_clean:
+                    discrepancies.append(
+                        f"{field} mismatch: supplied={expected_value!r}; registry={actual_value!r}"
+                    )
+        expected_type = supplied.get("publication_type")
+        actual_type = metadata.get("type")
+        if expected_type and actual_type and _normalise_space(str(expected_type)) != _normalise_space(str(actual_type)):
+            discrepancies.append(
+                f"publication type mismatch: supplied={expected_type!r}; registry={actual_type!r}"
+            )
         return discrepancies
 
 
@@ -527,6 +557,38 @@ def search_main() -> int:
             Path(args.json_path).write_text(rendered + "\n", encoding="utf-8")
         print(rendered)
         return 0
+    except (ValueError, LiteratureAPIError, OSError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+
+
+
+def extract_main() -> int:
+    parser = argparse.ArgumentParser(description="Extract accessible scholarly/publisher pages with Tavily.")
+    parser.add_argument("urls", nargs="+", help="One to twenty HTTP(S) source URLs.")
+    parser.add_argument("--query", help="Focused extraction query, if useful.")
+    parser.add_argument("--json", dest="json_path")
+    parser.add_argument("--project-root", help="Persist extraction results and failures in a manuscript project.")
+    args = parser.parse_args()
+    try:
+        result = TavilyClient().extract(args.urls, query=args.query)
+        record = None
+        if args.project_root:
+            from smaf.literature.registry import LiteratureRegistry
+            failed = result.get("failed_results") or []
+            record = LiteratureRegistry(args.project_root).record_search(
+                provider="Tavily",
+                query=args.query or "Extract source URLs: " + "; ".join(args.urls),
+                results=result.get("results") or [],
+                request_id=result.get("request_id"),
+                parameters={"operation": "extract", "urls": args.urls, "failed_results": failed},
+            )
+        rendered = json.dumps({"extraction": result, "project_record": record}, ensure_ascii=False, indent=2)
+        if args.json_path:
+            from pathlib import Path
+            Path(args.json_path).write_text(rendered + "\n", encoding="utf-8")
+        print(rendered)
+        return 0 if not result.get("failed_results") else 1
     except (ValueError, LiteratureAPIError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
