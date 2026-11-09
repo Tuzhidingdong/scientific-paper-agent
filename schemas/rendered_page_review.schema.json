@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/rendered_page_review.schema.json",
+  "title": "SMAF Rendered Page Review Bundle",
+  "description": "Hash-bound output of an opt-in DOCX-to-PDF/page-image capture. A rendered bundle is not a visual approval.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "status",
+    "created_at",
+    "source_document",
+    "pdf",
+    "rendered_pages",
+    "render_tools",
+    "visual_review"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "status": {
+      "const": "RENDERED_VISUAL_REVIEW_PENDING"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source_document": {
+      "$ref": "#/$defs/file_reference"
+    },
+    "pdf": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/file_reference"
+        }
+      ],
+      "type": "object",
+      "required": [
+        "relative_path",
+        "size_bytes",
+        "sha256",
+        "page_count"
+      ],
+      "properties": {
+        "relative_path": {
+          "type": "string",
+          "pattern": "\\.pdf$"
+        },
+        "page_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 250
+        }
+      },
+      "additionalProperties": false
+    },
+    "rendered_pages": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 250,
+      "items": {
+        "type": "object",
+        "required": [
+          "page_number",
+          "relative_path",
+          "size_bytes",
+          "sha256"
+        ],
+        "properties": {
+          "page_number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "relative_path": {
+            "type": "string",
+            "pattern": "\\.png$"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "render_tools": {
+      "type": "object",
+      "required": [
+        "libreoffice",
+        "pdfinfo",
+        "pdftoppm",
+        "dpi"
+      ],
+      "properties": {
+        "libreoffice": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pdfinfo": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pdftoppm": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dpi": {
+          "type": "integer",
+          "minimum": 72,
+          "maximum": 300
+        }
+      },
+      "additionalProperties": false
+    },
+    "visual_review": {
+      "type": "object",
+      "required": [
+        "status",
+        "automated_visual_verdict",
+        "instruction"
+      ],
+      "properties": {
+        "status": {
+          "const": "PENDING"
+        },
+        "automated_visual_verdict": {
+          "const": false
+        },
+        "instruction": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "$defs": {
+    "file_reference": {
+      "type": "object",
+      "required": [
+        "relative_path",
+        "size_bytes",
+        "sha256"
+      ],
+      "properties": {
+        "relative_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
