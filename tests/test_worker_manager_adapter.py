@@ -417,6 +417,13 @@ def test_failed_worker_without_bridge_result_still_records_real_usage(tmp_path: 
         "cache_read_tokens": 120,
         "cache_write_tokens": 0,
     }
+    status = WorkflowManager(root).status(stored["request_id"])
+    assert status["worker_execution_summary"]["jobs"] == 1
+    assert status["worker_execution_summary"]["states"]["failed"] == 1
+    usage = build_usage_report(root, request_id=stored["request_id"])
+    assert usage["jobs"] == 1
+    assert usage["states"]["failed"] == 1
+    assert usage["token_usage"]["input_output_total"] == 988
 
 
 def test_completed_worker_cannot_record_execution_without_bridge_result(tmp_path: Path) -> None:
