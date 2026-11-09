@@ -726,6 +726,7 @@ def render_figure_content(
         "figure_spec": spec,
         "source_script": str(source_script),
         "effective_policy_id": policy["policy_id"],
+        "effective_policy_path": policy_file.relative_to(root).as_posix(),
         "effective_policy_sha256": _sha256_file(policy_file),
         "notes": [
             f"effective_policy_id={policy['policy_id']}",
@@ -838,6 +839,7 @@ def render_main() -> int:
         outputs = {
             "runner_script": script_path.relative_to(root).as_posix(),
             "qc_report": report_path.relative_to(root).as_posix(),
+            "policy_record": policy_path.relative_to(root).as_posix(),
             "files": {
                 key: Path(value).relative_to(root).as_posix()
                 for key, value in report["files"].items()
