@@ -1152,12 +1152,40 @@ def build_usage_report(
                 if any(event.get(key) != value for key, value in correlations.items()):
                     raise DispatchPreviewError("workflow event metadata differs from its immutable receipt")
 
+                bridge_result_status = None
                 if receipt["handoff_result_relative_path"] is not None:
+                    expected_result_relative = (
+                        f"tasks/handoffs/results/{receipt['handoff_id']}.json"
+                    )
+                    if receipt["handoff_result_relative_path"] != expected_result_relative:
+                        raise DispatchPreviewError("execution receipt points to an unexpected Bridge result path")
                     result_path = _safe_project_file(
                         root, receipt["handoff_result_relative_path"]
                     )
-                    if _hash(result_path.read_bytes()) != receipt["handoff_result_sha256"]:
+                    result_bytes = result_path.read_bytes()
+                    if _hash(result_bytes) != receipt["handoff_result_sha256"]:
                         raise DispatchPreviewError("Bridge result SHA-256 differs from execution receipt")
+                    try:
+                        bridge_result = json.loads(result_bytes)
+                    except json.JSONDecodeError as exc:
+                        raise DispatchPreviewError("Bridge result is not valid JSON") from exc
+                    if (
+                        not isinstance(bridge_result, dict)
+                        or bridge_result.get("handoff_id") != receipt["handoff_id"]
+                        or bridge_result.get("request_id") != current_request_id
+                        or bridge_result.get("worker") != receipt["worker_role"]
+                        or bridge_result.get("execution_lane") != "model_worker"
+                        or bridge_result.get("status") not in {"completed", "blocked", "failed"}
+                    ):
+                        raise DispatchPreviewError("Bridge result identity/status differs from execution receipt")
+                    bridge_result_status = bridge_result["status"]
+                    if (
+                        receipt["state"] in {"failed", "cancelled"}
+                        and bridge_result_status == "completed"
+                    ):
+                        raise DispatchPreviewError(
+                            "failed/cancelled host execution cannot authorize a completed Bridge result"
+                        )
                 seen_receipts.add(receipt_id)
                 if worker_role is not None and receipt["worker_role"] != worker_role:
                     continue
@@ -1183,7 +1211,8 @@ def build_usage_report(
                 "model_id": receipt["model_id"],
                 "job_id": receipt["job_id"],
                 "session_id": receipt["session_id"],
-                "state": receipt["state"],
+                "host_execution_state": receipt["state"],
+                "bridge_result_status": bridge_result_status,
                 "started_at": receipt["started_at"],
                 "finished_at": receipt["finished_at"],
                 "duration_seconds": duration_seconds,
@@ -1195,9 +1224,16 @@ def build_usage_report(
 
     jobs.sort(key=lambda item: (item["started_at"], item["receipt_id"]))
     state_counts = {
-        state: sum(1 for row in jobs if row["state"] == state)
+        state: sum(1 for row in jobs if row["host_execution_state"] == state)
         for state in ("completed", "failed", "cancelled")
     }
+    bridge_result_counts = {
+        outcome: sum(1 for row in jobs if row["bridge_result_status"] == outcome)
+        for outcome in ("completed", "blocked", "failed")
+    }
+    bridge_result_counts["not_written"] = sum(
+        1 for row in jobs if row["bridge_result_status"] is None
+    )
     grouped: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for job in jobs:
         grouped.setdefault((job["worker_role"], job["model_id"]), []).append(job)
@@ -1206,10 +1242,17 @@ def build_usage_report(
             "worker_role": role,
             "model_id": selected_model,
             "jobs": len(rows),
-            "states": {
-                state: sum(1 for row in rows if row["state"] == state)
+            "host_execution_states": {
+                state: sum(1 for row in rows if row["host_execution_state"] == state)
                 for state in ("completed", "failed", "cancelled")
             },
+            "bridge_result_outcomes": {
+                outcome: sum(1 for row in rows if row["bridge_result_status"] == outcome)
+                for outcome in ("completed", "blocked", "failed")
+            },
+            "bridge_result_not_written": sum(
+                1 for row in rows if row["bridge_result_status"] is None
+            ),
             "token_usage": _aggregate_token_usage(rows),
             "performance": _aggregate_execution_performance(rows),
         }
@@ -1226,7 +1269,8 @@ def build_usage_report(
         },
         "source": "append-only workflow events referencing SHA-256-verified execution receipts",
         "jobs": len(jobs),
-        "states": state_counts,
+        "host_execution_states": state_counts,
+        "bridge_result_outcomes": bridge_result_counts,
         "token_usage": _aggregate_token_usage(jobs),
         "performance": _aggregate_execution_performance(jobs),
         "group_by_worker_model": group_rows,
