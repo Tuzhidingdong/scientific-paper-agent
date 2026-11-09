@@ -68,7 +68,13 @@ smaf-worker-manager-plan authorize --project-root "E:/Research/Paper1" --plan-id
 
 This creates one immutable authorization receipt under tasks/worker_manager/authorizations/, bound to the exact dispatch-plan hash. Repeated authorization for the same plan is rejected. This command still does not start the Worker Manager.
 
-The host may now invoke its existing Worker Manager with the exact values in the approved plan and the prepared Bridge handoff path. It must not substitute a different model or session strategy. Preserve the actual returned Job ID, Session ID, model ID and timestamps.
+Immediately before the host start call, revalidate the authorization, active model inventory, prepared handoff hash and current workflow reservation:
+
+~~~powershell
+smaf-worker-manager-plan verify --project-root "E:/Research/Paper1" --plan-id WDP-...
+~~~
+
+Only a response with start_ready=true allows the host to invoke its existing Worker Manager. This is a just-in-time check, not a start command. Use the returned exact role/model/session/handoff values; do not substitute a different model or session strategy. Preserve the actual returned Job ID, Session ID, model ID and timestamps.
 
 ## Record the host execution result before Bridge collection
 
