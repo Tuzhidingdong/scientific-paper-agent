@@ -97,6 +97,67 @@ def test_bundled_word_template_is_available_and_passes_format_qc():
 
 
 
+def test_bridge_accepts_structured_manuscript_only_after_full_format_qc(tmp_path: Path):
+    from smaf.runtime.bridge import _validate_manuscript_content_outputs
+
+    root = tmp_path / "project"
+    template_path = root / "templates/manuscript_templates/general_original_research_v1.docx"
+    template_path.parent.mkdir(parents=True)
+    create_structured_template(template_path)
+    package_path = root / "draft.manuscript.json"
+    _package(package_path, [
+        {"slot": "introduction", "paragraphs": ["A manuscript paragraph with verified scope."]}
+    ])
+    output = compose_manuscript(package_path, template_path, root / "draft.docx")
+
+    verified = _validate_manuscript_content_outputs(
+        root,
+        [{"kind": "manuscript_content", "relative_path": "draft.docx"}],
+        "worker_a",
+        {
+            "document_class": "manuscript_fragment",
+            "requested_components": ["introduction"],
+            "article_type": "original_research",
+            "journal_profile": "GENERAL_BASELINE",
+        },
+    )
+
+    assert verified == ["draft.docx"]
+
+
+def test_bridge_rejects_bad_typography_even_when_docx_matches_registered_template(tmp_path: Path):
+    from docx.shared import Pt
+
+    from smaf.runtime.bridge import _validate_manuscript_content_outputs
+
+    root = tmp_path / "project"
+    template_path = root / "templates/manuscript_templates/general_original_research_v1.docx"
+    template_path.parent.mkdir(parents=True)
+    create_structured_template(template_path)
+    template = Document(template_path)
+    template.styles["Normal"].font.size = Pt(15)
+    template.save(template_path)
+
+    package_path = root / "draft.manuscript.json"
+    _package(package_path, [
+        {"slot": "introduction", "paragraphs": ["A manuscript paragraph with verified scope."]}
+    ])
+    compose_manuscript(package_path, template_path, root / "draft.docx")
+
+    with pytest.raises(PermissionError, match="DOCX_FORMAT_GATE"):
+        _validate_manuscript_content_outputs(
+            root,
+            [{"kind": "manuscript_content", "relative_path": "draft.docx"}],
+            "worker_a",
+            {
+                "document_class": "manuscript_fragment",
+                "requested_components": ["introduction"],
+                "article_type": "original_research",
+                "journal_profile": "GENERAL_BASELINE",
+            },
+        )
+
+
 def test_composer_inherits_styles_from_the_supplied_template(tmp_path: Path):
     from docx.shared import Pt
 
