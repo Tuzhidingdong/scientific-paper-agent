@@ -41,6 +41,7 @@ execution_policy:
   worker_a_owns_all_manuscript_content_writes: true
   workers_b_c_are_report_only: true
   worker_b_invocation: author_requested_or_high_risk_tasks_only
+  auto_invoke_worker_b: false
   worker_b_model_identity_must_be_reported_when_runtime_exposes_it: true
   prefer_distinct_model_family_or_provider_for_worker_b_when_available: true
   if_distinct_model_cannot_be_confirmed_report_independence_not_confirmed: true
@@ -64,6 +65,7 @@ execution_policy:
   allow_bounded_figure_section_and_paragraph_tasks_without_global_blueprint: true
   auto_invoke_worker_c: false
   auto_prepare_submission: false
+  auto_invoke_worker_c: false
 change_request_types:
   - project_initialization
   - register_new_material
@@ -172,6 +174,8 @@ entry:
     gate: report_changed_scope_checks_open_items_and_author_decisions
 invariants:
   author_supplied_files_are_immutable: true
+  original_as_received_files_are_immutable: true
+  exclusion_requires_author_or_approved_rule: true
   important_scientific_claims_trace_to_author_evidence_or_verified_literature: true
   literature_metadata_match_is_not_claim_support_verification: true
   a_search_snippet_or_abstract_is_not_fulltext_verification: true
