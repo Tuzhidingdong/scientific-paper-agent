@@ -80,7 +80,8 @@ class SMAFBridge(_SMAFBridge):
                 ):
                     # The test adapter simulates the external host Worker Manager.
                     # Production Bridge code never creates or infers this receipt.
-                    model_id = result.get("model_name") or "opencode-go/smaf-test-fixture"
+                    usage = result.get("model_usage") or {}
+                    model_id = usage.get("model_name") or "opencode-go/smaf-test-fixture"
                     inventory_path = (
                         self.project_root / "state" / "worker_manager" / "model_inventory.json"
                     )
@@ -110,7 +111,6 @@ class SMAFBridge(_SMAFBridge):
                         basis="Test fixture simulates explicit author approval.",
                         confirmed_by_author=True,
                     )
-                    usage = result.get("model_usage") or {}
                     input_tokens = usage.get("input_tokens")
                     output_tokens = usage.get("output_tokens")
                     if type(input_tokens) is not int or type(output_tokens) is not int:
