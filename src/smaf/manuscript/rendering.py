@@ -25,6 +25,14 @@ RENDER_GATE_ID = "rendered_pages_are_generated_and_bound_to_exact_docx"
 DEFAULT_DPI = 120
 MAX_DPI = 300
 MAX_PAGES = 250
+RENDER_TRIGGER_CODES = (
+    "author_request",
+    "page_geometry_or_template_change",
+    "figure_table_or_caption_change",
+    "known_layout_defect",
+    "final_layout_confirmation",
+    "other_documented_layout_risk",
+)
 
 
 class RenderReviewError(RuntimeError):
@@ -288,6 +296,14 @@ def render_review_main() -> int:
         help="Project-relative DOCX path. Repeat for multiple documents.",
     )
     parser.add_argument("--output-dir", required=True, help="New project-relative output directory.")
+    parser.add_argument(
+        "--trigger", action="append", choices=RENDER_TRIGGER_CODES, required=True,
+        help="Why rendered-page review was scheduled. Repeat for multiple grounded triggers.",
+    )
+    parser.add_argument(
+        "--trigger-basis", required=True,
+        help="Task-specific explanation (maximum 2000 characters) for scheduling rendered-page review.",
+    )
     parser.add_argument("--dpi", type=int, default=DEFAULT_DPI)
     parser.add_argument("--timeout-seconds", type=int, default=180)
     args = parser.parse_args()
@@ -340,7 +356,11 @@ def render_review_main() -> int:
             stage_id=RENDER_STAGE_ID,
             actor="python",
             gate=RENDER_GATE_ID,
-            evidence={"verified_render_review_reports": reports},
+            evidence={
+                "verified_render_review_reports": reports,
+                "trigger_codes": sorted(set(args.trigger)),
+                "trigger_basis": args.trigger_basis.strip(),
+            },
         )
         print(json.dumps({
             "request_id": args.request_id,
@@ -348,6 +368,8 @@ def render_review_main() -> int:
             "reports": reports,
             "workflow_status": manager.status(args.request_id)["status"],
             "visual_review_status": "PENDING",
+            "trigger_codes": sorted(set(args.trigger)),
+            "trigger_basis": args.trigger_basis.strip(),
         }, ensure_ascii=False, indent=2))
         return 0
     except (OSError, ValueError, RenderReviewError, WorkflowError) as exc:
