@@ -20,7 +20,7 @@ A structured `FigureSpec` can be schema-validated and resolved into an immutable
 smaf-figure-policy resolve --project-root <project> --figure-spec <project-relative-figure-spec.json>
 ```
 
-This command resolves policy only; it does not render or compose the figure. The typed Panel Renderer and Figure Composer are still under implementation, so the supported production exporter remains the legacy Matplotlib route.
+This command resolves policy only; it does not render or compose the figure. The bounded Panel Renderer and fixed-grid Figure Composer are separate implemented stages, invoked through `smaf-figure-render` after policy resolution. The legacy Matplotlib route remains available for compatibility, but structured rendering exports through the audited SMAF QC path.
 
 A journal override is accepted only when it references a completed Worker C handoff and its exact compliance-report output. The report path, file size and SHA-256 must match the Worker C result; every overridden value must appear verbatim in a passing official-source check. A standalone JSON field claiming `VERIFIED` is not sufficient evidence.
 
