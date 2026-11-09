@@ -684,12 +684,14 @@ class FigurePolicyResolver:
                     f"the current deterministic renderer baseline ({panel_label_pt:g} pt)"
                 )
             if "allowed_output_formats" in rules:
-                output_formats = [
-                    item for item in output_formats if item in rules["allowed_output_formats"]
+                missing_required_formats = [
+                    item for item in output_formats if item not in rules["allowed_output_formats"]
                 ]
-                if not output_formats:
+                if missing_required_formats:
                     raise FigurePolicyError(
-                        "UNSATISFIABLE_CONSTRAINTS: no common supported output format remains"
+                        "UNSATISFIABLE_CONSTRAINTS: the current publication exporter requires "
+                        f"{output_formats}, but the verified journal format rule excludes "
+                        f"{missing_required_formats}; no partial export is permitted"
                     )
             if "allowed_palette_colours" in rules:
                 allowed = {item.upper() for item in rules["allowed_palette_colours"]}
