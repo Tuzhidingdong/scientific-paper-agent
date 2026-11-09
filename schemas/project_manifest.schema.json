@@ -195,7 +195,10 @@
           "type": "string"
         },
         "verified_fulltext_cache": {
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "cache_policy": {
           "enum": [
