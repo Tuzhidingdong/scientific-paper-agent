@@ -50,12 +50,11 @@ def test_small_export_fails_three_column_width(tmp_path: Path) -> None:
 
 
 def test_matplotlib_export_creates_matching_single_column_pair_and_report(tmp_path: Path) -> None:
-    matplotlib = pytest.importorskip("matplotlib")
-    from matplotlib.figure import Figure
+    pytest.importorskip("matplotlib")
+    import matplotlib.pyplot as plt
     from smaf.figures.quality import export_figure
 
-    figure = Figure(figsize=(6, 4))
-    axis = figure.subplots()
+    figure, axis = plt.subplots(figsize=(6, 4))
     axis.plot([0, 1, 2], [0, 1, 4])
     original_size = tuple(figure.get_size_inches())
 
@@ -70,14 +69,16 @@ def test_matplotlib_export_creates_matching_single_column_pair_and_report(tmp_pa
     assert Path(report["report_path"]).is_file()
     assert any(item["check"] == "TIFF target width" and item["status"] == "PASS"
                for item in report["checks"])
+    plt.close(figure)
 
 
 def test_matplotlib_export_refuses_overwrite_without_force(tmp_path: Path) -> None:
     pytest.importorskip("matplotlib")
-    from matplotlib.figure import Figure
+    import matplotlib.pyplot as plt
     from smaf.figures.quality import export_figure
 
-    figure = Figure(figsize=(6, 4))
+    figure, _ = plt.subplots(figsize=(6, 4))
     export_figure(figure, tmp_path / "Figure_1", width_mm=89, dpi=300)
     with pytest.raises(FileExistsError):
         export_figure(figure, tmp_path / "Figure_1", width_mm=89, dpi=300)
+    plt.close(figure)
