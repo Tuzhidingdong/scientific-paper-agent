@@ -109,7 +109,7 @@ Use Word's semantic paragraph styles, not manual visual formatting:
 - Lists use Word's built-in list definitions and the named `List Paragraph` style; Times New Roman 12 pt, black, double-spaced, 0/0 pt paragraph spacing. List indentation comes from native numbering definitions, not hand-inserted tabs/spaces. Do not type bullet symbols or manual numbering into text.
 - Equations must be editable Word equations or retained LaTeX source, not screenshots. Equation paragraph is centred with no first-line indent; equation numbering, if used, is automatically aligned and sequential.
 - References use Times New Roman 12 pt, black, **single-spaced**, hanging indent 0.50 in, 0/0 pt paragraph spacing. Citation system and punctuation remain provisional until the journal is selected; preserve stable citation keys in the reference records.
-- Table contents in the manuscript draft remain editable and use Times New Roman 12 pt, black, double-spaced. This is distinct from publication-ready standalone tables or plotted figure labels, which follow their separate production standard.
+- Table contents in the manuscript draft remain editable and use the `SMAF Table Text` style: Times New Roman 12 pt, black, double-spaced, with no first-line indent. This is distinct from publication-ready standalone tables or plotted figure labels, which follow their separate production standard.
 
 ### 2.7 Figures and tables inside the manuscript
 
