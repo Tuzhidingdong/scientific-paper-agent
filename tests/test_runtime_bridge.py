@@ -307,6 +307,7 @@ def test_worker_a_writing_handoff_requires_and_pins_current_approved_blueprint(t
     request = state.create_change_request(
         user_request="Prepare the first Results section using the approved paper plan.",
         task_type="draft_section",
+        blueprint_policy="required",
         scope={"artifact_ids": [], "manuscript_locations": ["Results"]},
         expected_outputs=["manuscript patch"],
     )
@@ -429,3 +430,58 @@ def test_blueprint_planning_handoff_cannot_return_manuscript_content(tmp_path: P
         output_files=[f"blueprint={proposal.name}"],
     )
     assert result["output_file_count"] == 1
+
+
+
+def test_bounded_figure_discussion_can_start_without_global_blueprint(tmp_path: Path) -> None:
+    root = tmp_path / "existing-paper"
+    root.mkdir()
+    state = ProjectState(root)
+    request = state.create_change_request(
+        user_request="Draft the Results and Discussion passage for author-supplied Figure 3.",
+        task_type="draft_section",
+        manuscript_version="v0.2",
+        scope={"figure_table_ids": ["FIG-003"], "manuscript_locations": ["Results / Figure 3"]},
+    )
+    assert request["execution_policy"]["blueprint_policy"] == "not_required"
+    state.transition_change_request(
+        request["request_id"], new_status="in_progress", reason="Scoped Figure 3 drafting."
+    )
+    bridge = SMAFBridge(root)
+    receipt = bridge.prepare(
+        request_id=request["request_id"],
+        target="worker_a",
+        objective="Draft only the Figure 3 results discussion using supplied evidence.",
+    )
+    packet = bridge.inspect(receipt["handoff_id"])
+    assert packet["manuscript_blueprint"] is None
+
+    patch = root / "manuscript" / "figure3_patch.md"
+    patch.parent.mkdir(parents=True)
+    patch.write_text("Figure 3 shows the author-supplied result.\n", encoding="utf-8")
+    bridge.complete(
+        handoff_id=receipt["handoff_id"],
+        status="completed",
+        summary="Drafted the requested Figure 3 passage.",
+        output_files=["manuscript_content=manuscript/figure3_patch.md"],
+    )
+    result = bridge.collect(receipt["handoff_id"])
+    assert result["verification"]["ready_for_antigravity_integration"] is True
+
+
+def test_full_scope_draft_and_restructure_auto_require_blueprint(tmp_path: Path) -> None:
+    root = tmp_path / "paper"
+    root.mkdir()
+    manager = ProjectState(root)
+    full_draft = manager.create_change_request(
+        user_request="Draft the complete new manuscript.",
+        task_type="draft_section",
+        explicit_full_scope=True,
+        mode="full_requested_scope",
+    )
+    restructure = manager.create_change_request(
+        user_request="Restructure the full argument of the manuscript.",
+        task_type="restructure_manuscript",
+    )
+    assert full_draft["execution_policy"]["blueprint_policy"] == "required"
+    assert restructure["execution_policy"]["blueprint_policy"] == "required"
