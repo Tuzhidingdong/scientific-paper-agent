@@ -704,6 +704,228 @@ def record_execution(
     }
 
 
+def verify_execution_receipt_for_collect(
+    project_root: str | Path,
+    packet: dict[str, Any],
+    result_file: str | Path,
+) -> dict[str, Any]:
+    """Require one exact host execution receipt before collecting a Worker Manager result."""
+    root = Path(project_root).expanduser().resolve()
+    if not isinstance(packet, dict):
+        raise DispatchPreviewError("prepared handoff packet is not an object")
+    request_id = packet.get("request_id")
+    handoff_id = packet.get("handoff_id")
+    worker_role = packet.get("target")
+    workflow = packet.get("workflow")
+    routing = packet.get("routing")
+    if (
+        packet.get("execution_lane") != "model_worker"
+        or worker_role not in ROLES
+        or not isinstance(routing, dict)
+        or routing.get("worker_manager_required") is not True
+        or not isinstance(workflow, dict)
+    ):
+        raise DispatchPreviewError(
+            "this handoff is not a registered Worker Manager model_worker route"
+        )
+    if (
+        not isinstance(request_id, str)
+        or not request_id.startswith("CR-")
+        or not isinstance(handoff_id, str)
+        or not handoff_id.startswith("HND-")
+    ):
+        raise DispatchPreviewError("handoff packet is missing a valid request/handoff identity")
+
+    expected_result_relative = f"tasks/handoffs/results/{handoff_id}.json"
+    supplied_result = Path(result_file)
+    if supplied_result.is_absolute():
+        result_candidate = supplied_result
+    else:
+        result_candidate = root / supplied_result
+    result_path = _safe_project_file(root, result_candidate.relative_to(root).as_posix())
+    if result_path.relative_to(root).as_posix() != expected_result_relative:
+        raise DispatchPreviewError("Bridge result path does not match the current handoff")
+    result_bytes = result_path.read_bytes()
+    result_digest = _hash(result_bytes)
+    try:
+        worker_result = json.loads(result_bytes)
+    except json.JSONDecodeError as exc:
+        raise DispatchPreviewError("Bridge result is not valid JSON during execution audit") from exc
+    if (
+        worker_result.get("handoff_id") != handoff_id
+        or worker_result.get("request_id") != request_id
+        or worker_result.get("worker") != worker_role
+        or worker_result.get("execution_lane") != "model_worker"
+    ):
+        raise DispatchPreviewError("Bridge result identity differs from the prepared Worker handoff")
+
+    handoff_relative = f"tasks/handoffs/requests/{handoff_id}.json"
+    handoff_path = _safe_project_file(root, handoff_relative)
+    handoff_bytes = handoff_path.read_bytes()
+    handoff_digest = _hash(handoff_bytes)
+    if handoff_bytes != (
+        json.dumps(packet, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+    ).encode("utf-8"):
+        # The packet reader and writer use sorted/indented JSON. Compare the
+        # parsed immutable packet hash as a fallback for earlier serializers.
+        try:
+            if json.loads(handoff_bytes) != packet:
+                raise DispatchPreviewError("prepared handoff packet bytes differ from the collected packet")
+        except json.JSONDecodeError as exc:
+            raise DispatchPreviewError("prepared handoff packet is no longer valid JSON") from exc
+
+    manager = WorkflowManager(root)
+    with manager._locked(request_id):
+        state = manager._state_unlocked(request_id)
+        current_stage = state["current_stage"]
+        if (
+            current_stage is None
+            or current_stage.get("id") != workflow.get("stage_id")
+            or current_stage.get("status") != "in_progress"
+            or current_stage.get("active_handoff_id") != handoff_id
+        ):
+            raise DispatchPreviewError(
+                "Worker Manager receipt cannot be verified because this handoff is no longer active"
+            )
+        events = [
+            event for event in state["events"]
+            if event.get("event_type") == "worker_execution_recorded"
+            and event.get("handoff_id") == handoff_id
+        ]
+
+    if not events:
+        raise DispatchPreviewError(
+            "no host-reported Worker Manager execution receipt is registered for this handoff; "
+            "run smaf-worker-manager-plan record-result before collect"
+        )
+
+    candidates: list[dict[str, Any]] = []
+    for event in events:
+        _validate_with_schema(root, "workflow_event.schema.json", event)
+        if (
+            event.get("actor") != "worker_manager_audit"
+            or event.get("request_id") != request_id
+            or event.get("stage_id") != workflow.get("stage_id")
+            or event.get("handoff_id") != handoff_id
+            or event.get("worker_role") != worker_role
+        ):
+            raise DispatchPreviewError("Worker execution event identity differs from prepared handoff")
+
+        plan_id = event.get("plan_id")
+        plan, plan_relative, plan_digest = _load_dispatch_plan(root, plan_id)
+        if (
+            event.get("plan_sha256") != plan_digest
+            or plan.get("request_id") != request_id
+            or plan.get("workflow_run_id") != workflow.get("workflow_run_id")
+            or plan.get("stage_id") != workflow.get("stage_id")
+            or plan.get("handoff_id") != handoff_id
+            or plan.get("worker_role") != worker_role
+            or plan.get("handoff_relative_path") != handoff_relative
+            or plan.get("handoff_sha256") != handoff_digest
+            or plan.get("model_selection", {}).get("selected_model_id") != event.get("model_id")
+        ):
+            raise DispatchPreviewError("Worker execution event does not match its immutable dispatch plan")
+
+        authorization_relative = f"tasks/worker_manager/authorizations/{plan_id}.json"
+        authorization_path = _safe_project_file(root, authorization_relative)
+        authorization_bytes = authorization_path.read_bytes()
+        authorization_digest = _hash(authorization_bytes)
+        if event.get("authorization_sha256") != authorization_digest:
+            raise DispatchPreviewError("workflow event author-authorization SHA-256 mismatch")
+        try:
+            authorization = json.loads(authorization_bytes)
+        except json.JSONDecodeError as exc:
+            raise DispatchPreviewError("author-authorization receipt is not valid JSON") from exc
+        _validate_with_schema(root, "worker_manager_authorization.schema.json", authorization)
+        if (
+            authorization.get("authorization_id") != event.get("authorization_id")
+            or authorization.get("plan_id") != plan_id
+            or authorization.get("plan_relative_path") != plan_relative
+            or authorization.get("plan_sha256") != plan_digest
+            or authorization.get("decision") != "approve"
+            or authorization.get("approved_by") != "author"
+        ):
+            raise DispatchPreviewError("Worker execution is not bound to explicit author approval")
+
+        receipt_relative = event.get("worker_execution_receipt_relative_path")
+        expected_receipt_relative = f"tasks/worker_manager/execution_receipts/{plan_id}.json"
+        if receipt_relative != expected_receipt_relative:
+            raise DispatchPreviewError("workflow event points to an unexpected execution receipt path")
+        receipt_path = _safe_project_file(root, receipt_relative)
+        receipt_bytes = receipt_path.read_bytes()
+        receipt_digest = _hash(receipt_bytes)
+        if receipt_digest != event.get("worker_execution_receipt_sha256"):
+            raise DispatchPreviewError("Worker execution receipt SHA-256 differs from workflow event")
+        try:
+            execution = json.loads(receipt_bytes)
+        except json.JSONDecodeError as exc:
+            raise DispatchPreviewError("Worker execution receipt is not valid JSON") from exc
+        _validate_with_schema(root, "worker_manager_execution_receipt.schema.json", execution)
+
+        correlations = {
+            "receipt_id": execution.get("receipt_id"),
+            "plan_id": plan_id,
+            "plan_relative_path": plan_relative,
+            "plan_sha256": plan_digest,
+            "authorization_id": authorization.get("authorization_id"),
+            "authorization_relative_path": authorization_relative,
+            "authorization_sha256": authorization_digest,
+            "project_root": str(root),
+            "request_id": request_id,
+            "workflow_run_id": workflow.get("workflow_run_id"),
+            "handoff_id": handoff_id,
+            "worker_role": worker_role,
+            "model_id": event.get("model_id"),
+            "job_id": event.get("job_id"),
+            "session_id": event.get("session_id"),
+            "state": event.get("execution_state"),
+            "token_usage": event.get("token_usage"),
+        }
+        if any(execution.get(key) != value for key, value in correlations.items()):
+            raise DispatchPreviewError("Worker execution event differs from its immutable receipt")
+        if execution.get("handoff_result_relative_path") is None:
+            # A terminal failed/cancelled attempt can legitimately end before
+            # a Bridge result exists. It is not the execution that produced the
+            # result now being collected; a later authorized attempt may do so.
+            continue
+        if (
+            execution.get("handoff_result_relative_path") != expected_result_relative
+            or execution.get("handoff_result_sha256") != result_digest
+        ):
+            raise DispatchPreviewError("Worker execution receipt is not bound to the exact Bridge result bytes")
+
+        result_status = worker_result.get("status")
+        if (
+            (result_status == "completed" and execution.get("state") != "completed")
+            or (result_status in {"blocked", "failed"} and execution.get("state") not in {"failed", "cancelled"})
+        ):
+            raise DispatchPreviewError("Worker Manager terminal state conflicts with the Bridge result status")
+
+        candidates.append({
+            "receipt_id": execution["receipt_id"],
+            "receipt_relative_path": receipt_relative,
+            "receipt_sha256": receipt_digest,
+            "plan_id": plan_id,
+            "authorization_id": authorization["authorization_id"],
+            "job_id": execution["job_id"],
+            "session_id": execution["session_id"],
+            "model_id": execution["model_id"],
+            "state": execution["state"],
+            "token_usage": execution["token_usage"],
+        })
+
+    if not candidates:
+        raise DispatchPreviewError(
+            "no valid Worker Manager execution receipt is bound to the exact Bridge result bytes"
+        )
+    if len(candidates) != 1:
+        raise DispatchPreviewError(
+            "multiple Worker Manager execution receipts match this Bridge result; "
+            "resolve the ambiguous execution before collect"
+        )
+    return candidates[0]
+
+
 def _aggregate_token_usage(rows: list[dict[str, Any]]) -> dict[str, Any]:
     fields = (
         "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"
