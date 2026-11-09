@@ -16,7 +16,8 @@ TASK_TYPES = {
     "data_analysis", "data_comparison", "draft_section", "revise_section",
     "replace_evidence", "update_figure_table", "update_claims",
     "integrate_changes", "manuscript_blueprint", "scientific_review", "journal_compliance",
-    "submission_preparation", "full_project_review", "other",
+    "submission_preparation", "full_project_review", "literature_research",
+    "reference_audit", "restructure_manuscript", "format_manuscript", "argument_review", "other",
 }
 REQUEST_STATUSES = {
     "pending", "in_progress", "blocked", "completed",
@@ -201,6 +202,7 @@ class ProjectState:
         prepare_submission: bool = False,
         run_worker_b: bool = False,
         run_worker_c: bool = False,
+        blueprint_policy: str = "auto",
         request_id: str | None = None,
     ) -> dict[str, Any]:
         if not user_request or not user_request.strip():
@@ -213,6 +215,18 @@ class ProjectState:
             raise ValueError("full_requested_scope requires explicit_full_scope=true")
         if prepare_submission and task_type != "submission_preparation":
             raise ValueError("prepare_submission is allowed only for submission_preparation tasks")
+        if blueprint_policy not in {"auto", "required", "not_required"}:
+            raise ValueError("blueprint_policy must be auto, required or not_required")
+        if blueprint_policy == "auto":
+            # A bounded Figure/section task can start independently. Require an
+            # author-approved global plan for substantial story restructuring or
+            # an explicitly full-scope first draft. Existing projects can revise
+            # locally without repeating whole-paper approval.
+            blueprint_policy = (
+                "required" if task_type == "restructure_manuscript"
+                or (task_type in {"draft_section", "integrate_changes"} and explicit_full_scope)
+                else "not_required"
+            )
 
         request_id = request_id or _new_id("CR")
         _validate_id(request_id, "CR-")
@@ -249,6 +263,7 @@ class ProjectState:
                 "prepare_submission": bool(prepare_submission),
                 "run_worker_b": bool(run_worker_b),
                 "run_worker_c": bool(run_worker_c),
+                "blueprint_policy": blueprint_policy,
             },
             "expected_outputs": list(expected_outputs),
             "constraints": list(constraints),
@@ -370,6 +385,7 @@ def main() -> int:
     create.add_argument("--prepare-submission", action="store_true")
     create.add_argument("--run-worker-b", action="store_true")
     create.add_argument("--run-worker-c", action="store_true")
+    create.add_argument("--blueprint-policy", choices=["auto", "required", "not_required"], default="auto")
     create.add_argument("--request-id")
 
     show = sub.add_parser("show", help="Show a request and its reconstructed event history.")
@@ -420,6 +436,7 @@ def main() -> int:
             prepare_submission=args.prepare_submission,
             run_worker_b=args.run_worker_b,
             run_worker_c=args.run_worker_c,
+            blueprint_policy=args.blueprint_policy,
             request_id=args.request_id,
         )
     elif args.command == "show":
