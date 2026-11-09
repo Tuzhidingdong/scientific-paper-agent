@@ -96,7 +96,7 @@ def load_figure_baseline() -> dict[str, Any]:
         raise FigurePolicyError("figure visual baseline has an invalid authority declaration")
     required = {
         "policy_version", "width_profiles_mm", "max_height_mm", "typography",
-        "line", "palette", "continuous_colormaps", "raster", "layout_templates",
+        "line", "palette", "continuous_colormaps", "raster", "layout_templates", "layout_geometry",
         "supported_plot_types",
     }
     if required - set(baseline):
@@ -572,6 +572,7 @@ class FigurePolicyResolver:
             "layout_template": figure_spec["layout_template"],
             "layout_rows": int(layout["rows"]),
             "layout_columns": int(layout["columns"]),
+            "layout_geometry": dict(baseline["layout_geometry"]),
             "font_family": font_family,
             "text_pt": text_pt,
             "panel_label_pt": panel_label_pt,
