@@ -37,5 +37,6 @@ jobs:
           /tmp/smaf-wheel-smoke/bin/smaf-workflow --help
           /tmp/smaf-wheel-smoke/bin/smaf-review-validate --help
           /tmp/smaf-wheel-smoke/bin/smaf-manuscript-template --help
+          /tmp/smaf-wheel-smoke/bin/smaf-manuscript-render-review --help
           /tmp/smaf-wheel-smoke/bin/smaf-figure-policy --help
           /tmp/smaf-wheel-smoke/bin/smaf-figure-render --help
