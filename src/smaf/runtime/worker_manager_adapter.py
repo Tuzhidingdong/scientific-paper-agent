@@ -946,7 +946,7 @@ def build_usage_report(
         }
         for (role, selected_model), rows in sorted(grouped.items())
     ]
-    return {
+    report = {
         "schema_version": "1.0",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "project_root": str(root),
@@ -964,6 +964,8 @@ def build_usage_report(
         "execution_records": jobs,
         "integrity_issues": integrity_issues,
     }
+    _validate_with_schema(root, "worker_manager_usage_report.schema.json", report)
+    return report
 
 
 def main() -> int:
