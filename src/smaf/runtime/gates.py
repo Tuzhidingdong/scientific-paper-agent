@@ -51,6 +51,7 @@ IMPLEMENTATION_KINDS = {
     "evaluate_author_decision": "author_decision",
     "evaluate_blueprint_approval": "machine",
     "evaluate_docx_qc": "machine",
+    "evaluate_docx_render_review": "machine",
     "evaluate_figure_qc": "machine",
     "evaluate_figure_delivery": "machine",
     "evaluate_figure_record": "machine",
@@ -261,6 +262,35 @@ class GateEvaluatorRegistry:
             gate_id, evidence, "control_attestation" if kind == "control_attestation" else "author_decision"
         )
         verified_refs = [self._verify_reference(ref) for ref in fields["refs"]]
+        if kind == "author_decision" and gate_id == "author_has_reviewed_changed_content_before_final_acceptance":
+            events = context.get("workflow_events", []) if isinstance(context, dict) else []
+            render_events = [
+                item for item in events
+                if isinstance(item, dict)
+                and item.get("event_type") == "stage_completed"
+                and item.get("stage_id") == "optional_rendered_page_preflight"
+            ]
+            if render_events:
+                if len(render_events) != 1:
+                    raise GateEvaluationError("author review found duplicate rendered-page preflight events")
+                gate_result = render_events[0].get("gate_evaluation")
+                render_refs = (
+                    gate_result.get("verified_evidence_refs")
+                    if isinstance(gate_result, dict) else None
+                )
+                expected_reports = {
+                    item.get("relative_path") for item in (render_refs or [])
+                    if isinstance(item, dict) and isinstance(item.get("relative_path"), str)
+                }
+                supplied_reports = {item["relative_path"] for item in verified_refs}
+                if not expected_reports or not expected_reports.issubset(supplied_reports):
+                    raise GateEvaluationError(
+                        "author review must reference every rendered-page report generated for this Change Request"
+                    )
+                if not re.search(r"\b(rendered page|page image|page-level)\b", fields["basis"], re.IGNORECASE):
+                    raise GateEvaluationError(
+                        "author review basis must explicitly record inspection of the rendered pages/page images"
+                    )
         if profile["implementation"] == "evaluate_dependency_reconciliation":
             return self._evaluate_dependency_reconciliation(
                 stage, evidence, fields, verified_refs, context
@@ -1275,6 +1305,172 @@ class GateEvaluatorRegistry:
             "active_change_request_binding_verified": True,
         }
 
+    def _evaluate_docx_render_review(
+        self, evidence: dict[str, Any], context: dict[str, Any] | None
+    ) -> dict[str, Any]:
+        """Re-open and hash-check the optional PDF/page-image bundle against composed DOCX bytes."""
+        reports = evidence.get("verified_render_review_reports")
+        if not isinstance(reports, list) or not reports:
+            raise GateEvaluationError("render review requires at least one verified report")
+        if len(reports) != len(set(reports)):
+            raise GateEvaluationError("render review report paths must be unique")
+
+        events = context.get("workflow_events") if isinstance(context, dict) else None
+        if not isinstance(events, list):
+            raise GateEvaluationError("render review requires the workflow's prior composition event")
+        composition_events = [
+            item for item in events
+            if isinstance(item, dict)
+            and item.get("event_type") == "stage_completed"
+            and item.get("stage_id") == "deterministic_docx_composition"
+        ]
+        if len(composition_events) != 1:
+            raise GateEvaluationError(
+                "render review requires exactly one completed DOCX composition/QC stage"
+            )
+        composition_evaluation = composition_events[0].get("gate_evaluation")
+        source_refs = (
+            composition_evaluation.get("verified_evidence_refs")
+            if isinstance(composition_evaluation, dict) else None
+        )
+        if not isinstance(source_refs, list) or not source_refs:
+            raise GateEvaluationError(
+                "the composition gate did not record verified DOCX source references"
+            )
+        composed_docs: dict[str, str] = {}
+        for item in source_refs:
+            if (
+                not isinstance(item, dict)
+                or not isinstance(item.get("relative_path"), str)
+                or not item["relative_path"].lower().endswith(".docx")
+                or not isinstance(item.get("sha256"), str)
+            ):
+                raise GateEvaluationError("composition event has an invalid verified DOCX reference")
+            composed_docs[item["relative_path"]] = item["sha256"]
+
+        reviewed_sources: set[str] = set()
+        verified_report_paths: list[str] = []
+        total_pages = 0
+        for report_relative in reports:
+            if not isinstance(report_relative, str) or not report_relative.lower().endswith(".json"):
+                raise GateEvaluationError("render review reports must be project-relative JSON files")
+            report_path = self._safe_project_path(report_relative, "render review report")
+            try:
+                report = json.loads(report_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise GateEvaluationError(
+                    f"cannot read rendered-page report {report_relative}: {exc}"
+                ) from exc
+            if not isinstance(report, dict):
+                raise GateEvaluationError(f"rendered-page report is not an object: {report_relative}")
+            if (
+                report.get("schema_version") != "1.0"
+                or report.get("status") != "RENDERED_VISUAL_REVIEW_PENDING"
+            ):
+                raise GateEvaluationError(
+                    f"rendered-page report has an unsupported schema or status: {report_relative}"
+                )
+
+            source = report.get("source_document")
+            if not isinstance(source, dict):
+                raise GateEvaluationError(f"rendered-page report has no source DOCX: {report_relative}")
+            source_relative = source.get("relative_path")
+            if source_relative not in composed_docs:
+                raise GateEvaluationError(
+                    f"rendered-page source DOCX was not approved by the composition stage: {source_relative}"
+                )
+            if source_relative in reviewed_sources:
+                raise GateEvaluationError(f"DOCX was rendered more than once in this review stage: {source_relative}")
+            source_path = self._safe_project_path(source_relative, "rendered source DOCX")
+            source_hash = _sha256(source_path)
+            if (
+                source_hash != composed_docs[source_relative]
+                or source_hash != source.get("sha256")
+                or source_path.stat().st_size != source.get("size_bytes")
+            ):
+                raise GateEvaluationError(
+                    f"render review is not bound to the exact composed DOCX bytes: {source_relative}"
+                )
+            reviewed_sources.add(source_relative)
+
+            pdf = report.get("pdf")
+            if not isinstance(pdf, dict):
+                raise GateEvaluationError(f"rendered-page report has no PDF reference: {report_relative}")
+            pdf_relative = pdf.get("relative_path")
+            if not isinstance(pdf_relative, str) or not pdf_relative.lower().endswith(".pdf"):
+                raise GateEvaluationError(f"rendered PDF path is invalid: {report_relative}")
+            pdf_path = self._safe_project_path(pdf_relative, "rendered PDF")
+            with pdf_path.open("rb") as stream:
+                if stream.read(5) != b"%PDF-":
+                    raise GateEvaluationError(f"rendered PDF signature is invalid: {pdf_relative}")
+            if (
+                _sha256(pdf_path) != pdf.get("sha256")
+                or pdf_path.stat().st_size != pdf.get("size_bytes")
+            ):
+                raise GateEvaluationError(f"rendered PDF hash/size mismatch: {pdf_relative}")
+
+            page_count = pdf.get("page_count")
+            page_records = report.get("rendered_pages")
+            if (
+                type(page_count) is not int or page_count < 1
+                or not isinstance(page_records, list) or len(page_records) != page_count
+            ):
+                raise GateEvaluationError(f"rendered page count/manifest mismatch: {report_relative}")
+            page_numbers = []
+            for page in page_records:
+                if not isinstance(page, dict):
+                    raise GateEvaluationError(f"invalid page record in {report_relative}")
+                number = page.get("page_number")
+                relative = page.get("relative_path")
+                if (
+                    type(number) is not int or not isinstance(relative, str)
+                    or not relative.lower().endswith(".png")
+                ):
+                    raise GateEvaluationError(f"invalid rendered page reference in {report_relative}")
+                page_path = self._safe_project_path(relative, "rendered page image")
+                with page_path.open("rb") as stream:
+                    if stream.read(8) != b"\x89PNG\r\n\x1a\n":
+                        raise GateEvaluationError(f"rendered page is not a PNG: {relative}")
+                if (
+                    _sha256(page_path) != page.get("sha256")
+                    or page_path.stat().st_size != page.get("size_bytes")
+                ):
+                    raise GateEvaluationError(f"rendered page hash/size mismatch: {relative}")
+                page_numbers.append(number)
+            if page_numbers != list(range(1, page_count + 1)):
+                raise GateEvaluationError(f"rendered page numbers are missing, duplicated or unordered: {report_relative}")
+
+            tools = report.get("render_tools")
+            if (
+                not isinstance(tools, dict)
+                or any(not isinstance(tools.get(name), str) or not tools[name].strip()
+                       for name in ("libreoffice", "pdfinfo", "pdftoppm"))
+                or type(tools.get("dpi")) is not int
+                or not 72 <= tools["dpi"] <= 300
+            ):
+                raise GateEvaluationError(f"render tool versions/DPI are incomplete: {report_relative}")
+            review = report.get("visual_review")
+            if (
+                not isinstance(review, dict)
+                or review.get("status") != "PENDING"
+                or review.get("automated_visual_verdict") is not False
+            ):
+                raise GateEvaluationError(
+                    "render reports must preserve visual review as pending; automated rendering is not visual approval"
+                )
+            verified_report_paths.append(report_relative)
+            total_pages += page_count
+
+        return {
+            "report_count": len(verified_report_paths),
+            "report_paths": verified_report_paths,
+            "source_docx_paths": sorted(reviewed_sources),
+            "page_count": total_pages,
+            "pdf_and_page_image_hashes_verified": True,
+            "rendered_pages_visual_approval": "PENDING",
+            "automated_visual_verdict": False,
+        }
+
     def evaluate_machine(
         self, stage: dict[str, Any], evidence: Any, *, context: dict[str, Any] | None = None
     ) -> dict[str, Any]:
@@ -1312,6 +1508,8 @@ class GateEvaluatorRegistry:
                 verified_paths.append({"relative_path": value, "sha256": _sha256(resolved)})
         details: dict[str, Any] = {}
         implementation = profile["implementation"]
+        if implementation == "evaluate_docx_render_review":
+            details = self._evaluate_docx_render_review(evidence, context)
         if implementation == "evaluate_figure_record":
             details = self._evaluate_figure_records(evidence, context)
         elif implementation == "evaluate_project_workspace":
