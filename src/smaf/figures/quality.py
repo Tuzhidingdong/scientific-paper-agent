@@ -144,6 +144,7 @@ def export_figure(
     # Raster pixels cannot prove typography. Inspect the Matplotlib source artists
     # before export so a wrong font/size cannot pass merely because the TIFF is sharp.
     from matplotlib.text import Text
+    figure.canvas.draw()
     text_artists = [artist for artist in figure.findobj(match=Text) if artist.get_text().strip()]
     font_errors, colour_warnings = [], []
     for artist in text_artists:
