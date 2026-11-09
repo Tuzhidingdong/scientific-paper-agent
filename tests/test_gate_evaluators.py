@@ -418,6 +418,22 @@ def test_author_review_must_reference_and_acknowledge_rendered_pages_when_render
     assert result["accepted"] is True
     assert result["rendered_page_review_status"] == "VISUAL_REVIEW_RECORDED"
 
+    report_path = root / report_relative
+    original_report_bytes = report_path.read_bytes()
+    report_path.write_bytes(original_report_bytes + b"\\n")
+    tampered_evidence = dict(
+        evidence,
+        evidence_refs=[{
+            "relative_path": report_relative,
+            "sha256": hashlib.sha256(report_path.read_bytes()).hexdigest(),
+        }],
+    )
+    with pytest.raises(GateEvaluationError, match="exact hash recorded by preflight"):
+        manager.gate_evaluators.evaluate_manual(
+            stage, tampered_evidence, context={"workflow_events": [render_event]}
+        )
+    report_path.write_bytes(original_report_bytes)
+
     not_scheduled = manager.gate_evaluators.evaluate_manual(
         stage,
         dict(evidence, basis="I reviewed the changed scientific content.", evidence_refs=[]),
