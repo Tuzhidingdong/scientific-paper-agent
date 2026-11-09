@@ -373,16 +373,17 @@ def test_journal_height_and_dpi_only_tighten_framework_constraints(tmp_path: Pat
     assert result["resolution_outcomes"] == ["RESOLVED"]
 
 
-def test_journal_output_formats_must_cover_the_complete_exporter_contract(tmp_path: Path) -> None:
+def test_journal_output_formats_resolve_to_supported_qc_safe_subset(tmp_path: Path) -> None:
     root, selected, _, _, _ = _project_with_blueprint(tmp_path)
     override = _verified_override(root, allowed_output_formats=["pdf", "tif"])
 
-    with pytest.raises(FigurePolicyError, match="current publication exporter requires"):
-        FigurePolicyResolver(root).resolve(
-            _figure_spec(selected[0]),
-            journal_override_input=override,
-            persist=False,
-        )
+    policy = FigurePolicyResolver(root).resolve(
+        _figure_spec(selected[0]),
+        journal_override_input=override,
+        persist=False,
+    )
+
+    assert policy["resolved_values"]["output_formats"] == ["pdf", "tif"]
 
 
 def test_journal_override_cannot_weaken_font_or_typography_baseline(tmp_path: Path) -> None:
