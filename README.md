@@ -74,7 +74,10 @@ Install core validation and development tools with python -m pip install -e ".[d
 - smaf-blueprint propose|show|list|status|approve|request-changes — source-linked paper outline, artifact/method/figure mapping and append-only author approval.
 - smaf-inventory — file inventory, SHA-256 and conservative format hints.
 - smaf-audit-submission — existing submission-package mechanical checks.
-- smaf-figure-qc figure.png figure.tif — PNG/TIFF integrity, resolution, column-width and hash audit. A pass still requires visual review.\n- smaf-docx-template [output.docx] — create the GENERAL_BASELINE Word template.\n- smaf-docx-qc manuscript.docx — mechanically audit Word formatting.\n- smaf-insert-figure — insert a QC-passed figure after its first in-text citation.
+- smaf-figure-qc figure.png figure.tif — PNG/TIFF integrity, resolution, column-width and hash audit. A pass still requires visual review.
+- smaf-docx-template [output.docx] — create the GENERAL_BASELINE Word template.
+- smaf-docx-qc manuscript.docx — mechanically audit Word formatting.
+- smaf-insert-figure — insert a QC-passed figure after its first in-text citation.
 - smaf-bridge prepare|inspect|complete|collect — low-overhead task/result protocol between Antigravity, OpenCode and Workers.
 
 See docs/project_state_and_dependencies.md for state/dependency operations and docs/runtime_bridge.md for the runtime communication policy.
@@ -99,7 +102,9 @@ External readers remain optional and are not installed automatically. The existe
 - integrations/ — third-party tool and file-format routing registries.
 - src/smaf/project/ — append-only data registry, project snapshots, Change Requests and dependency graph.
 - src/smaf/runtime/ — immutable task/result handoff protocol.
-- src/smaf/ingestion/ — deterministic inventory, SHA-256 cache and optional OpenReadout wrapper.\n- src/smaf/figures/ — deterministic figure export quality checks.\n- src/smaf/manuscript/ — Word template generation, formatting audit and figure insertion.
+- src/smaf/ingestion/ — deterministic inventory, SHA-256 cache and optional OpenReadout wrapper.
+- src/smaf/figures/ — deterministic figure export quality checks.
+- src/smaf/manuscript/ — Word template generation, formatting audit and figure insertion.
 - publisher_guides/ — curated official publisher guidance and journal profiles.
 - templates/ — project, task, data and academic-baseline templates.
 - tests/ — schema, data-registry, project-state, dependency-graph and runtime-bridge tests.
