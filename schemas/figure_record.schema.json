@@ -116,6 +116,47 @@
         }
       },
       "additionalProperties": false
+    },
+    "semantic_assignments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "entity_id",
+          "colour_hex",
+          "palette_sha256",
+          "relative_path",
+          "sha256",
+          "size_bytes"
+        ],
+        "properties": {
+          "entity_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "colour_hex": {
+            "type": "string",
+            "pattern": "^#[A-Fa-f0-9]{6}$"
+          },
+          "palette_sha256": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{64}$"
+          },
+          "relative_path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{64}$"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      }
     }
   },
   "$defs": {
@@ -166,7 +207,8 @@
       "then": {
         "required": [
           "figure_spec_source",
-          "effective_policy"
+          "effective_policy",
+          "semantic_assignments"
         ]
       }
     }
