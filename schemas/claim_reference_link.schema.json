@@ -76,6 +76,10 @@
     "reviewed_at": {
       "type": "string",
       "format": "date-time"
+    },
+    "change_request_id": {
+      "type": "string",
+      "pattern": "^CR-[A-Za-z0-9._-]+$"
     }
   },
   "additionalProperties": false
