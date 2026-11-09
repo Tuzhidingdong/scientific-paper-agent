@@ -1,111 +1,110 @@
 # Scientific Manuscript Automation Framework (SMAF)
 
-**A task-driven, evidence-governed agent for iterative scientific manuscript writing.**
+**A task-driven, evidence-governed agent for scientific manuscript writing and literature research.**
 
-SMAF supports literature research, evidence-grounded argument building, scoped writing/revision, independent review and consistent Word delivery across many rounds. It is not a figure-production system, autonomous research-execution platform or one-shot paper generator.
+SMAF retrieves and verifies scholarly literature, interprets research results already completed by the author, and writes or revises a rigorous natural-science manuscript. It supports work that starts at any point—such as drafting the discussion for Figure 3, revising Figure 4, rewriting the Introduction, integrating new results, reviewing the entire argument or formatting a Word document.
 
-> **Core principle: report the research that was actually done; never invent research that was not done.**
+> **Core rule: write only what the author's research and verified sources support. Never invent research, methods, results or references.**
 
-## Project-first working model
+## Scope
 
-A manuscript is a persistent project. Each user interaction becomes a scoped Change Request. The task entry can be any point in the writing process: draft a Figure 3 discussion, revise Figure 4, rewrite the Introduction, integrate newly supplied results, restructure the argument, audit references or format the Word manuscript. A new full manuscript or substantial argument restructure uses an author-approved blueprint; a bounded local writing task does not require a global planning cycle. The default is incremental execution and preserving unrelated text.
+SMAF is responsible for:
+- task-driven manuscript drafting, revision, integration, restructuring and review;
+- autonomous discovery and verification of relevant scholarly literature;
+- linking important claims to author evidence and inspected literature locations;
+- checking cross-section facts, claim strength, references and argument continuity;
+- generating consistent, editable DOCX documents from a named format profile.
 
-Task completion does not close a manuscript project, imply that the paper is complete, or authorise submission.
+SMAF is not an experimental/computational research platform, broad scientific data-analysis platform, figure-production tool or automatic submission system. It does not execute new experiments, DFT/MD calculations, model training or broad analysis pipelines. **All figures are supplied by the author.** SMAF only inserts supplied image files and manages figure numbering, captions and in-text references; it never creates or modifies figure image content.
 
-See docs/iterative_project_workflow.md and .agents/skills/manuscript-project-management/SKILL.md.
+## Task-driven workflow
+
+| Task mode | Typical request |
+|---|---|
+| DRAFT | Write a Figure 3 discussion or a requested section |
+| REVISE | Modify Figure 4 interpretation or one paragraph |
+| INTEGRATE | Incorporate new author results, figures or references |
+| RESTRUCTURE | Reconsider the whole-paper argument or section order |
+| LITERATURE_RESEARCH | Find and verify sources for a question or claim |
+| REVIEW | Audit local or full-paper logic, evidence and consistency |
+| FORMAT | Produce or update a DOCX with the selected profile |
+
+A local task does not need a whole-paper blueprint. A new full manuscript or major argument restructure requires a source-linked blueprint and explicit author approval. The scope of the user's request determines the scope of work; unaffected sections remain untouched.
 
 ## Architecture
 
-| Role | Responsibility |
+| Component | Responsibility |
 |---|---|
-| **Antigravity** | Project state, Change Requests, scope, orchestration, dependency impact, snapshots and author-approval gates |
-| **OpenCode** | Deterministic local project operations, literature metadata comparison, file handling and DOCX formatting |
-| **Worker A — Manuscript Writer** | Literature discovery/verification, interpretation of author-supplied completed results, evidence-grounded writing and scoped revision; sole manuscript-content writer |
-| **Worker B — Critical Reviewer** | Independent full-paper or delta scientific review; reports only |
-| **Worker C — Journal Compliance Editor** | Journal-specific official formatting/submission audit when requested; reports only |
-| **Python tools** | Deterministic inventory, hashes, schemas, graph updates, lifecycle events and mechanical checks |
+| Antigravity | Project state, Change Requests, scope, orchestration, dependency impact and author approvals |
+| OpenCode/Python | Deterministic file operations, metadata comparison, schema checks, dependency changes and DOCX formatting |
+| Worker A | Sole manuscript-content writer; literature research and interpretation of supplied completed results |
+| Worker B | Optional independent second-model reviewer; report only, invoked on request or high-risk tasks |
+| Worker C | Optional journal-format compliance audit; report only |
+| Tavily | Scholarly web discovery and accessible page extraction; not bibliographic or claim-support authority |
+| Crossref/OpenAlex | Scholarly metadata discovery and cross-checking |
+| Publisher/repository source | Version, publication status and source-content inspection |
 
-The existing Worker Manager remains the execution backend. SMAF does not create a parallel job/session database.
+The existing Worker Manager is the only worker execution backend. SMAF does not add a parallel scheduler or job/session database. Worker B is not silently started; model identity and independence status are reported only when exposed by the host runtime. Model agreement is never treated as scientific proof.
 
-## Communication and runtime routing
+## Literature verification
 
-The local smaf-bridge creates immutable task and result packets in the shared project workspace. The default cost policy is reference-only: no chat-history transfer, no inline copies of large files, one bounded task packet and one result packet.
+Tavily is used to discover relevant scholarly and publisher sources and to extract accessible pages. Crossref and OpenAlex provide complementary scholarly metadata. The publisher record or a legitimate repository copy is used to inspect the actual source where claims depend on detailed mechanisms, values, conditions or novelty.
 
-Three lanes balance latency and reasoning cost:
-- deterministic_local: OpenCode/Python, no model and no Worker Manager.
-- direct_agent: bounded OpenCode agent reasoning, one direct handoff, no Worker Manager.
-- model_worker: Worker A/B/C through the existing Worker Manager.
+A metadata match is not proof that a paper supports a claim. A search snippet or abstract is not full-text verification. Every material literature claim should map to a source location and a support classification: direct, indirect/contextual, contradictory or not assessed. A DOI not found by one registry is not automatically declared fake.
 
-The bridge verifies request/worker correlation, file containment, output hashes and role permissions. Actual input/output and cache-read/cache-write token usage is recorded only when available, with provider counters kept separate. See docs/runtime_bridge.md and runtime/bridge_profile.example.json.
+See docs/literature_research.md.
 
-## Three independent governance layers
+## Evidence and project integrity
 
-### 1. Project and task governance
-The local smaf-change utility creates an immutable metadata snapshot and Change Request record. Request lifecycle/result changes are append-only events. The smaf-dependency utility maintains typed nodes and directed edges; smaf-impact marks only registered downstream dependants STALE. Incorrect edges are retired through append-only tombstone events.
+- project/state.py manages immutable Change Requests, append-only lifecycle events and project snapshots.
+- project/dependencies.py stores explicit upstream/downstream relationships and propagates STALE status.
+- project/registry.py preserves author-supplied source files and data decisions.
+- literature/registry.py keeps append-only literature search and reference-audit records.
+- Evidence and Claim records distinguish author observations, derived results, literature facts, interpretations and hypotheses.
+- Local snapshots include the literature registry fingerprint; the snapshot is a metadata anchor, not a full project backup.
 
-Snapshots record the project-manifest hash, explicitly supplied manuscript-file hashes, registered artifact IDs, a data-registry fingerprint and a dependency-log fingerprint. They are metadata anchors, not full project backups or rollback archives.
+## Word generation
 
-### 2. Data governance
-Every user-supplied file is preserved as an immutable original_as_received artifact, whether it is an instrument raw file or a previously processed author file. Scientific source class, custody class, quality, analysis eligibility and manuscript-use status are separate.
+DOCX generation uses a shared formatter and JSON format profile. The default is GENERAL_BASELINE; a journal-specific profile must be based on current official author instructions and records its source URL and retrieval date. Mechanical QC reports formatting deviations but does not certify scientific validity or guarantee final pagination. Visual page inspection is optional and risk-based.
 
-Failed, suspect, duplicated and unused data remain in the project record. The agent may flag concerns but cannot silently discard data. Exclusion requires an author decision or a pre-approved study rule, with reason and provenance retained.
+See docs/manuscript_formatting_standard.md.
 
-The append-only local artifact registry is implemented through smaf-register-data, smaf-data-status and smaf-data-decide. It copies source files, verifies hashes, detects exact duplicates and preserves decision history. Data registration does not automatically infer or create scientific dependency links.
+## Install
 
-### 3. Core academic baseline and journal rules
-SMAF has a framework-wide academic baseline in docs/academic_baseline.md. It requires authentic and independently verifiable references, complete available bibliographic metadata, correct in-text citation/reference correspondence, truthful and reproducible Methods, data and figure provenance, accurate statistics/units, transparent data exclusions and evidence-proportionate claims.
+Use the Python environment that runs the SMAF local commands:
 
-Study-design-specific requirements (ethics, consent, permits, clinical registration, biosafety, specialised reporting) apply conditionally. Journal-specific formatting and author-guide rules are kept as format profiles and official-source records. A separate Worker C review is optional rather than a mandatory writing-stage agent. Journal style cannot waive the core academic baseline. All figures are author-supplied; SMAF only manages insertion, numbering, captions and cross-references.
+    python -m pip install -e ".[dev,validation,manuscript]"
 
-## Executable local commands
+Tavily is optional for runtime calls but requires TAVILY_API_KEY. CROSSREF_MAILTO and OPENALEX_API_KEY are optional. Keep all credentials in environment variables or the host secret manager; never commit keys.
 
-Install with python -m pip install -e ".[dev,validation]":
+## Available commands
 
-- smaf-change create|show|list|transition|snapshot — project snapshots and scoped request lifecycle.
-- smaf-dependency add-node|add-edge|remove-edge|mark-current|status — explicit dependency graph.
-- smaf-impact — deterministic STALE propagation to reachable downstream nodes.
-- smaf-register-data, smaf-data-status and smaf-data-decide — immutable data intake and decision history.
-- smaf-blueprint propose|show|list|status|approve|request-changes — source-linked paper outline, artifact/method/figure mapping and append-only author approval.
-- smaf-inventory — file inventory, SHA-256 and conservative format hints.
-- smaf-audit-submission — existing submission-package mechanical checks.
-- smaf-bridge prepare|inspect|complete|collect — low-overhead task/result protocol between Antigravity, OpenCode and Workers.
-- smaf-literature-search — Tavily/Crossref/OpenAlex scholarly discovery.
-- smaf-reference-verify — DOI and supplied bibliography metadata cross-check against Crossref/OpenAlex.
+- smaf-change — create/show/list/transition/snapshot for scoped project requests.
+- smaf-blueprint — prepare and record author-approved whole-paper plans.
+- smaf-dependency / smaf-impact — explicit dependency graph and STALE propagation.
+- smaf-register-data, smaf-data-status, smaf-data-decide — preserve and govern author-supplied files.
+- smaf-bridge — bounded, hash-verified task/result packets through the existing worker runtime.
+- smaf-literature-search — Tavily, Crossref or OpenAlex discovery; optionally persist results to a manuscript project.
+- smaf-reference-verify — compare a supplied citation with Crossref/OpenAlex metadata; optionally persist the audit.
+- smaf-docx-template — create a new DOCX from the general or a custom JSON format profile.
+- smaf-docx-qc — audit a DOCX against the selected profile.
+- smaf-insert-figure — insert an author-supplied image after its first in-text citation without modifying the image or source manuscript.
 
-See docs/project_state_and_dependencies.md for state/dependency operations and docs/runtime_bridge.md for the runtime communication policy.
+Examples:
 
-## Author-supplied material intake
+    smaf-literature-search "zinc battery electrolyte additive interface" --provider tavily --limit 10
+    smaf-reference-verify --doi "10.xxxx/example" --title "Article title" --year 2024 --project-root "E:\Research\Paper1"
+    smaf-docx-template "E:\Research\Paper1\manuscript.docx"
+    smaf-docx-qc "E:\Research\Paper1\manuscript.docx"
 
-The deterministic ingestion foundation can be used when supplied materials need inventory or conservative file inspection. It does not make data analysis or figure production part of the manuscript-writing product. The optional ingestion utilities include:
-- smaf-inventory for file inventory, SHA-256 and conservative format hints;
-- a content-addressed extraction cache;
-- an optional, shell-free OpenReadout CLI wrapper with JSON and JSONL batch support;
-- tool and format registries with tool-selection and validation policies;
-- scientific-data-ingestion Skill.
+## Development status
 
-External readers remain optional and are not installed automatically. The existence of a format in the registry is not a claim that it has been sample-validated. Origin is not required; Quantized is only a candidate clean-room route for .opj/.opju.
+The manuscript-writing foundation is being developed on feat/manuscript-writing-agent-foundation. Existing project-state, dependency, data-custody and Worker Manager bridge foundations are retained. The older Figure Production implementation from PR #9 is not part of this product scope. Do not merge or treat the branch as release-ready until its full CI run and regression suite pass.
 
-## Repository layout
+## Safety boundaries
 
-- .agents/skills/ — project management, manuscript writing, optional supplied-material intake and independent review skills.
-- agents/ — role definitions.
-- workflows/ — request-scoped manuscript project workflow.
-- schemas/ — contracts for project, data, change requests, handoffs, evidence, claims, review, compliance and tool/format registries.
-- integrations/ — third-party tool and file-format routing registries.
-- src/smaf/project/ — append-only data registry, project snapshots, Change Requests and dependency graph.
-- src/smaf/runtime/ — immutable task/result handoff protocol.
-- src/smaf/ingestion/ — deterministic inventory, SHA-256 cache and optional OpenReadout wrapper.
-- publisher_guides/ — curated official publisher guidance and journal profiles.
-- templates/ — project, task, data and academic-baseline templates.
-- tests/ — schema, data-registry, project-state, dependency-graph and runtime-bridge tests.
-- docs/ — architecture, project workflow, data governance, academic baseline and tool audits.
-
-Research projects, private data and manuscript materials should live in separate project workspaces/repositories, not in this reusable framework repository.
-
-## Status
-
-SMAF v0.6 main contains the append-only data registry, Change Request/snapshot manager, explicit dependency graph and a filesystem runtime handoff protocol with role-aware result validation. The manuscript-writing foundation branch adds a task-driven writing Skill and initial Tavily/Crossref/OpenAlex adapters; these additions remain under CI validation and are not yet a released production workflow. Three execution lanes separate deterministic local work, direct OpenCode agent work and Worker A/B/C jobs. The bridge does not launch processes or replace the existing Worker Manager. Manuscript blueprint proposals account for every registered artifact, record proposed methods/figure/story mappings and require an explicit author approval before Worker A writing handoffs. The bridge pins the approved blueprint and rejects dispatch/collection against a missing or changed approval. Scientific dependency inference, automatic recomputation/manuscript reconciliation, complete citation authenticity resolution and platform-specific process invocation remain future work. The framework is not yet a fully autonomous or production-validated end-to-end manuscript system.
-
-## License
-
-No license has been selected. Until a license is added, default copyright rules apply; do not assume the contents may be reused or redistributed.
+- No manuscript submission without explicit author instruction and final approval.
+- No automated author, funding, ethics or disclosure fabrication.
+- No silent data exclusion.
+- No overwrite of original supplied files or source manuscript by default.
+- No unverified reference or unsupported scientific claim silently marked PASS.
