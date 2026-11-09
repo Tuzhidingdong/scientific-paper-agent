@@ -1356,6 +1356,7 @@ class SMAFBridge:
         if len(result.get("summary", "")) > MAX_SUMMARY_CHARS:
             raise ValueError("worker result summary exceeds the protocol limit")
 
+        worker_execution_audit = None
         if packet.get("protocol_version") in WORKFLOW_PROTOCOLS:
             workflow_context = packet.get("workflow")
             if not isinstance(workflow_context, dict):
@@ -1363,6 +1364,31 @@ class SMAFBridge:
             WorkflowManager(self.project_root).assert_handoff_current(
                 packet["request_id"], stage_id=workflow_context["stage_id"], handoff_id=handoff_id
             )
+            manager_worker_route = (
+                packet.get("protocol_version") == PROTOCOL_VERSION
+                and packet.get("target") in {"worker_a", "worker_b", "worker_c"}
+                and packet.get("execution_lane") == "model_worker"
+            )
+            if manager_worker_route:
+                routing = packet.get("routing")
+                if not isinstance(routing, dict) or routing.get("worker_manager_required") is not True:
+                    raise PermissionError(
+                        "WORKER_MANAGER_AUDIT_REQUIRED: protocol 1.2 Worker routes must "
+                        "declare the existing Worker Manager as scheduler owner"
+                    )
+                from smaf.runtime.worker_manager_adapter import (
+                    DispatchPreviewError,
+                    verify_execution_receipt_for_collect,
+                )
+                try:
+                    worker_execution_audit = verify_execution_receipt_for_collect(
+                        self.project_root, packet, result_path
+                    )
+                except (DispatchPreviewError, OSError, ValueError, KeyError) as exc:
+                    raise PermissionError(
+                        "WORKER_MANAGER_AUDIT_REQUIRED: Bridge collection is blocked until "
+                        f"the exact host execution receipt is verified: {exc}"
+                    ) from exc
         elif packet.get("protocol_version") != LEGACY_PROTOCOL_VERSION:
             raise ValueError("unsupported handoff protocol version")
 
@@ -1475,6 +1501,8 @@ class SMAFBridge:
             "verification": {
                 "handoff_matches": True,
                 "worker_role_matches": True,
+                "worker_manager_execution_verified": worker_execution_audit is not None,
+                "worker_execution_receipt": worker_execution_audit,
                 "output_files_verified": len(verified_outputs),
                 "verified_output_paths": verified_outputs,
                 "figure_qc_reports_verified": figure_qc_reports,
