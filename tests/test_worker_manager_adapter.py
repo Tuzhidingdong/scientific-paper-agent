@@ -15,6 +15,7 @@ from smaf.runtime.worker_manager_adapter import (
     authorize_dispatch,
     build_dispatch_preview,
     record_execution,
+    verify_authorized_dispatch,
 )
 
 
@@ -229,6 +230,13 @@ def test_dispatch_authorization_requires_confirmation_and_never_starts_worker(
     assert authorization["plan_id"] == preview["plan_id"]
     assert authorization["plan_sha256"] == preview["plan_sha256"]
 
+    ready = verify_authorized_dispatch(root, preview["plan_id"])
+    assert ready["start_ready"] is True
+    assert ready["worker_manager_started"] is False
+    assert ready["handoff_id"] == handoff_id
+    assert ready["worker_role"] == "worker_c"
+    assert ready["model_id"] == "opencode-go/model-fixture-beta"
+
 
 def test_dispatch_authorization_rejects_changed_model_inventory(tmp_path: Path) -> None:
     root, _, handoff_id = _prepared_worker_c_handoff(tmp_path)
@@ -432,3 +440,25 @@ def test_completed_worker_cannot_record_execution_without_bridge_result(tmp_path
             finished_at="2026-11-09T10:11:00+08:00",
             result_summary="The host reported completion without a Bridge result.",
         )
+
+
+
+def test_pre_start_verification_rejects_inventory_changed_after_author_approval(
+    tmp_path: Path,
+) -> None:
+    root, _, handoff_id = _prepared_worker_c_handoff(tmp_path)
+    preview, inventory_relative = _preview_for_authorization(root, handoff_id)
+    authorize_dispatch(
+        root,
+        preview["plan_id"],
+        basis="I approve this exact Worker C dispatch.",
+        confirmed_by_author=True,
+    )
+
+    inventory_path = root / inventory_relative
+    inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
+    inventory["active_models"] = [{"model_id": "opencode-go/model-fixture-alpha"}]
+    inventory_path.write_text(json.dumps(inventory), encoding="utf-8")
+
+    with pytest.raises(DispatchPreviewError, match="model inventory changed after dispatch preview"):
+        verify_authorized_dispatch(root, preview["plan_id"])
