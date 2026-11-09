@@ -483,7 +483,8 @@ def test_machine_figure_record_gate_reverifies_registered_figure(tmp_path: Path)
 
     assert result["outcome"] == "PASS"
     assert result["machine_checks"]["verified_figure_record_ids"] == [record["figure_id"]]
-    assert result["machine_checks"]["full_dependency_graph_reconciled"] is True
+    assert result["machine_checks"]["figure_dependency_graph_reconciled"] is True
+    assert result["machine_checks"]["active_change_request_binding_verified"] is True
 
     changed_export = project / record["outputs"]["tif"]["relative_path"]
     changed_export.write_bytes(b"tampered after Figure record registration")
