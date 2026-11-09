@@ -281,6 +281,32 @@ def test_export_uses_raster_dpi_from_effective_policy(monkeypatch, tmp_path: Pat
             "is_truetype": True,
         }]},
     )
+    spec = {
+        "schema_version": "1.0",
+        "figure_id": "FIG-policy-dpi",
+        "purpose": "DPI policy integration test",
+        "key_message": "The effective policy controls raster export.",
+        "width_profile": "one_third",
+        "layout_template": "single",
+        "panels": [{
+            "panel_id": "a",
+            "role": "context",
+            "message": "Registered source image.",
+            "plot_type": "image",
+            "source_artifact_ids": ["ART-test-policy-dpi"],
+            "claim_ids": ["CLM-policy-dpi"],
+            "image": {
+                "source_artifact_id": "ART-test-policy-dpi",
+                "description": "Test image",
+                "calibration_status": "not_applicable",
+            },
+        }],
+        "source_artifact_ids": ["ART-test-policy-dpi"],
+        "claim_ids": ["CLM-policy-dpi"],
+    }
+    spec_path = tmp_path / "figure_spec.json"
+    spec_path.write_text(json.dumps(spec), encoding="utf-8")
+    spec_hash = quality._sha256_file(spec_path)
     fig, _ = plt.subplots(figsize=(40 / 25.4, 30 / 25.4), facecolor="white")
     stem = tmp_path / "Figure_policy_dpi"
     try:
@@ -291,8 +317,14 @@ def test_export_uses_raster_dpi_from_effective_policy(monkeypatch, tmp_path: Pat
             metadata={
                 "source_artifact_ids": ["ART-test-policy-dpi"],
                 "source_hashes": ["d" * 64],
-                "figure_spec": {"figure_id": "FIG-policy-dpi"},
+                "figure_spec": spec,
+                "figure_spec_path": "figure_spec.json",
+                "figure_spec_sha256": spec_hash,
                 "source_script": str(script),
+                "effective_policy_id": "FPOL-" + "1" * 16,
+                "effective_policy_path": "plans/figure_policies/records/FPOL-" + "1" * 16 + ".json",
+                "effective_policy_sha256": "e" * 64,
+                "semantic_assignments": [],
                 "effective_policy_values": {
                     "raster_dpi": 1200,
                     "output_formats": list(quality.OUTPUT_FORMATS),
