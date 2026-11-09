@@ -196,6 +196,57 @@ def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]
         if not isinstance(report.get("figure_spec"), dict) or not report["figure_spec"]:
             raise ValueError(f"FIGURE_QC_GATE: figure_spec is missing in {qc_relative}")
 
+        policy_id = report.get("effective_policy_id")
+        if policy_id is not None:
+            policy_path_value = report.get("effective_policy_path")
+            policy_hash_value = report.get("effective_policy_sha256")
+            if (
+                not isinstance(policy_id, str)
+                or not re.fullmatch(r"FPOL-[a-f0-9]{16}", policy_id)
+                or not isinstance(policy_path_value, str)
+                or not isinstance(policy_hash_value, str)
+                or not re.fullmatch(r"[a-fA-F0-9]{64}", policy_hash_value)
+            ):
+                raise ValueError(f"FIGURE_QC_GATE: effective policy identity is malformed in {qc_relative}")
+            policy_file = _safe_report_path(project_root, policy_path_value)
+            policy_relative = policy_file.relative_to(project_root).as_posix()
+            required_policy_path = (
+                Path("plans") / "figure_policies" / "records" / f"{policy_id}.json"
+            ).as_posix()
+            policy_output = next(
+                (item for item in outputs if item["relative_path"] == policy_relative),
+                None,
+            )
+            if policy_relative != required_policy_path or policy_output is None:
+                raise PermissionError(
+                    f"FIGURE_QC_GATE: immutable effective policy {required_policy_path} must be included in the worker result."
+                )
+            if (
+                _sha256(policy_file).lower() != policy_hash_value.lower()
+                or policy_output.get("sha256", "").lower() != policy_hash_value.lower()
+                or policy_file.stat().st_size != policy_output.get("size_bytes")
+            ):
+                raise ValueError(f"FIGURE_QC_GATE: effective policy bytes do not match {qc_relative}")
+            try:
+                policy_record = json.loads(policy_file.read_text(encoding="utf-8"))
+                from smaf.figures.policy import effective_figure_policy_digest
+                policy_schema = json.loads(
+                    (Path(__file__).resolve().parents[2] / "schemas" / "effective_figure_policy.schema.json").read_text(encoding="utf-8")
+                )
+                jsonschema.Draft202012Validator(
+                    policy_schema, format_checker=jsonschema.FormatChecker()
+                ).validate(policy_record)
+            except Exception as exc:
+                raise ValueError(f"FIGURE_QC_GATE: cannot validate effective policy record: {exc}") from exc
+            if (
+                policy_record.get("policy_id") != policy_id
+                or policy_record.get("figure_id") != report["figure_spec"].get("figure_id")
+                or policy_id != f"FPOL-{effective_figure_policy_digest(policy_record)[:16]}"
+            ):
+                raise ValueError(f"FIGURE_QC_GATE: effective policy record identity/integrity is invalid in {qc_relative}")
+            if policy_record.get("canonical_input_hashes", {}).get("figure_spec_sha256") is None:
+                raise ValueError(f"FIGURE_QC_GATE: effective policy has no FigureSpec source hash in {qc_relative}")
+
         source_script_value = report.get("source_script")
         if not isinstance(source_script_value, str) or not source_script_value.strip():
             raise ValueError(f"FIGURE_QC_GATE: source_script is missing in {qc_relative}")
