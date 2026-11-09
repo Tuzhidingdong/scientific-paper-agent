@@ -18,6 +18,8 @@
     "request_id",
     "workflow_run_id",
     "handoff_id",
+    "handoff_result_relative_path",
+    "handoff_result_sha256",
     "worker_role",
     "model_id",
     "job_id",
@@ -173,6 +175,14 @@
         }
       },
       "additionalProperties": false
+    },
+    "handoff_result_relative_path": {
+      "type": "string",
+      "pattern": "^tasks/handoffs/results/HND-[A-Za-z0-9._-]+\\.json$"
+    },
+    "handoff_result_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
     }
   },
   "additionalProperties": false,
