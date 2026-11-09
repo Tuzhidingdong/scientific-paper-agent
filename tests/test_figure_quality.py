@@ -472,6 +472,49 @@ def test_figure_qc_cli_accepts_policy_limited_pdf_tiff_bundle(
     assert '"status": "PASS_WITH_VISUAL_REVIEW"' in capsys.readouterr().out
 
 
+def test_figure_qc_cli_rejects_structured_spec_without_policy_snapshot(
+    monkeypatch, tmp_path: Path, capsys
+):
+    stem = tmp_path / "Figure_structured_missing_policy"
+    pdf_path = stem.with_suffix(".pdf")
+    tif_path = stem.with_suffix(".tif")
+    pdf_path.write_bytes(b"%PDF-1.4\\nminimal PDF fixture")
+    Image.new("RGB", (120, 80), "white").save(tif_path, dpi=(600, 600))
+    files = {"pdf": str(pdf_path), "tif": str(tif_path)}
+    output_hashes = {
+        extension: {
+            "sha256": quality._sha256_file(Path(path)),
+            "size_bytes": Path(path).stat().st_size,
+        }
+        for extension, path in files.items()
+    }
+    report = {
+        "status": "PASS_WITH_VISUAL_REVIEW",
+        "raster_dpi": 600,
+        "files": files,
+        "output_hashes": output_hashes,
+        "figure_spec": {
+            "schema_version": "1.0",
+            "figure_id": "FIG-missing-policy",
+        },
+        "pdf_font_audit": {
+            "status": "PASS",
+            "fonts": [{
+                "embedded": True,
+                "is_arial": True,
+                "is_truetype": True,
+            }],
+        },
+    }
+    report_path = stem.with_suffix(".qc.json")
+    report_path.write_text(json.dumps(report), encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["smaf-figure-qc", "--report", str(report_path)])
+
+    assert quality.main() == 1
+    assert "immutable effective policy ID/path/SHA-256" in capsys.readouterr().out
+
+
 def test_figure_record_schema_accepts_policy_limited_pdf_tiff_bundle():
     schema_path = Path(__file__).resolve().parents[1] / "schemas" / "figure_record.schema.json"
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
