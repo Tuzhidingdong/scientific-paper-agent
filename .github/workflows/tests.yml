@@ -21,7 +21,7 @@ jobs:
         with:
           python-version: "${{ matrix.python-version }}"
           cache: pip
-      - name: Install SMAF validation and development dependencies
-        run: python -m pip install -e ".[dev,validation]"
+      - name: Install SMAF validation, manuscript and development dependencies
+        run: python -m pip install -e ".[dev,validation,manuscript]"
       - name: Run tests
         run: python -m pytest -q
