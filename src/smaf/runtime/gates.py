@@ -53,6 +53,7 @@ IMPLEMENTATION_KINDS = {
     "evaluate_docx_qc": "machine",
     "evaluate_figure_qc": "machine",
     "evaluate_figure_delivery": "machine",
+    "evaluate_figure_record": "machine",
     "evaluate_project_workspace": "machine",
     "evaluate_data_registry_integrity": "machine",
     "evaluate_inventory_completeness": "machine",
@@ -1176,6 +1177,57 @@ class GateEvaluatorRegistry:
             "registry_sha256": self.registry_sha256,
         }
 
+    def _evaluate_figure_records(self, evidence: dict[str, Any]) -> dict[str, Any]:
+        """Re-audit registered Figures and their full evidence graph before stage completion."""
+        figure_ids = evidence.get("verified_figure_record_ids")
+        if (
+            not isinstance(figure_ids, list)
+            or not figure_ids
+            or any(
+                not isinstance(item, str)
+                or not re.fullmatch(r"FIG-[A-Za-z0-9._-]+", item)
+                for item in figure_ids
+            )
+            or len(figure_ids) != len(set(figure_ids))
+        ):
+            raise GateEvaluationError(
+                "verified_figure_record_ids must be a non-empty array of unique Figure IDs"
+            )
+
+        from smaf.project.dependencies import DependencyGraph
+        from smaf.project.records import verify_registered_manuscript_records
+
+        graph = DependencyGraph(self.project_root)
+        node_records = {item["node_id"]: item for item in graph.list_nodes()}
+        for figure_id in figure_ids:
+            node = node_records.get(figure_id)
+            if node is None or node.get("node_type") != "figure_table":
+                raise GateEvaluationError(
+                    f"Figure record gate references a missing or non-Figure dependency node: {figure_id}"
+                )
+        try:
+            result = verify_registered_manuscript_records(
+                self.project_root,
+                node_records=node_records,
+                relevant_node_ids=set(figure_ids),
+                active_edges=graph.list_edges(),
+            )
+        except Exception as exc:
+            raise GateEvaluationError(f"immutable Figure record audit failed: {exc}") from exc
+
+        verified = result.get("figure_record_ids_verified", [])
+        if verified != sorted(figure_ids):
+            raise GateEvaluationError(
+                f"immutable Figure record audit returned a different verified ID set: {verified}"
+            )
+        return {
+            "verified_figure_record_ids": verified,
+            "record_schemas_verified": result.get("record_schemas_verified") is True,
+            "registration_events_verified": result.get("registration_events_verified") is True,
+            "evidence_source_hashes_verified": result.get("evidence_source_hashes_verified") is True,
+            "full_dependency_graph_reconciled": True,
+        }
+
     def evaluate_machine(
         self, stage: dict[str, Any], evidence: Any, *, context: dict[str, Any] | None = None
     ) -> dict[str, Any]:
@@ -1213,7 +1265,9 @@ class GateEvaluatorRegistry:
                 verified_paths.append({"relative_path": value, "sha256": _sha256(resolved)})
         details: dict[str, Any] = {}
         implementation = profile["implementation"]
-        if implementation == "evaluate_project_workspace":
+        if implementation == "evaluate_figure_record":
+            details = self._evaluate_figure_records(evidence)
+        elif implementation == "evaluate_project_workspace":
             details = self._evaluate_project_workspace()
         elif implementation == "evaluate_data_registry_integrity":
             details = self._evaluate_data_registry_integrity()
