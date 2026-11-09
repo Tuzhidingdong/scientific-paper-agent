@@ -340,7 +340,7 @@ def audit_pdf_fonts(pdf_path: str | Path) -> dict[str, Any]:
 def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
                   metadata: dict[str, Any], allow_title: bool = False,
                   dpi: int = DEFAULT_RASTER_DPI) -> dict[str, Any]:
-    """Validate and export PDF, SVG, TIFF and PNG with hashes and font audit."""
+    """Validate and export the policy-selected formats with hashes and font audit."""
     from PIL import Image
 
     policy_values = metadata.get("effective_policy_values")
@@ -600,13 +600,17 @@ def main() -> int:
         print(f"FAIL: cannot read report: {exc}", file=sys.stderr)
         return 2
 
-    required = set(OUTPUT_FORMATS)
+    supported = set(OUTPUT_FORMATS)
+    mandatory = {"pdf", "tif"}
     files = report.get("files", {})
     hashes = report.get("output_hashes", {})
-    missing = sorted(required - set(files)) if isinstance(files, dict) else sorted(required)
+    declared = set(files) if isinstance(files, dict) else set()
+    missing = sorted(mandatory - declared)
+    unsupported = sorted(declared - supported)
+    format_set_mismatch = not isinstance(hashes, dict) or set(hashes) != declared
     invalid: list[str] = []
     mismatched: list[str] = []
-    for extension in sorted(required & set(files)):
+    for extension in sorted(declared & supported):
         try:
             path = Path(files[extension]).expanduser()
             if not path.is_file() or path.stat().st_size == 0:
@@ -657,11 +661,14 @@ def main() -> int:
     )
     if (
         report.get("status") != "PASS_WITH_VISUAL_REVIEW"
-        or missing or invalid or mismatched or not tiff_dpi_ok or not font_pass
+        or missing or unsupported or format_set_mismatch or invalid or mismatched
+        or not tiff_dpi_ok or not font_pass
     ):
         print(json.dumps({
             "status": "FAIL",
             "missing": missing,
+            "unsupported": unsupported,
+            "format_set_mismatch": format_set_mismatch,
             "invalid": invalid,
             "mismatched": mismatched,
             "tiff_dpi_or_mode_ok": tiff_dpi_ok,
