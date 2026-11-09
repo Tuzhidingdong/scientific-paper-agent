@@ -597,6 +597,18 @@ class FigureComposer:
         bottom_mm = float(geometry["bottom_margin_mm"]) + (extras if shared_legend == "bottom" else 0.0)
         if left_mm + right_mm >= width_mm or top_mm + bottom_mm >= height_mm:
             raise FigureRenderError("effective external legend/colourbar margins leave no usable panel area")
+        panel_width_mm = (
+            width_mm - left_mm - right_mm
+            - max(0, columns - 1) * float(geometry["horizontal_gap_mm"])
+        ) / columns
+        if (
+            panel_width_mm < float(geometry["minimum_panel_width_mm"])
+            or float(geometry["panel_height_mm"]) < float(geometry["minimum_panel_height_mm"])
+        ):
+            raise FigureRenderError(
+                f"layout produces undersized panels ({panel_width_mm:.2f} × "
+                f"{float(geometry['panel_height_mm']):.2f} mm); choose a wider profile or fewer columns"
+            )
 
         palette = list(values["categorical_palette"])
         rc = {
