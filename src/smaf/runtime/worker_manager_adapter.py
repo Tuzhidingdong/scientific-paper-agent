@@ -585,22 +585,273 @@ def record_execution(
         },
     }
     _validate_with_schema(root, "worker_manager_execution_receipt.schema.json", receipt)
-    relative, digest = _write_create_only(
-        root,
-        "tasks/worker_manager/execution_receipts",
-        f"{plan_id}.json",
-        receipt,
-    )
+    manager = WorkflowManager(root)
+    receipt_relative = f"tasks/worker_manager/execution_receipts/{plan_id}.json"
+    receipt_path = root / receipt_relative
+    with manager._locked(plan["request_id"]):
+        workflow_state = manager._state_unlocked(plan["request_id"])
+        current_stage = workflow_state["current_stage"]
+        if (
+            current_stage is None
+            or current_stage.get("id") != plan["stage_id"]
+            or current_stage.get("status") != "in_progress"
+            or current_stage.get("active_handoff_id") != plan["handoff_id"]
+        ):
+            raise DispatchPreviewError(
+                "workflow handoff is no longer the active in-progress reservation; "
+                "execution receipt was not registered"
+            )
+
+        idempotent_replay = receipt_path.exists() or receipt_path.is_symlink()
+        if idempotent_replay:
+            stored_path = _safe_project_file(root, receipt_relative)
+            stored_bytes = stored_path.read_bytes()
+            try:
+                stored_receipt = json.loads(stored_bytes)
+            except json.JSONDecodeError as exc:
+                raise DispatchPreviewError("existing execution receipt is not valid JSON") from exc
+            _validate_with_schema(root, "worker_manager_execution_receipt.schema.json", stored_receipt)
+            comparable_keys = set(receipt) - {"receipt_id", "recorded_at"}
+            if any(stored_receipt.get(key) != receipt.get(key) for key in comparable_keys):
+                raise DispatchPreviewError(
+                    "an execution receipt already exists for this plan but does not match "
+                    "the supplied host result; it cannot be overwritten"
+                )
+            receipt = stored_receipt
+            receipt_bytes = stored_bytes
+            digest = _hash(receipt_bytes)
+            relative = receipt_relative
+        else:
+            relative, digest = _write_create_only(
+                root,
+                "tasks/worker_manager/execution_receipts",
+                f"{plan_id}.json",
+                receipt,
+            )
+
+        existing_event = next(
+            (
+                event for event in workflow_state["events"]
+                if event.get("event_type") == "worker_execution_recorded"
+                and event.get("receipt_id") == receipt["receipt_id"]
+            ),
+            None,
+        )
+        if existing_event:
+            if (
+                existing_event.get("worker_execution_receipt_relative_path") != relative
+                or existing_event.get("worker_execution_receipt_sha256") != digest
+                or existing_event.get("plan_id") != plan_id
+            ):
+                raise DispatchPreviewError(
+                    "workflow execution event conflicts with the immutable receipt"
+                )
+            workflow_event = existing_event
+        else:
+            workflow_event = manager._append_event_unlocked(
+                plan["request_id"],
+                {
+                    "event_type": "worker_execution_recorded",
+                    "actor": "worker_manager_audit",
+                    "stage_id": plan["stage_id"],
+                    "handoff_id": plan["handoff_id"],
+                    "reason": "Recorded host-reported terminal Worker Manager execution metadata.",
+                    "plan_id": plan_id,
+                    "plan_sha256": plan_digest,
+                    "authorization_id": authorization["authorization_id"],
+                    "authorization_sha256": _hash(authorization_bytes),
+                    "receipt_id": receipt["receipt_id"],
+                    "worker_execution_receipt_relative_path": relative,
+                    "worker_execution_receipt_sha256": digest,
+                    "worker_role": plan["worker_role"],
+                    "model_id": model_id,
+                    "job_id": job_id,
+                    "session_id": session_id,
+                    "execution_state": state,
+                    "token_usage": receipt["token_usage"],
+                },
+            )
+
     return {
-        "receipt_id": receipt_id,
+        "receipt_id": receipt["receipt_id"],
         "receipt_relative_path": relative,
         "receipt_sha256": digest,
+        "workflow_event_id": workflow_event["event_id"],
         "job_id": job_id,
         "session_id": session_id,
         "model_id": model_id,
         "state": state,
         "handoff_id": plan["handoff_id"],
         "token_usage": receipt["token_usage"],
+        "idempotent_replay": idempotent_replay,
+    }
+
+
+def _aggregate_token_usage(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    fields = (
+        "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"
+    )
+    totals: dict[str, Any] = {}
+    for field in fields:
+        values = [
+            row["token_usage"].get(field)
+            for row in rows
+            if row["token_usage"].get(field) is not None
+        ]
+        totals[field] = sum(values) if values else None
+        totals[f"{field}_reported_jobs"] = len(values)
+    paired = [
+        row["token_usage"]["input_tokens"] + row["token_usage"]["output_tokens"]
+        for row in rows
+        if row["token_usage"].get("input_tokens") is not None
+        and row["token_usage"].get("output_tokens") is not None
+    ]
+    totals["input_output_total"] = sum(paired) if paired else None
+    totals["input_output_reported_jobs"] = len(paired)
+    totals["cache_tokens_included_in_input_output_total"] = False
+    return totals
+
+
+def build_usage_report(
+    project_root: str | Path,
+    *,
+    request_id: str | None = None,
+    worker_role: str | None = None,
+    model_id: str | None = None,
+) -> dict[str, Any]:
+    """Aggregate only execution events whose immutable receipt bytes verify."""
+    root = Path(project_root).expanduser().resolve()
+    if not root.is_dir():
+        raise NotADirectoryError(root)
+    manager = WorkflowManager(root)
+    if request_id is not None and not SAFE_ID.fullmatch(request_id):
+        raise ValueError(f"invalid Change Request ID: {request_id!r}")
+    if worker_role is not None and worker_role not in ROLES:
+        raise ValueError(f"worker_role must be one of {sorted(ROLES)}")
+    if model_id is not None and (not isinstance(model_id, str) or not model_id.strip()):
+        raise ValueError("model_id filter must be a non-empty string")
+
+    if request_id is not None:
+        request_ids = [request_id]
+    elif manager.events_root.is_dir() and not manager.events_root.is_symlink():
+        request_ids = sorted(
+            path.name for path in manager.events_root.iterdir()
+            if path.is_dir() and not path.is_symlink() and SAFE_ID.fullmatch(path.name)
+        )
+    else:
+        request_ids = []
+
+    jobs: list[dict[str, Any]] = []
+    integrity_issues: list[dict[str, str]] = []
+    seen_receipts: set[str] = set()
+    for current_request_id in request_ids:
+        events_dir = manager._events_dir(current_request_id)
+        if events_dir.is_symlink():
+            integrity_issues.append({
+                "request_id": current_request_id,
+                "issue": "workflow event directory is a symbolic link",
+            })
+            continue
+        for event in manager._load_events_unlocked(current_request_id):
+            if event.get("event_type") != "worker_execution_recorded":
+                continue
+            if worker_role is not None and event.get("worker_role") != worker_role:
+                continue
+            if model_id is not None and event.get("model_id") != model_id:
+                continue
+            receipt_id = event.get("receipt_id")
+            relative = event.get("worker_execution_receipt_relative_path")
+            expected_digest = event.get("worker_execution_receipt_sha256")
+            try:
+                if not isinstance(receipt_id, str) or receipt_id in seen_receipts:
+                    raise DispatchPreviewError("missing or duplicate receipt ID in workflow event log")
+                if not isinstance(relative, str) or not isinstance(expected_digest, str):
+                    raise DispatchPreviewError("workflow event has no valid receipt path/hash reference")
+                receipt_path = _safe_project_file(root, relative)
+                receipt_bytes = receipt_path.read_bytes()
+                actual_digest = _hash(receipt_bytes)
+                if actual_digest != expected_digest:
+                    raise DispatchPreviewError("execution receipt SHA-256 differs from workflow event")
+                receipt = json.loads(receipt_bytes)
+                _validate_with_schema(root, "worker_manager_execution_receipt.schema.json", receipt)
+                correlations = {
+                    "receipt_id": receipt_id,
+                    "request_id": current_request_id,
+                    "plan_id": event.get("plan_id"),
+                    "handoff_id": event.get("handoff_id"),
+                    "worker_role": event.get("worker_role"),
+                    "model_id": event.get("model_id"),
+                    "job_id": event.get("job_id"),
+                    "session_id": event.get("session_id"),
+                    "state": event.get("execution_state"),
+                    "token_usage": event.get("token_usage"),
+                }
+                if any(receipt.get(key) != value for key, value in correlations.items()):
+                    raise DispatchPreviewError("workflow event metadata differs from its immutable receipt")
+                seen_receipts.add(receipt_id)
+            except (OSError, ValueError, KeyError, json.JSONDecodeError, jsonschema.ValidationError) as exc:
+                integrity_issues.append({
+                    "request_id": current_request_id,
+                    "receipt_id": str(receipt_id or ""),
+                    "issue": str(exc),
+                })
+                continue
+
+            jobs.append({
+                "request_id": current_request_id,
+                "receipt_id": receipt_id,
+                "plan_id": receipt["plan_id"],
+                "handoff_id": receipt["handoff_id"],
+                "worker_role": receipt["worker_role"],
+                "model_id": receipt["model_id"],
+                "job_id": receipt["job_id"],
+                "session_id": receipt["session_id"],
+                "state": receipt["state"],
+                "started_at": receipt["started_at"],
+                "finished_at": receipt["finished_at"],
+                "result_summary": receipt["result_summary"],
+                "token_usage": receipt["token_usage"],
+                "receipt_relative_path": relative,
+                "receipt_sha256": actual_digest,
+            })
+
+    jobs.sort(key=lambda item: (item["started_at"], item["receipt_id"]))
+    state_counts = {
+        state: sum(1 for row in jobs if row["state"] == state)
+        for state in ("completed", "failed", "cancelled")
+    }
+    grouped: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for job in jobs:
+        grouped.setdefault((job["worker_role"], job["model_id"]), []).append(job)
+    group_rows = [
+        {
+            "worker_role": role,
+            "model_id": selected_model,
+            "jobs": len(rows),
+            "states": {
+                state: sum(1 for row in rows if row["state"] == state)
+                for state in ("completed", "failed", "cancelled")
+            },
+            "token_usage": _aggregate_token_usage(rows),
+        }
+        for (role, selected_model), rows in sorted(grouped.items())
+    ]
+    return {
+        "schema_version": "1.0",
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "project_root": str(root),
+        "filters": {
+            "request_id": request_id,
+            "worker_role": worker_role,
+            "model_id": model_id,
+        },
+        "source": "append-only workflow events referencing SHA-256-verified execution receipts",
+        "jobs": len(jobs),
+        "states": state_counts,
+        "token_usage": _aggregate_token_usage(jobs),
+        "group_by_worker_model": group_rows,
+        "execution_records": jobs,
+        "integrity_issues": integrity_issues,
     }
 
 
@@ -644,6 +895,12 @@ def main() -> int:
     record.add_argument("--cache-write-tokens", type=int)
     record.add_argument("--parent-session-id")
 
+    usage = sub.add_parser("usage", help="Summarize SHA-256-verified Worker executions and host-reported token usage.")
+    usage.add_argument("--project-root", required=True, type=Path)
+    usage.add_argument("--request-id")
+    usage.add_argument("--worker-role", choices=sorted(ROLES))
+    usage.add_argument("--model-id")
+
     args = parser.parse_args()
     try:
         if args.command == "preview":
@@ -663,7 +920,7 @@ def main() -> int:
                 basis=args.basis,
                 confirmed_by_author=args.confirmed_by_author,
             )
-        else:
+        elif args.command == "record-result":
             result = record_execution(
                 args.project_root, args.plan_id,
                 job_id=args.job_id,
@@ -678,6 +935,13 @@ def main() -> int:
                 cache_read_tokens=args.cache_read_tokens,
                 cache_write_tokens=args.cache_write_tokens,
                 parent_session_id=args.parent_session_id,
+            )
+        else:
+            result = build_usage_report(
+                args.project_root,
+                request_id=args.request_id,
+                worker_role=args.worker_role,
+                model_id=args.model_id,
             )
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
