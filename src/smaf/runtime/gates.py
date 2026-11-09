@@ -1310,8 +1310,11 @@ class GateEvaluatorRegistry:
     ) -> dict[str, Any]:
         """Re-open and hash-check the optional PDF/page-image bundle against composed DOCX bytes."""
         reports = evidence.get("verified_render_review_reports")
-        if not isinstance(reports, list) or not reports:
-            raise GateEvaluationError("render review requires at least one verified report")
+        if (
+            not isinstance(reports, list) or not reports
+            or any(not isinstance(item, str) or not item for item in reports)
+        ):
+            raise GateEvaluationError("render review requires non-empty string report paths")
         if len(reports) != len(set(reports)):
             raise GateEvaluationError("render review report paths must be unique")
 
@@ -1412,11 +1415,12 @@ class GateEvaluatorRegistry:
             page_count = pdf.get("page_count")
             page_records = report.get("rendered_pages")
             if (
-                type(page_count) is not int or page_count < 1
+                type(page_count) is not int or not 1 <= page_count <= 250
                 or not isinstance(page_records, list) or len(page_records) != page_count
             ):
                 raise GateEvaluationError(f"rendered page count/manifest mismatch: {report_relative}")
             page_numbers = []
+            page_paths: set[str] = set()
             for page in page_records:
                 if not isinstance(page, dict):
                     raise GateEvaluationError(f"invalid page record in {report_relative}")
@@ -1427,6 +1431,9 @@ class GateEvaluatorRegistry:
                     or not relative.lower().endswith(".png")
                 ):
                     raise GateEvaluationError(f"invalid rendered page reference in {report_relative}")
+                if relative in page_paths:
+                    raise GateEvaluationError(f"rendered page image path is duplicated: {relative}")
+                page_paths.add(relative)
                 page_path = self._safe_project_path(relative, "rendered page image")
                 with page_path.open("rb") as stream:
                     if stream.read(8) != b"\x89PNG\r\n\x1a\n":
@@ -1443,8 +1450,12 @@ class GateEvaluatorRegistry:
             tools = report.get("render_tools")
             if (
                 not isinstance(tools, dict)
-                or any(not isinstance(tools.get(name), str) or not tools[name].strip()
-                       for name in ("libreoffice", "pdfinfo", "pdftoppm"))
+                or any(
+                    not isinstance(tools.get(name), str)
+                    or not tools[name].strip()
+                    or tools[name].strip().casefold() in {"unavailable", "version not reported"}
+                    for name in ("libreoffice", "pdfinfo", "pdftoppm")
+                )
                 or type(tools.get("dpi")) is not int
                 or not 72 <= tools["dpi"] <= 300
             ):
