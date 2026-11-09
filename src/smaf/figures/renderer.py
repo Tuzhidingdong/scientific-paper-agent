@@ -773,6 +773,7 @@ def render_figure_content(
         "effective_policy_id": policy["policy_id"],
         "effective_policy_path": policy_file.relative_to(root).as_posix(),
         "effective_policy_sha256": _sha256_file(policy_file),
+        "effective_policy_values": dict(policy["resolved_values"]),
         "notes": [
             f"effective_policy_id={policy['policy_id']}",
             f"effective_policy_sha256={_sha256_file(policy_file)}",
