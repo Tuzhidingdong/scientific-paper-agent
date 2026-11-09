@@ -504,10 +504,8 @@ class GateEvaluatorRegistry:
         if not isinstance(relative_path, str) or not relative_path:
             raise GateEvaluationError(f"{label} must be a non-empty project-relative path")
         supplied = Path(relative_path)
-        if supplied.is_absolute() or ".." in supplied.parts or "\\" in relative_path:
-            raise GateEvaluationError(
-                f"{label} must use a safe project-relative path without traversal or platform-specific separators"
-            )
+        if supplied.is_absolute() or ".." in supplied.parts:
+            raise GateEvaluationError(f"{label} must not be absolute or traverse outside the project")
         candidate = self.project_root / supplied
         try:
             resolved = candidate.resolve(strict=True)
@@ -1557,7 +1555,11 @@ class GateEvaluatorRegistry:
         total_pages = 0
         pages_by_report: dict[str, int] = {}
         for report_relative in reports:
-            if not isinstance(report_relative, str) or not report_relative.lower().endswith(".json"):
+            if (
+                not isinstance(report_relative, str)
+                or "\\" in report_relative
+                or not report_relative.lower().endswith(".json")
+            ):
                 raise GateEvaluationError("render review reports must be project-relative JSON files")
             report_path = self._safe_project_path(report_relative, "render review report")
             try:
@@ -1597,7 +1599,11 @@ class GateEvaluatorRegistry:
             if not isinstance(source, dict):
                 raise GateEvaluationError(f"rendered-page report has no source DOCX: {report_relative}")
             source_relative = source.get("relative_path")
-            if source_relative not in composed_docs:
+            if (
+                not isinstance(source_relative, str)
+                or "\\" in source_relative
+                or source_relative not in composed_docs
+            ):
                 raise GateEvaluationError(
                     f"rendered-page source DOCX was not approved by the composition stage: {source_relative}"
                 )
@@ -1619,7 +1625,11 @@ class GateEvaluatorRegistry:
             if not isinstance(pdf, dict):
                 raise GateEvaluationError(f"rendered-page report has no PDF reference: {report_relative}")
             pdf_relative = pdf.get("relative_path")
-            if not isinstance(pdf_relative, str) or not pdf_relative.lower().endswith(".pdf"):
+            if (
+                not isinstance(pdf_relative, str)
+                or "\\" in pdf_relative
+                or not pdf_relative.lower().endswith(".pdf")
+            ):
                 raise GateEvaluationError(f"rendered PDF path is invalid: {report_relative}")
             pdf_path = self._safe_project_path(pdf_relative, "rendered PDF")
             with pdf_path.open("rb") as stream:
@@ -1647,7 +1657,7 @@ class GateEvaluatorRegistry:
                 relative = page.get("relative_path")
                 if (
                     type(number) is not int or not isinstance(relative, str)
-                    or not relative.lower().endswith(".png")
+                    or "\\" in relative or not relative.lower().endswith(".png")
                 ):
                     raise GateEvaluationError(f"invalid rendered page reference in {report_relative}")
                 if relative in page_paths:
