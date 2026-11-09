@@ -10,9 +10,12 @@ scope:
   autonomous_experiment_execution: false
   autonomous_dft_md_execution: false
   autonomous_model_training: false
-  analyse_supplied_results: true
+  read_and_interpret_author_supplied_results: true
+  autonomous_new_data_analysis: false
   literature_research: true
   manuscript_writing: true
+  author_supplied_figures_only: true
+  figure_generation_or_modification: false
 project_model:
   lifecycle: long_lived_until_author_closes
   durable_state_required: true
@@ -24,7 +27,7 @@ project_model:
 roles:
   orchestrator: antigravity
   data_engineering: opencode_local_execution
-  primary: worker_a_scientific_analyst_writer
+  primary: worker_a_manuscript_writer_and_literature_researcher
   scientific_review: worker_b_critical_reviewer
   journal_compliance: worker_c_journal_compliance_editor
   deterministic_checks: python_validators
@@ -54,7 +57,11 @@ execution_policy:
   auto_invoke_worker_b: false
   auto_invoke_worker_c: false
   auto_prepare_submission: false
-  require_author_approved_blueprint_for_writing: true
+  blueprint_gate_policy: auto
+  require_approved_blueprint_for_full_draft_or_story_restructure: true
+  allow_scoped_section_and_figure_discussion_draft_without_global_blueprint: true
+  require_independent_second_model_only_for_high_risk_or_requested_review: true
+  reviewer_model_must_be_distinct_when_host_configuration_supports_it: true
   blueprint_decisions_are_author_only: true
 change_request_types:
   - project_initialization
@@ -73,6 +80,11 @@ change_request_types:
   - journal_compliance
   - submission_preparation
   - full_project_review
+  - literature_research
+  - reference_audit
+  - restructure_manuscript
+  - format_manuscript
+  - argument_review
   - other
 entry:
   - id: resume_project_state
