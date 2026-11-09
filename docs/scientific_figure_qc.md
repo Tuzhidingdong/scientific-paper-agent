@@ -24,7 +24,7 @@ This command resolves policy only; it does not render or compose the figure. The
 
 A journal override is accepted only when it references a completed Worker C handoff and its exact compliance-report output. The report path, file size and SHA-256 must match the Worker C result; every overridden value must appear verbatim in a passing official-source check. A standalone JSON field claiming `VERIFIED` is not sufficient evidence.
 
-The resolved `raster_dpi` is passed through to TIFF/PNG export; the exporter must not silently fall back to its default DPI. Journal `allowed_output_formats` is applied to the actual output file set. PDF and TIFF remain mandatory because the current delivery gate requires embedded-font and raster DPI/colour-mode checks; a journal rule excluding either is unsatisfiable and blocks export. Stale files in formats excluded by the current policy also block reuse of that output stem.
+The resolved `raster_dpi` is passed through to TIFF/PNG export; the exporter must not silently fall back to its default DPI. Journal `allowed_output_formats` is applied to the actual output file set and then rechecked by the QC CLI and Bridge. PDF and TIFF remain mandatory because the delivery gate requires embedded-font and raster DPI/colour-mode checks; a journal rule excluding either is unsatisfiable and blocks export. SVG and PNG are produced by the default baseline, but may be omitted when the verified effective policy excludes them. The QC report records exactly the selected formats. Stale files in formats excluded by the current policy block reuse of that output stem.
 
 ## Minimal example
 
@@ -77,14 +77,14 @@ Maximum house height is 230 mm unless the target journal is stricter. Set the fi
 
 ## Expected outputs
 
-The export helper writes:
+Under the default baseline, the export helper writes:
 - Figure_1.pdf — vector master;
 - Figure_1.svg — editable vector/text where applicable;
 - Figure_1.tif — mandatory 600 dpi RGB raster;
 - Figure_1.png — preview;
 - Figure_1.qc.json — dimensions, provenance and QC status.
 
-The helper raises an error if deterministic appearance checks fail. The QC JSON records SHA-256 and byte size for each PDF/SVG/TIFF/PNG export, and records the PDF font audit result. Only a confirmed embedded Arial TrueType audit permits `PASS_WITH_VISUAL_REVIEW`; a missing Poppler tool yields `INCOMPLETE_EXTERNAL_CHECK`. The human must still inspect overlap, clipping, scientific integrity, legend/data obstruction and visual balance.
+A verified journal policy may restrict the set to PDF and TIFF plus any other explicitly allowed formats; PDF/TIFF remain mandatory. The helper raises an error if deterministic appearance checks fail. The QC JSON records SHA-256 and byte size for every format actually selected by the effective policy, and records the PDF font audit result. Only a confirmed embedded Arial TrueType audit permits `PASS_WITH_VISUAL_REVIEW`; a missing Poppler tool yields `INCOMPLETE_EXTERNAL_CHECK`. The human must still inspect overlap, clipping, scientific integrity, legend/data obstruction and visual balance.
 
 ## Command-line report check
 
@@ -92,7 +92,7 @@ The helper raises an error if deterministic appearance checks fail. The QC JSON 
 smaf-figure-qc --report figures/Figure_1.qc.json
 ```
 
-This verifies that the QC report and required output files exist, every export still matches its recorded SHA-256/byte size, the TIFF DPI and RGB mode remain valid, and the PDF font audit is confirmed. The live-figure appearance checks happen inside `export_figure` before files are written. Editing an export after QC causes the command to fail.
+This verifies that the QC report and its declared output files exist, that the declared formats and hash entries match exactly and include PDF/TIFF, every export still matches its recorded SHA-256/byte size, the TIFF DPI and RGB mode remain valid, and the PDF font audit is confirmed. Policy-selected SVG/PNG files are checked when present in the declared set; they are not unconditionally required. The live-figure appearance checks happen inside `export_figure` before files are written. Editing an export after QC causes the command to fail.
 
 ## Important limitations
 
@@ -106,23 +106,23 @@ A figure is not a deliverable merely because a plotting script ran or an image f
 1. Read `docs/scientific_figure_standard.md` and this guide before writing or changing plotting code.
 2. Load `styles/smaf_publication.mplstyle` before creating the first artist.
 3. Create the figure using its source data and FigureSpec. Do not use direct `fig.savefig()`, `plt.savefig()`, PIL export or another unvalidated path for any deliverable Matplotlib figure.
-4. Export only through `smaf.figures.quality.export_figure`. It validates the live Matplotlib Figure **before** writing PDF, SVG, TIFF and PNG outputs and creates the companion `.qc.json` report.
+4. Export only through `smaf.figures.quality.export_figure`. It validates the live Matplotlib Figure **before** writing the formats selected by the immutable effective policy (PDF and TIFF are mandatory) and creates the companion `.qc.json` report.
 5. Run `smaf-figure-qc --report figures/Figure_N.qc.json` and inspect the preview at the intended manuscript size. Machine PASS never replaces human visual review.
-6. Include all four exports, the matching `.qc.json` report and the source plotting script in the Worker A/OpenCode result packet. Use `figure=...` for the figure and normal output kinds for its companion files.
+6. Include every policy-selected export, the matching `.qc.json`, the exact FigureSpec, immutable effective policy record, semantic assignment records and source plotting script in the Worker A/OpenCode result packet. Do not include stale files for policy-excluded formats. Use `figure=...` for figure files and normal output kinds for companion evidence.
 7. Insert the QC-passed TIFF/PNG after the first in-text citation using `smaf-manuscript-insert-figure`; do not append all figures to the end of the manuscript.
 
 ### Runtime enforcement
 
 The `smaf-bridge complete` and `smaf-bridge collect` operations inspect every figure-like output (including a figure file placed in a `figures/` folder or named `Figure_N`, even when incorrectly labelled `other`). They require:
 
-- sibling PDF, SVG, TIFF and PNG files;
+- exactly the output-format set declared by the immutable effective policy (PDF and TIFF mandatory);
 - a sibling `.qc.json` included in the same handoff, with status `PASS_WITH_VISUAL_REVIEW`;
 - valid profile/physical dimensions, maximum 230 mm height, Arial 7 pt/8 pt panel labels, black text declaration and at least 600 dpi;
 - TIFF readability, RGB mode, DPI metadata and pixel dimensions;
 - a `pdffonts` audit confirming every PDF font is embedded Arial TrueType;
-- SHA-256 and byte-size agreement between the report and each delivered export;
+- SHA-256 and byte-size agreement between the report and each policy-selected export; no deliverable may use a format excluded by the policy;
 - SHA-256 and byte-size agreement between the report and the delivered plotting script;
-- non-empty FigureSpec, source artifact IDs and corresponding SHA-256 values;
+- a hash-bound FigureSpec and effective policy snapshot; source ART IDs in the same order as the FigureSpec, with each source hash rechecked against the current approved Blueprint, registry record and source-file bytes;
 - the source plotting script included in the handoff. The bridge parses this Python script and requires it to load `styles/smaf_publication.mplstyle` via Matplotlib before its first `plt.figure()/plt.subplots()`, import `export_figure` from `smaf.figures.quality`, call it, and contain no direct `.savefig()` call.
 
 A missing, failing, mismatched or malformed report raises a hard error before the result record is written. Changing the output kind from `figure` to `other` does not bypass detection. Collection repeats the checks after verifying output hashes, so modifying a report or figure after completion also blocks integration.
