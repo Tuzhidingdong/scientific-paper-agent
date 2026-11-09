@@ -21,11 +21,11 @@ def _project_with_render_data(tmp_path: Path):
     root.mkdir()
     source = root / "measurements.csv"
     source.write_text(
-        "potential,current,error,condition,value_a,value_b,x,y,z\n"
-        "0.1,1.2,0.1,Control,1.0,1.4,0,0,1.0\n"
-        "0.2,1.5,0.1,Control,1.2,1.6,1,0,2.0\n"
-        "0.1,0.9,0.08,Test,1.8,1.9,0,1,3.0\n"
-        "0.2,1.1,0.09,Test,2.0,2.1,1,1,4.0\n",
+        "potential,current,error,condition,bar_category,value_a,value_b,x,y,z\n"
+        "0.1,1.2,0.1,Control,Control-1,1.0,1.4,0,0,1.0\n"
+        "0.2,1.5,0.1,Control,Control-2,1.2,1.6,1,0,2.0\n"
+        "0.1,0.9,0.08,Test,Test-1,1.8,1.9,0,1,3.0\n"
+        "0.2,1.1,0.09,Test,Test-2,2.0,2.1,1,1,4.0\n",
         encoding="utf-8",
     )
     artifact = DataRegistry(root).register(
@@ -241,7 +241,7 @@ def test_panel_renderer_renders_grouped_bar_without_implicit_aggregation(tmp_pat
     )
     try:
         assert len(figure.axes[0].patches) == 4
-        assert [label.get_text() for label in figure.axes[0].get_xticklabels()] == ["Control", "Test"]
+        assert [label.get_text() for label in figure.axes[0].get_xticklabels()] == ["Control-1", "Control-2", "Test-1", "Test-2"]
     finally:
         plt.close(figure)
 
