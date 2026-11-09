@@ -333,7 +333,13 @@ def _prepare_panels(
         kind = panel["plot_type"]
         if kind == "image":
             artifact_id = panel["image"]["source_artifact_id"]
-            prepared.append({"panel": panel, "image_path": artifact_paths[artifact_id], "series": []})
+            image_path = artifact_paths[artifact_id]
+            if image_path.suffix.casefold() not in {".png", ".tif", ".tiff", ".jpg", ".jpeg"}:
+                raise FigureRenderError(
+                    f"image panel {panel['panel_id']} requires a registered PNG/TIFF/JPEG source; "
+                    f"got {image_path.name}"
+                )
+            prepared.append({"panel": panel, "image_path": image_path, "series": []})
             continue
         series_items = []
         numeric_x = kind in {"line", "scatter", "errorbar", "heatmap", "contour"}
@@ -452,9 +458,14 @@ def _render_panel(
     if kind == "image":
         from PIL import Image
 
-        with Image.open(prepared["image_path"]) as source_image:
-            source_image.load()
-            image = source_image.convert("RGB")
+        try:
+            with Image.open(prepared["image_path"]) as source_image:
+                source_image.load()
+                image = source_image.convert("RGB")
+        except (OSError, ValueError) as exc:
+            raise FigureRenderError(
+                f"image panel {panel['panel_id']} source cannot be decoded as a supported raster image: {exc}"
+            ) from exc
         try:
             ax.imshow(image, aspect="equal", interpolation=plot_defaults["image_interpolation"])
         finally:
