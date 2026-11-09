@@ -31,6 +31,7 @@ def test_create_request_captures_snapshot_scope_and_manifest_hash(tmp_path: Path
     assert request["status"] == "pending"
     assert request["execution_policy"]["mode"] == "incremental"
     assert request["execution_policy"]["rewrite_unrequested_sections"] is False
+    assert request["execution_policy"]["blueprint_policy"] == "not_required"
     assert request["execution_policy"]["run_worker_b"] is False
     snapshot = json.loads(
         (project / "state" / "snapshots" / f"{request['project_snapshot_id']}.json").read_text()
@@ -126,3 +127,29 @@ def test_request_list_is_sorted_newest_first_and_missing_ids_fail_closed(tmp_pat
     assert manager.list_change_requests()[0]["request_id"] == second["request_id"]
     with pytest.raises(FileNotFoundError):
         manager.get_change_request("CR-NOT-THERE")
+
+
+
+def test_blueprint_policy_is_task_scoped_and_full_scope_requires_approval(tmp_path: Path) -> None:
+    project = tmp_path / "paper"
+    project.mkdir()
+    manager = ProjectState(project)
+    local = manager.create_change_request(
+        user_request="Write the Figure 3 discussion.",
+        task_type="draft_section",
+        manuscript_version="v0.2",
+    )
+    full = manager.create_change_request(
+        user_request="Draft the complete manuscript.",
+        task_type="draft_section",
+        mode="full_requested_scope",
+        explicit_full_scope=True,
+    )
+    restructure = manager.create_change_request(
+        user_request="Rebuild the full argument.",
+        task_type="restructure_manuscript",
+    )
+    assert local["execution_policy"]["blueprint_policy"] == "not_required"
+    assert full["execution_policy"]["blueprint_policy"] == "required"
+    assert restructure["execution_policy"]["blueprint_policy"] == "required"
+    jsonschema.validate(local, json.loads((ROOT / "schemas" / "change_request.schema.json").read_text()))
