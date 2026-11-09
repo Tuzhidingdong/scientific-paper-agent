@@ -453,22 +453,36 @@ def test_author_review_must_reference_and_acknowledge_rendered_pages_when_render
         "decision": "approve",
         "basis": "I inspected the rendered pages and page images, including the table and figure breaks.",
         "evidence_refs": [{"relative_path": report_relative, "sha256": report_hash}],
+        "rendered_page_review": {
+            "reviewed": True,
+            "report_refs": [{"relative_path": report_relative, "sha256": report_hash}],
+            "disposition": "acceptable",
+            "findings": [],
+            "reviewer_note": "All rendered pages were inspected; no layout defects were found.",
+        },
     }
     result = manager.gate_evaluators.evaluate_manual(
         stage, evidence, context=render_context
     )
     assert result["accepted"] is True
     assert result["rendered_page_review_status"] == "VISUAL_REVIEW_RECORDED"
+    assert result["rendered_page_review"]["finding_count"] == 0
+    assert result["rendered_page_review"]["bundle_revalidated_at_author_review"] is True
 
     report_path = root / report_relative
     original_report_bytes = report_path.read_bytes()
     report_path.write_bytes(original_report_bytes + b"\n")
+    changed_report_reference = {
+        "relative_path": report_relative,
+        "sha256": hashlib.sha256(report_path.read_bytes()).hexdigest(),
+    }
     tampered_evidence = dict(
         evidence,
-        evidence_refs=[{
-            "relative_path": report_relative,
-            "sha256": hashlib.sha256(report_path.read_bytes()).hexdigest(),
-        }],
+        evidence_refs=[changed_report_reference],
+        rendered_page_review=dict(
+            evidence["rendered_page_review"],
+            report_refs=[changed_report_reference],
+        ),
     )
     with pytest.raises(GateEvaluationError, match="exact hash recorded by preflight"):
         manager.gate_evaluators.evaluate_manual(
@@ -485,9 +499,15 @@ def test_author_review_must_reference_and_acknowledge_rendered_pages_when_render
         )
     page_path.write_bytes(original_page_bytes)
 
+    not_scheduled_evidence = dict(
+        evidence,
+        basis="I reviewed the changed scientific content.",
+        evidence_refs=[],
+    )
+    not_scheduled_evidence.pop("rendered_page_review")
     not_scheduled = manager.gate_evaluators.evaluate_manual(
         stage,
-        dict(evidence, basis="I reviewed the changed scientific content.", evidence_refs=[]),
+        not_scheduled_evidence,
         context={"workflow_events": []},
     )
     assert not_scheduled["accepted"] is True
@@ -499,8 +519,39 @@ def test_author_review_must_reference_and_acknowledge_rendered_pages_when_render
             stage, without_report, context=render_context
         )
 
-    without_visual_ack = dict(evidence, basis="I approved the changed manuscript content.")
-    with pytest.raises(GateEvaluationError, match="explicitly record inspection"):
+    without_structured_review = dict(evidence)
+    without_structured_review.pop("rendered_page_review")
+    with pytest.raises(GateEvaluationError, match="requires a structured rendered_page_review"):
         manager.gate_evaluators.evaluate_manual(
-            stage, without_visual_ack, context=render_context
+            stage, without_structured_review, context=render_context
+        )
+
+    false_review = dict(
+        evidence,
+        rendered_page_review=dict(evidence["rendered_page_review"], reviewed=False),
+    )
+    with pytest.raises(GateEvaluationError, match="reviewed must be true"):
+        manager.gate_evaluators.evaluate_manual(
+            stage, false_review, context=render_context
+        )
+
+    major_unresolved = {
+        "report_relative_path": report_relative,
+        "page_number": 1,
+        "category": "clipping",
+        "severity": "major",
+        "disposition": "accepted",
+        "observation": "The right edge of the table is clipped.",
+    }
+    unsafe_review = dict(
+        evidence,
+        rendered_page_review=dict(
+            evidence["rendered_page_review"],
+            disposition="acceptable_with_limitations",
+            findings=[major_unresolved],
+        ),
+    )
+    with pytest.raises(GateEvaluationError, match="major rendered-page finding cannot be accepted"):
+        manager.gate_evaluators.evaluate_manual(
+            stage, unsafe_review, context=render_context
         )
