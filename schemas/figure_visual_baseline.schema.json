@@ -279,7 +279,9 @@
         "horizontal_gap_mm",
         "vertical_gap_mm",
         "external_legend_margin_mm",
-        "shared_colourbar_margin_mm"
+        "shared_colourbar_margin_mm",
+        "minimum_panel_width_mm",
+        "minimum_panel_height_mm"
       ],
       "properties": {
         "panel_height_mm": {
@@ -317,6 +319,14 @@
         "shared_colourbar_margin_mm": {
           "type": "number",
           "minimum": 0
+        },
+        "minimum_panel_width_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "minimum_panel_height_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0
         }
       },
       "additionalProperties": false
