@@ -63,9 +63,7 @@
       "type": "object",
       "required": [
         "pdf",
-        "svg",
         "tif",
-        "png",
         "qc_json"
       ],
       "properties": {
