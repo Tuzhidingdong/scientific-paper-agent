@@ -29,11 +29,6 @@
       "$ref": "#/$defs/file_reference"
     },
     "pdf": {
-      "allOf": [
-        {
-          "$ref": "#/$defs/file_reference"
-        }
-      ],
       "type": "object",
       "required": [
         "relative_path",
@@ -45,6 +40,14 @@
         "relative_path": {
           "type": "string",
           "pattern": "\\.pdf$"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
         },
         "page_count": {
           "type": "integer",
