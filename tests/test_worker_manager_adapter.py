@@ -422,7 +422,7 @@ def test_failed_worker_without_bridge_result_still_records_real_usage(tmp_path: 
     assert status["worker_execution_summary"]["states"]["failed"] == 1
     usage = build_usage_report(root, request_id=stored["request_id"])
     assert usage["jobs"] == 1
-    assert usage["states"]["failed"] == 1
+    assert usage["host_execution_states"]["failed"] == 1
     assert usage["token_usage"]["input_output_total"] == 988
 
 
@@ -463,7 +463,12 @@ def test_completed_host_job_can_report_a_blocked_bridge_outcome(tmp_path: Path) 
     )
     assert receipt["state"] == "completed"
     report = build_usage_report(root, request_id=request_id)
-    assert report["states"] == {"completed": 1, "failed": 0, "cancelled": 0}
+    assert report["host_execution_states"] == {"completed": 1, "failed": 0, "cancelled": 0}
+    assert report["bridge_result_outcomes"] == {
+        "completed": 0, "blocked": 1, "failed": 0, "not_written": 0
+    }
+    assert report["execution_records"][0]["host_execution_state"] == "completed"
+    assert report["execution_records"][0]["bridge_result_status"] == "blocked"
     assert report["token_usage"]["input_output_total"] == 175
 
 
