@@ -41,6 +41,7 @@ def test_configured_editable_table_passes_structural_and_manuscript_qc(tmp_path:
     report = audit_table_layout(Document(output))
     assert report["status"] == "PASS", report
     assert report["table_count"] == 1
+    assert Document(output).tables[0].cell(0, 0).paragraphs[0].style.name == "SMAF Table Text"
 
     manuscript_report = audit_document(output)
     assert manuscript_report["status"] == "PASS_WITH_VISUAL_REVIEW", manuscript_report
@@ -90,6 +91,17 @@ def test_table_qc_rejects_width_overflow_and_orphan_caption(tmp_path: Path) -> N
     orphan_report = audit_table_layout(Document(orphan))
     assert orphan_report["status"] == "FAIL"
     assert any("orphaned SMAF Table Caption" in error for error in orphan_report["errors"])
+
+
+def test_table_qc_rejects_cell_paragraphs_with_normal_body_indent(tmp_path: Path) -> None:
+    output = _table_document(tmp_path)
+    document = Document(output)
+    document.tables[0].cell(1, 0).paragraphs[0].style = document.styles["Normal"]
+    document.save(output)
+
+    report = audit_table_layout(Document(output))
+    assert report["status"] == "FAIL"
+    assert any("SMAF Table Text" in error for error in report["errors"])
 
 
 def test_table_formatter_rejects_invalid_margin_and_overwide_columns() -> None:
