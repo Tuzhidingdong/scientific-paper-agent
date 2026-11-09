@@ -145,13 +145,17 @@ Passing the Bridge delivery gate does not invent or auto-approve a manuscript ca
 smaf-manuscript-record --project-root <project> --change-request-id <CR-ID> register-figure --record-json <figure-record.json>
 
 # For every Claim ID declared by this FigureRecord:
-smaf-dependencies add-edge --project-root <project> --upstream <CLM-ID> --downstream <FIG-ID> --type illustrates --request-id <CR-ID>
+smaf-dependency add-edge --project-root <project> --upstream <CLM-ID> --downstream <FIG-ID> --type illustrates --request-id <CR-ID>
 
 # For each immediate ART/analysis dependency that establishes its source lineage:
-smaf-dependencies add-edge --project-root <project> --upstream <ART-or-ANALYSIS-ID> --downstream <FIG-ID> --type derived_from --request-id <CR-ID>
+smaf-dependency add-edge --project-root <project> --upstream <ART-or-ANALYSIS-ID> --downstream <FIG-ID> --type derived_from --request-id <CR-ID>
 
 # Verify this FigureRecord and its connected dependency scope:
 smaf-manuscript-record --project-root <project> verify --node-id <FIG-ID>
+
+# Complete the pending deterministic workflow stage only after the audit passes:
+# evidence JSON: {"verified_figure_record_ids": ["<FIG-ID>"]}
+smaf-workflow complete-internal-stage --project-root <project> --request-id <CR-ID> --stage-id immutable_figure_record_registration --actor python --gate immutable_figure_record_registration --evidence-file <figure-record-gate.json>
 ```
 
-The registry validates the canonical schema, requires the approved Blueprint for figure-update tasks, records an immutable registration event, and creates the dependency-graph node. The explicit graph-edge commands bind every declared Claim and source lineage; use the immediate ART/analysis parents that represent the actual dependency graph, not guessed direct links. The runtime manuscript-record audit checks actual export/QC bytes, the policy-selected format set, source ART registry files, FigureSpec/policy hashes, semantic assignments, exact Claim links and complete graph ART ancestry. Use `verify --all` for a project-wide audit. Run registration from the manuscript project root; it is not a substitute for author visual/scientific review. A changed caption or scientific linkage requires a new versioned Figure ID/record; an existing record is never overwritten.
+The registry validates the canonical schema, requires the approved Blueprint for figure-update tasks, records an immutable registration event, and creates the dependency-graph node. The explicit graph-edge commands bind every declared Claim and source lineage; use the immediate ART/analysis parents that represent the actual dependency graph, not guessed direct links. The runtime manuscript-record audit checks actual export/QC bytes, the policy-selected format set, source ART registry files, FigureSpec/policy hashes, semantic assignments, exact Claim links and complete graph ART ancestry. Use `verify --all` for a project-wide audit. The final workflow command invokes a separate machine evaluator that independently repeats the FigureRecord audit; its evidence file supplies only the record IDs to inspect, not a caller-declared PASS. Run registration from the manuscript project root; it is not a substitute for author visual/scientific review. A changed caption or scientific linkage requires a new versioned Figure ID/record; an existing record is never overwritten.
