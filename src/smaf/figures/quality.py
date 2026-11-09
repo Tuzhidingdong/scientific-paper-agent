@@ -130,25 +130,29 @@ def export_figure(
         raise ValueError("Matplotlib figure has an invalid physical size.")
     target_size = (width_mm / 25.4, original_size[1] * width_mm / 25.4 / original_size[0])
     figure.set_size_inches(*target_size, forward=True)
+    render_dpi = dpi + 1  # Avoid metadata/pixel rounding just below the requested minimum.
     try:
-        render_dpi = dpi + 1  # Matplotlib/Pillow may round DPI metadata just below an integer target.\n        figure.savefig(png_path, format="png", dpi=render_dpi, facecolor="white", edgecolor="white")
+        figure.savefig(png_path, format="png", dpi=render_dpi, facecolor="white", edgecolor="white")
         figure.savefig(tiff_path, format="tiff", dpi=render_dpi, facecolor="white", edgecolor="white")
     finally:
         figure.set_size_inches(*original_size, forward=True)
 
-    report = audit_figure(png_path, tiff_path, minimum_dpi=dpi,
-                          one_column_mm=89.0, three_column_mm=183.0)
+    report = audit_figure(
+        png_path, tiff_path, minimum_dpi=dpi, target_width_mm=width_mm
+    )
     report["export"] = {
         "requested_width_mm": width_mm,
-        "dpi": dpi,
+        "minimum_dpi": dpi,
+        "render_dpi": render_dpi,
         "aspect_ratio_preserved": True,
         "bbox_inches": None,
         "source_figure_size_inches": list(original_size),
         "exported_size_inches": list(target_size),
     }
-    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
     report["report_path"] = str(report_path)
+    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return report
+
 
 
 def main() -> int:
