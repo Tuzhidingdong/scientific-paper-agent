@@ -3,6 +3,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import pytest
+from PIL import Image
 from matplotlib import font_manager
 
 from smaf.figures import quality
@@ -302,7 +303,7 @@ def test_export_uses_raster_dpi_from_effective_policy(monkeypatch, tmp_path: Pat
         plt.close(fig)
 
     assert report["raster_dpi"] == 1200
-    with quality.Image.open(stem.with_suffix(".tif")) as image_file:
+    with Image.open(stem.with_suffix(".tif")) as image_file:
         assert image_file.info["dpi"][0] >= 1190
 
 
