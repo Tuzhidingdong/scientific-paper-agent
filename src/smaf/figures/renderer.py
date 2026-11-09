@@ -881,6 +881,13 @@ def render_main() -> int:
             )
         report_path = output_stem.with_suffix(".qc.json")
         report, _ = _read_json(report_path, "figure QC report")
+        if report.get("status") != "PASS_WITH_VISUAL_REVIEW":
+            font_audit = report.get("pdf_font_audit", {})
+            reason = font_audit.get("reason") if isinstance(font_audit, dict) else "QC did not pass"
+            raise FigureRenderError(
+                f"figure exports were created but are not delivery-eligible: "
+                f"QC status={report.get('status')!r}; {reason}"
+            )
         outputs = {
             "runner_script": script_path.relative_to(root).as_posix(),
             "qc_report": report_path.relative_to(root).as_posix(),
