@@ -1177,8 +1177,10 @@ class GateEvaluatorRegistry:
             "registry_sha256": self.registry_sha256,
         }
 
-    def _evaluate_figure_records(self, evidence: dict[str, Any]) -> dict[str, Any]:
-        """Re-audit registered Figures and their full evidence graph before stage completion."""
+    def _evaluate_figure_records(
+        self, evidence: dict[str, Any], context: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Re-audit registered Figures and bind them to the active workflow Change Request."""
         figure_ids = evidence.get("verified_figure_record_ids")
         if (
             not isinstance(figure_ids, list)
@@ -1196,6 +1198,36 @@ class GateEvaluatorRegistry:
 
         from smaf.project.dependencies import DependencyGraph
         from smaf.project.records import verify_registered_manuscript_records
+
+        request_id = context.get("request_id") if isinstance(context, dict) else None
+        if not isinstance(request_id, str) or not re.fullmatch(r"CR-[A-Za-z0-9._-]+", request_id):
+            raise GateEvaluationError(
+                "immutable Figure record gate requires the active workflow Change Request ID"
+            )
+        event_root = self.project_root / "data" / "registry" / "manuscript_records" / "events"
+        for figure_id in figure_ids:
+            matches = []
+            for event_path in sorted(event_root.glob("EVT-*.json")):
+                if event_path.is_symlink():
+                    raise GateEvaluationError(
+                        f"Figure registration event must not be a symlink: {event_path.name}"
+                    )
+                try:
+                    event = json.loads(event_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    raise GateEvaluationError(
+                        f"cannot read Figure registration event {event_path.name}: {exc}"
+                    ) from exc
+                if (
+                    isinstance(event, dict)
+                    and event.get("event_type") == "figure_record_registered"
+                    and event.get("record_id") == figure_id
+                ):
+                    matches.append(event)
+            if len(matches) != 1 or matches[0].get("change_request_id") != request_id:
+                raise GateEvaluationError(
+                    f"Figure record {figure_id} is not registered under active Change Request {request_id}"
+                )
 
         graph = DependencyGraph(self.project_root)
         node_records = {item["node_id"]: item for item in graph.list_nodes()}
@@ -1216,9 +1248,9 @@ class GateEvaluatorRegistry:
             raise GateEvaluationError(f"immutable Figure record audit failed: {exc}") from exc
 
         verified = result.get("figure_record_ids_verified", [])
-        if verified != sorted(figure_ids):
+        if not set(figure_ids).issubset(set(verified)):
             raise GateEvaluationError(
-                f"immutable Figure record audit returned a different verified ID set: {verified}"
+                f"immutable Figure record audit did not verify every requested Figure ID: {verified}"
             )
         return {
             "verified_figure_record_ids": verified,
@@ -1266,7 +1298,7 @@ class GateEvaluatorRegistry:
         details: dict[str, Any] = {}
         implementation = profile["implementation"]
         if implementation == "evaluate_figure_record":
-            details = self._evaluate_figure_records(evidence)
+            details = self._evaluate_figure_records(evidence, context)
         elif implementation == "evaluate_project_workspace":
             details = self._evaluate_project_workspace()
         elif implementation == "evaluate_data_registry_integrity":
