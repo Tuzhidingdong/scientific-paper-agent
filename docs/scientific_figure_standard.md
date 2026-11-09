@@ -28,6 +28,23 @@ The command writes an immutable effective-policy snapshot under `plans/figure_po
 
 Journal-specific figure rules are not accepted from a standalone JSON that self-declares `VERIFIED`. A journal override must bind to a completed Worker C handoff, the exact hash-verified compliance report output, the same journal/article type/submission stage, and passing Worker C checks that carry the exact structured figure-rule values. If any evidence is missing or conflicts with the framework constraints, resolution stops.
 
+## 1B. Structured rendering contract
+
+The initial deterministic renderer is invoked after a FigureSpec has been approved and a policy snapshot has been resolved:
+
+```powershell
+smaf-figure-policy resolve --project-root <project> --figure-spec plans/figures/specs/Figure_1.json
+smaf-figure-render --project-root <project> --figure-spec plans/figures/specs/Figure_1.json --policy-record plans/figure_policies/records/FPOL-<id>.json --output-stem figures/Figure_1
+```
+
+The renderer currently supports line, scatter, bar/grouped-bar, errorbar, heatmap, contour and registered raster-image panels. Numeric panels require registered CSV/TSV source files and explicit column bindings. Heatmap/contour inputs must form a complete rectangular numeric grid. Bar categories must be unique within each series; the renderer never silently aggregates repeated categories. Unsupported file formats or missing columns fail explicitly.
+
+The runner creates a reproducible Python script that loads the publication style before rendering and exports only through `smaf.figures.quality.export_figure`. The result bundle includes that script, the FigureSpec, effective policy record, QC JSON and PDF/SVG/TIFF/PNG files. Bridge requires the effective policy record and verifies its identity/hash alongside the QC/export hashes.
+
+Panel geometry is Python-owned: layout templates, panel dimensions, margins, gaps and minimum panel sizes come from the canonical baseline. The project semantic registry assigns a stable palette colour to each entity and never silently changes an existing assignment. A full palette or unsupported layout is a hard error, not a reason to reuse a colour or squeeze the figure.
+
+This is an initial bounded renderer, not a universal plotting engine. New plot families require a schema decision, deterministic renderer implementation, negative tests and explicit acceptance before registration in the supported plot-type list.
+
 ## 2. Figure width and height
 
 | Profile | Width | Use |
