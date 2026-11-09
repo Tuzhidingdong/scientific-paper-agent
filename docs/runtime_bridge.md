@@ -247,9 +247,10 @@ For Worker Manager calls, use the explicit audit adapter described in [Worker Ma
 1. Capture the active model list from opencode_go_inspect into the schema-validated, project-local model inventory.
 2. Run smaf-worker-manager-plan preview and show the project, task, Worker role, exact model, session strategy and handoff to the author. Preview never starts a job.
 3. Obtain explicit author approval and write the immutable authorization receipt with smaf-worker-manager-plan authorize.
-4. Let the existing host Worker Manager start and wait for the approved job; SMAF does not start or poll it.
-5. After wait_result returns, record the host-reported terminal metadata with smaf-worker-manager-plan record-result **before** smaf-bridge collect. This ordering preserves the active handoff binding.
-6. Collect the Bridge result normally. A completed host job must have a matching completed Bridge result. Failed/cancelled jobs may still receive an execution receipt with null Bridge-result references if the Worker terminated before writing a result.
+4. Immediately before the host start call, run smaf-worker-manager-plan verify; start only when start_ready=true and use its exact role/model/session/handoff values.
+5. Let the existing host Worker Manager start and wait for the approved job; SMAF does not start or poll it.
+6. After wait_result returns, record the host-reported terminal metadata with smaf-worker-manager-plan record-result **before** smaf-bridge collect. This ordering preserves the active handoff binding.
+7. Collect the Bridge result normally. A completed host job must have a matching completed Bridge result. Failed/cancelled jobs may still receive an execution receipt with null Bridge-result references if the Worker terminated before writing a result.
 
 Never fabricate a token counter or replace the model/session approved in the immutable dispatch plan.
 
