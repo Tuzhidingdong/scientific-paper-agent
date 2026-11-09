@@ -465,11 +465,20 @@ def test_machine_figure_record_gate_reverifies_registered_figure(tmp_path: Path)
     from smaf.runtime.gates import GateEvaluationError, GateEvaluatorRegistry
 
     project, _, record, _ = _figure_record_fixture(tmp_path)
+    event_root = project / "data" / "registry" / "manuscript_records" / "events"
+    registration = next(
+        event
+        for path in event_root.glob("EVT-*.json")
+        for event in [json.loads(path.read_text(encoding="utf-8"))]
+        if event.get("record_id") == record["figure_id"]
+    )
+    request_id = registration["change_request_id"]
     evaluator = GateEvaluatorRegistry(project)
     evidence = {"verified_figure_record_ids": [record["figure_id"]]}
     result = evaluator.evaluate_machine(
         {"gate": "immutable_figure_record_registration"},
         evidence,
+        context={"request_id": request_id},
     )
 
     assert result["outcome"] == "PASS"
@@ -482,6 +491,20 @@ def test_machine_figure_record_gate_reverifies_registered_figure(tmp_path: Path)
         evaluator.evaluate_machine(
             {"gate": "immutable_figure_record_registration"},
             evidence,
+            context={"request_id": request_id},
+        )
+
+
+def test_machine_figure_record_gate_rejects_cross_request_record(tmp_path: Path):
+    from smaf.runtime.gates import GateEvaluationError, GateEvaluatorRegistry
+
+    project, _, record, _ = _figure_record_fixture(tmp_path)
+    evaluator = GateEvaluatorRegistry(project)
+    with pytest.raises(GateEvaluationError, match="not registered under active Change Request"):
+        evaluator.evaluate_machine(
+            {"gate": "immutable_figure_record_registration"},
+            {"verified_figure_record_ids": [record["figure_id"]]},
+            context={"request_id": "CR-unrelated"},
         )
 
 
