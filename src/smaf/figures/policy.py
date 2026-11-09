@@ -684,14 +684,14 @@ class FigurePolicyResolver:
                     f"the current deterministic renderer baseline ({panel_label_pt:g} pt)"
                 )
             if "allowed_output_formats" in rules:
-                missing_required_formats = [
-                    item for item in output_formats if item not in rules["allowed_output_formats"]
+                output_formats = [
+                    item for item in output_formats if item in rules["allowed_output_formats"]
                 ]
-                if missing_required_formats:
+                required_qc_formats = {"pdf", "tif"}
+                if not required_qc_formats.issubset(output_formats):
                     raise FigurePolicyError(
-                        "UNSATISFIABLE_CONSTRAINTS: the current publication exporter requires "
-                        f"{output_formats}, but the verified journal format rule excludes "
-                        f"{missing_required_formats}; no partial export is permitted"
+                        "UNSATISFIABLE_CONSTRAINTS: the current audited exporter requires PDF "
+                        "for font embedding checks and TIFF for raster DPI/colour-mode checks"
                     )
             if "allowed_palette_colours" in rules:
                 allowed = {item.upper() for item in rules["allowed_palette_colours"]}
