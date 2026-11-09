@@ -503,6 +503,8 @@ def record_execution(
         "request_id": plan["request_id"],
         "workflow_run_id": plan["workflow_run_id"],
         "handoff_id": plan["handoff_id"],
+        "handoff_result_relative_path": result_relative,
+        "handoff_result_sha256": _hash(result_bytes),
         "worker_role": plan["worker_role"],
         "model_id": model_id,
         "job_id": job_id,
