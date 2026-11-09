@@ -313,6 +313,12 @@ class GateEvaluatorRegistry:
                             "author review must reference every rendered-page report with "
                             f"the exact hash recorded by preflight: {relative_path}"
                         )
+                # Re-verify the exact PDF/page bundle at author-review time as well:
+                # a page image changed after preflight must not inherit the earlier pass.
+                self._evaluate_docx_render_review(
+                    {"verified_render_review_reports": list(expected_reports)},
+                    context,
+                )
                 if not re.search(r"\b(rendered page|page image|page-level)\b", fields["basis"], re.IGNORECASE):
                     raise GateEvaluationError(
                         "author review basis must explicitly record inspection of the rendered pages/page images"
