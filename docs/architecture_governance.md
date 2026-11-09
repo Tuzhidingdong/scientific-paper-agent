@@ -109,7 +109,7 @@ For numerical constraints, compute the intersection of applicable ranges. For fi
 
 ## 7. One effective policy snapshot
 
-A future renderer/composer implementation must not independently interpret rules. A Policy Resolver must create one immutable `effective_policy` snapshot containing:
+The implemented renderer/composer must not independently interpret rules. The Figure Policy Resolver creates one immutable `effective_figure_policy` snapshot containing:
 
 - policy ID and registry versions;
 - all applicable rule IDs and source-verification states;
@@ -119,7 +119,7 @@ A future renderer/composer implementation must not independently interpret rules
 
 Renderer, Composer, QC and Bridge must all consume the same policy ID/hash. No downstream module may maintain its own competing copy of the same font, width, colour, spacing, DPI or other policy constants.
 
-This resolver/snapshot contract is the target architecture, not yet an implemented general-purpose Policy Engine.
+The figure-specific resolver and immutable snapshot are implemented. A general-purpose cross-domain Policy Engine is not yet implemented; other policy domains must not be described as covered by the figure resolver.
 
 ## 8. Figure-system application
 
@@ -137,11 +137,11 @@ This architecture increment establishes static, machine-readable definitions and
 
 The next implementation increments are:
 
-1. Add runtime workflow-stage tracking and gateway checks so mandatory route stages cannot be skipped.
-2. Add a bounded decision-contract mechanism for Agent outputs.
-3. Harden the implemented Figure Policy Resolver and its Worker C evidence binding; propagate one effective-policy ID/hash through rendering and delivery.
-4. Build typed PanelSpec renderers and FigureSpec Composer.
-5. Extend QC to panel, figure and manuscript scopes.
-6. Migrate Skills and Worker role documents to concise references to these canonical contracts.
+1. Complete the end-to-end figure policy → renderer → QC → Bridge → immutable Figure-record audit, including strict application of resolved DPI and output-format constraints.
+2. Run the full Python 3.11–3.14 test matrix and resolve any code failures; distinguish runner/infrastructure failures from test failures.
+3. Add the planned Worker A figure-production Skill so scientific figure decisions are emitted as bounded FigureSpec objects.
+4. Extend QC from file-level checks to manuscript-wide figure/table/caption placement and semantic consistency.
+5. Add runtime workflow-stage tracking and gateway checks so mandatory route stages cannot be skipped.
+6. Add a bounded decision-contract mechanism for remaining Agent outputs and migrate Skills/Worker roles to concise references to canonical contracts.
 
 Each increment must preserve current compatibility or provide an explicit migration path and regression tests. The existing `workflows/manuscript_from_results.yaml` remains a detailed descriptive workflow; the canonical task routing authority is `architecture/task_workflow_registry.yaml`.
