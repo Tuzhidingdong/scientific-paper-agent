@@ -341,10 +341,40 @@ def _docx_paragraph_records(path: Path) -> list[dict[str, Any]]:
     return paragraphs
 
 
+def _figure_ids_from_passage_bindings(bindings: Any) -> set[str]:
+    if not isinstance(bindings, list) or not bindings:
+        raise ManuscriptRecordError("content package passage_bindings must be a non-empty array")
+    result: set[str] = set()
+    for index, binding in enumerate(bindings):
+        if not isinstance(binding, dict):
+            raise ManuscriptRecordError(f"passage_bindings[{index}] must be an object")
+        values = binding.get("figure_ids", [])
+        if (
+            not isinstance(values, list)
+            or any(
+                not isinstance(value, str)
+                or not re.fullmatch(r"FIG-[A-Za-z0-9._-]+", value)
+                for value in values
+            )
+            or len(values) != len(set(values))
+        ):
+            raise ManuscriptRecordError(
+                f"passage_bindings[{index}].figure_ids must be unique valid Figure IDs"
+            )
+        result.update(values)
+    return result
+
+
 def _verify_docx_figure_bindings(
     project_root: Path, docx_path: Path, figure_ids: set[str] | list[str]
 ) -> dict[str, Any]:
     """Bind every manuscript Figure caption and embedded image to its immutable FigureRecord."""
+    if not isinstance(figure_ids, (set, list)) or any(
+        not isinstance(item, str)
+        or not re.fullmatch(r"FIG-[A-Za-z0-9._-]+", item)
+        for item in figure_ids
+    ):
+        raise ManuscriptRecordError("Figure IDs for DOCX binding audit must be a collection of valid IDs")
     root = project_root.resolve()
     docx_file = docx_path.resolve(strict=True)
     try:
@@ -372,6 +402,7 @@ def _verify_docx_figure_bindings(
                 raise ManuscriptRecordError("manuscript DOCX has no Word document body")
 
             paragraphs = body.findall(f"{word_ns}p")
+            all_embedded_blips = list(document.iter(f"{drawing_ns}blip"))
             image_blocks: dict[int, list[str]] = {}
             caption_blocks: dict[int, tuple[int, str]] = {}
             for paragraph_index, paragraph in enumerate(paragraphs):
@@ -399,7 +430,7 @@ def _verify_docx_figure_bindings(
                             f"Figure paragraph {paragraph_index} has no safe internal image relationship"
                         )
                     target = relation.get("Target", "")
-                    if not isinstance(target, str) or not target or "\\\\" in target:
+                    if not isinstance(target, str) or not target or "\\" in target:
                         raise ManuscriptRecordError(
                             f"Figure paragraph {paragraph_index} has an invalid image relationship target"
                         )
@@ -428,7 +459,11 @@ def _verify_docx_figure_bindings(
                         )
                     caption_blocks[paragraph_index] = (number, text_value.strip())
 
-            expected_by_number: dict[int, tuple[str, str]] = {}
+            if len(all_embedded_blips) != sum(len(value) for value in image_blocks.values()):
+                raise ManuscriptRecordError(
+                    "manuscript DOCX contains embedded images outside top-level Figure image paragraphs"
+                )
+            expected_by_number: dict[int, tuple[str, str, str]] = {}
             record_root = root / "data" / "registry" / "manuscript_records" / "figures"
             for figure_id in sorted(set(figure_ids)):
                 if not isinstance(figure_id, str) or not re.fullmatch(
@@ -476,7 +511,7 @@ def _verify_docx_figure_bindings(
                     root, image_ref, label=f"FigureRecord {figure_id} embedded {selected_format}"
                 )
                 expected_by_number[figure_number] = (
-                    figure_id, image_ref["sha256"].lower()
+                    figure_id, image_ref["sha256"].lower(), caption.strip()
                 )
     except (OSError, KeyError, zipfile.BadZipFile, ET.ParseError) as exc:
         raise ManuscriptRecordError(f"cannot inspect Figure media in manuscript DOCX: {exc}") from exc
@@ -497,10 +532,7 @@ def _verify_docx_figure_bindings(
 
     verified: list[dict[str, Any]] = []
     for paragraph_index, (number, actual_caption) in sorted(caption_blocks.items()):
-        expected_id, expected_image_hash = expected_by_number[number]
-        expected_caption = json.loads(
-            (record_root / f"{expected_id}.json").read_text(encoding="utf-8")
-        )["caption"].strip()
+        expected_id, expected_image_hash, expected_caption = expected_by_number[number]
         if re.sub(r"\s+", " ", actual_caption) != re.sub(r"\s+", " ", expected_caption):
             raise ManuscriptRecordError(
                 f"Figure {number} DOCX caption differs from immutable FigureRecord {expected_id}"
@@ -580,12 +612,7 @@ def _verify_passage_files_and_binding(project_root: Path, record: dict[str, Any]
         raise ManuscriptRecordError(f"passage text differs from its content-package paragraph: {record['passage_id']}")
     if hashlib.sha256(record["text"].encode("utf-8")).hexdigest() != record["text_sha256"]:
         raise ManuscriptRecordError(f"passage text SHA-256 mismatch: {record['passage_id']}")
-    package_figure_ids = {
-        figure_id
-        for item in bindings
-        if isinstance(item, dict)
-        for figure_id in item.get("figure_ids", [])
-    }
+    package_figure_ids = _figure_ids_from_passage_bindings(bindings)
     _verify_docx_figure_bindings(
         project_root,
         project_root / record["docx_file"]["relative_path"],
@@ -810,12 +837,7 @@ def register_passages_from_manuscript(
         raise ManuscriptRecordError("content package document.components must be an array")
     components = {item.get("slot"): item for item in components_value if isinstance(item, dict)}
     docx_paragraphs = _docx_paragraph_records(docx_file)
-    package_figure_ids = {
-        figure_id
-        for binding in bindings
-        if isinstance(binding, dict)
-        for figure_id in binding.get("figure_ids", [])
-    }
+    package_figure_ids = _figure_ids_from_passage_bindings(bindings)
     _verify_docx_figure_bindings(root, docx_file, package_figure_ids)
     graph = DependencyGraph(root)
     node_types = {item["node_id"]: item["node_type"] for item in graph.list_nodes()}
