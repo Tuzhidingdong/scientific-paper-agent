@@ -67,7 +67,7 @@ A skipped stage means rendered-page review was not performed. It must never be r
 The renderer is invoked only when the optional stage is current:
 
 ~~~powershell
-smaf-manuscript-render-review --project-root "E:\\Research\\Paper1" --request-id CR-... --document manuscript\\MainText.docx --output-dir manuscript\\rendered_page_review
+smaf-manuscript-render-review --project-root "E:/Research/Paper1" --request-id CR-... --document manuscript/MainText.docx --output-dir manuscript/rendered_page_review
 ~~~
 
 Repeat --document to review more than one DOCX in the same stage. Use forward-slash project-relative paths in machine-generated manifests. Optional --dpi accepts 72–300 (default 120); --timeout-seconds accepts 30–600 (default 180).
