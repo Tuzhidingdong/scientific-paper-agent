@@ -1078,6 +1078,19 @@ def verify_registered_manuscript_records(
                     raise ManuscriptRecordError(
                         f"Figure record output formats differ from the immutable effective policy: {node_id}"
                     )
+                figure_stem = Path(record["outputs"]["pdf"]["relative_path"]).with_suffix("")
+                stale_files = [
+                    root / figure_stem.with_suffix(f".{extension}")
+                    for extension in {"pdf", "svg", "tif", "png"} - set(policy_formats)
+                    if (
+                        (root / figure_stem.with_suffix(f".{extension}")).exists()
+                        or (root / figure_stem.with_suffix(f".{extension}")).is_symlink()
+                    )
+                ]
+                if stale_files:
+                    raise ManuscriptRecordError(
+                        f"Figure record project folder contains formats excluded by its effective policy: {node_id}"
+                    )
                 if (
                     policy_record.get("policy_id") != policy_id
                     or policy_id != f"FPOL-{effective_figure_policy_digest(policy_record)[:16]}"
