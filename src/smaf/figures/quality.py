@@ -1,0 +1,118 @@
+"""Deterministic raster-figure QC for the SMAF general baseline."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import sys
+from pathlib import Path
+from typing import Any
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def audit_figure(png_path: str | Path, tiff_path: str | Path, *,
+                 minimum_dpi: int = 300, one_column_mm: float = 89.0,
+                 three_column_mm: float = 183.0) -> dict[str, Any]:
+    """Audit a PNG/TIFF pair; visual and scientific review remain separate."""
+    try:
+        from PIL import Image
+    except ImportError as exc:
+        raise ImportError('Install figure QC dependencies with: pip install -e ".[manuscript]"') from exc
+
+    checks: list[dict[str, str]] = []
+    def add(name: str, passed: bool, detail: str) -> None:
+        checks.append({"check": name, "status": "PASS" if passed else "FAIL", "detail": detail})
+
+    paths = {"png": Path(png_path).expanduser().resolve(),
+             "tif": Path(tiff_path).expanduser().resolve()}
+    metadata: dict[str, Any] = {}
+    for key, path in paths.items():
+        if not path.is_file():
+            add(f"{key.upper()} export exists", False, f"Missing file: {path}")
+            continue
+        try:
+            with Image.open(path) as image:
+                image.verify()
+            with Image.open(path) as image:
+                dpi = image.info.get("dpi")
+                if isinstance(dpi, (tuple, list)) and len(dpi) >= 2:
+                    dpi_x, dpi_y = float(dpi[0]), float(dpi[1])
+                else:
+                    dpi_x = dpi_y = 0.0
+                metadata[key] = {
+                    "path": str(path), "format": image.format, "mode": image.mode,
+                    "width_px": image.width, "height_px": image.height,
+                    "dpi_x": dpi_x, "dpi_y": dpi_y, "size_bytes": path.stat().st_size,
+                    "sha256": _sha256(path),
+                }
+            expected = "PNG" if key == "png" else "TIFF"
+            add(f"{key.upper()} format", metadata[key]["format"] == expected,
+                f"Expected {expected}; found {metadata[key]['format']}.")
+            add(f"{key.upper()} resolution metadata",
+                dpi_x >= minimum_dpi and dpi_y >= minimum_dpi,
+                f"Recorded resolution: {dpi_x:.1f} × {dpi_y:.1f} dpi; minimum {minimum_dpi} dpi.")
+        except Exception as exc:
+            add(f"{key.upper()} readable", False, str(exc))
+
+    if len(metadata) == 2:
+        for label, width_mm in (("one-column", one_column_mm), ("three-column", three_column_mm)):
+            required_px = math.ceil(width_mm / 25.4 * minimum_dpi)
+            enough = metadata["tif"]["width_px"] >= required_px
+            add(f"TIFF {label} width", enough,
+                f"{metadata['tif']['width_px']} px available; {required_px} px required at {minimum_dpi} dpi.")
+        add("PNG/TIFF dimensions agree",
+            (metadata["png"]["width_px"], metadata["png"]["height_px"]) ==
+            (metadata["tif"]["width_px"], metadata["tif"]["height_px"]),
+            "PNG and TIFF pixel dimensions must match.")
+    failures = sum(item["status"] == "FAIL" for item in checks)
+    return {
+        "schema_version": "1.0",
+        "status": "FAIL" if failures else "PASS_WITH_VISUAL_REVIEW",
+        "files": {key: value["path"] for key, value in metadata.items()},
+        "metadata": metadata, "checks": checks,
+        "summary": {"passed": len(checks) - failures, "failed": failures},
+        "limitations": [
+            "Raster integrity and resolution only; not a visual-quality assessment.",
+            "Font family, point size, colour, clipping, panel alignment and scientific correctness are not inferred from pixels.",
+            "Review editable plotting source and inspect the rendered figure before publication.",
+        ],
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Audit a PNG/TIFF scientific figure export pair.")
+    parser.add_argument("png")
+    parser.add_argument("tiff")
+    parser.add_argument("--minimum-dpi", type=int, default=300)
+    parser.add_argument("--one-column-mm", type=float, default=89.0)
+    parser.add_argument("--three-column-mm", type=float, default=183.0)
+    parser.add_argument("--json", dest="json_path")
+    args = parser.parse_args()
+    if min(args.minimum_dpi, args.one_column_mm, args.three_column_mm) <= 0:
+        parser.error("DPI and target widths must be positive.")
+    try:
+        report = audit_figure(args.png, args.tiff, minimum_dpi=args.minimum_dpi,
+                              one_column_mm=args.one_column_mm,
+                              three_column_mm=args.three_column_mm)
+    except (OSError, ValueError, ImportError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    rendered = json.dumps(report, ensure_ascii=False, indent=2)
+    print(rendered)
+    if args.json_path:
+        target = Path(args.json_path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(rendered + "\n", encoding="utf-8")
+    return 0 if report["status"] == "PASS_WITH_VISUAL_REVIEW" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
