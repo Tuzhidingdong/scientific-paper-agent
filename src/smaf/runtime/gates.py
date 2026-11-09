@@ -288,15 +288,31 @@ class GateEvaluatorRegistry:
                     gate_result.get("verified_evidence_refs")
                     if isinstance(gate_result, dict) else None
                 )
-                expected_reports = {
-                    item.get("relative_path") for item in (render_refs or [])
-                    if isinstance(item, dict) and isinstance(item.get("relative_path"), str)
-                }
-                supplied_reports = {item["relative_path"] for item in verified_refs}
-                if not expected_reports or not expected_reports.issubset(supplied_reports):
-                    raise GateEvaluationError(
-                        "author review must reference every rendered-page report generated for this Change Request"
+                if (
+                    not isinstance(render_refs, list)
+                    or not render_refs
+                    or any(
+                        not isinstance(item, dict)
+                        or not isinstance(item.get("relative_path"), str)
+                        or not isinstance(item.get("sha256"), str)
+                        for item in render_refs
                     )
+                ):
+                    raise GateEvaluationError(
+                        "rendered-page preflight event has no complete verified report references"
+                    )
+                expected_reports = {
+                    item["relative_path"]: item["sha256"] for item in render_refs
+                }
+                supplied_reports = {
+                    item["relative_path"]: item["sha256"] for item in verified_refs
+                }
+                for relative_path, expected_hash in expected_reports.items():
+                    if supplied_reports.get(relative_path) != expected_hash:
+                        raise GateEvaluationError(
+                            "author review must reference every rendered-page report with "
+                            f"the exact hash recorded by preflight: {relative_path}"
+                        )
                 if not re.search(r"\b(rendered page|page image|page-level)\b", fields["basis"], re.IGNORECASE):
                     raise GateEvaluationError(
                         "author review basis must explicitly record inspection of the rendered pages/page images"
