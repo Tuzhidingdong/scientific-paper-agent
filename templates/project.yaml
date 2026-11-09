@@ -11,6 +11,7 @@ research_brief: research_brief.md
 literature_registry:
   search_records: literature/searches/
   reference_audit_records: literature/references/
+  claim_reference_links: literature/claim_links/
   verified_fulltext_cache: null
   cache_policy: metadata_and_links_only
 
