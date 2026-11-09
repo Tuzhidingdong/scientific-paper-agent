@@ -230,9 +230,319 @@ def build_dispatch_preview(
     }
 
 
+def _safe_project_file(root: Path, relative: str) -> Path:
+    supplied = Path(relative)
+    if (
+        not relative or supplied.is_absolute() or ".." in supplied.parts
+        or chr(92) in relative
+    ):
+        raise DispatchPreviewError("expected a safe project-relative path")
+    cursor = root
+    for part in supplied.parts:
+        cursor /= part
+        if cursor.is_symlink():
+            raise DispatchPreviewError(f"project file must not traverse symlinks: {relative}")
+    try:
+        resolved = cursor.resolve(strict=True)
+        resolved.relative_to(root)
+    except (OSError, ValueError) as exc:
+        raise DispatchPreviewError(f"project file is missing or outside the project: {relative}") from exc
+    if not resolved.is_file():
+        raise DispatchPreviewError(f"expected a regular project file: {relative}")
+    return resolved
+
+
+def _load_dispatch_plan(root: Path, plan_id: str) -> tuple[dict[str, Any], str, str]:
+    if not isinstance(plan_id, str) or not plan_id.startswith("WDP-") or not SAFE_ID.fullmatch(plan_id):
+        raise DispatchPreviewError(f"invalid dispatch plan ID: {plan_id!r}")
+    relative = f"tasks/worker_manager/dispatch_plans/{plan_id}.json"
+    path = _safe_project_file(root, relative)
+    raw = path.read_bytes()
+    try:
+        plan = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise DispatchPreviewError("dispatch plan is not valid JSON") from exc
+    _validate(plan)
+    if plan.get("plan_id") != plan_id or plan.get("project_root") != str(root):
+        raise DispatchPreviewError("dispatch plan identity/project-root mismatch")
+    return plan, relative, _hash(raw)
+
+
+def _load_inventory_from_plan(root: Path, plan: dict[str, Any]) -> tuple[dict[str, Any], str]:
+    model = plan.get("model_selection")
+    if not isinstance(model, dict):
+        raise DispatchPreviewError("dispatch plan has no model-selection snapshot")
+    relative = model.get("inventory_relative_path")
+    if not isinstance(relative, str):
+        raise DispatchPreviewError("dispatch plan has no model inventory path")
+    path = _safe_project_file(root, relative)
+    raw = path.read_bytes()
+    digest = _hash(raw)
+    if digest != model.get("inventory_sha256"):
+        raise DispatchPreviewError("model inventory changed after dispatch preview")
+    try:
+        inventory = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise DispatchPreviewError("model inventory is no longer valid JSON") from exc
+    schema_path = Path(__file__).resolve().parents[3] / "schemas" / "worker_manager_model_inventory.schema.json"
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator(
+        schema, format_checker=jsonschema.FormatChecker()
+    ).validate(inventory)
+    active_ids = [item["model_id"] for item in inventory["active_models"]]
+    if (
+        model.get("inventory_source") != inventory.get("source")
+        or model.get("inventory_inspected_at") != inventory.get("inspected_at")
+        or model.get("selected_model_id") not in active_ids
+        or model.get("active_model_ids") != sorted(active_ids)
+    ):
+        raise DispatchPreviewError("model inventory no longer matches the selected model and inventory snapshot")
+    return inventory, relative
+
+
+def _assert_plan_handoff_current(root: Path, plan: dict[str, Any]) -> None:
+    handoff_relative = plan["handoff_relative_path"]
+    handoff_path = _safe_project_file(root, handoff_relative)
+    handoff_bytes = handoff_path.read_bytes()
+    if _hash(handoff_bytes) != plan["handoff_sha256"]:
+        raise DispatchPreviewError("prepared handoff changed after dispatch preview")
+    packet = json.loads(handoff_bytes)
+    if (
+        packet.get("handoff_id") != plan["handoff_id"]
+        or packet.get("request_id") != plan["request_id"]
+        or packet.get("target") != plan["worker_role"]
+        or packet.get("execution_lane") != "model_worker"
+    ):
+        raise DispatchPreviewError("dispatch plan no longer matches the prepared handoff")
+    workflow = packet.get("workflow")
+    if not isinstance(workflow, dict) or workflow.get("stage_id") != plan["stage_id"]:
+        raise DispatchPreviewError("dispatch plan workflow binding differs from the prepared handoff")
+    WorkflowManager(root).assert_handoff_current(
+        plan["request_id"],
+        stage_id=plan["stage_id"],
+        handoff_id=plan["handoff_id"],
+    )
+
+
+def _validate_with_schema(root: Path, schema_name: str, record: dict[str, Any]) -> None:
+    schema_path = Path(__file__).resolve().parents[3] / "schemas" / schema_name
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator(
+        schema, format_checker=jsonschema.FormatChecker()
+    ).validate(record)
+
+
+def _write_create_only(root: Path, relative_directory: str, filename: str, record: dict[str, Any]) -> tuple[str, str]:
+    directory = root
+    for part in Path(relative_directory).parts:
+        directory /= part
+        if directory.exists() and (directory.is_symlink() or not directory.is_dir()):
+            raise DispatchPreviewError(f"record directory is unsafe: {relative_directory}")
+        if not directory.exists():
+            directory.mkdir()
+    relative = f"{relative_directory}/{filename}"
+    path = directory / filename
+    raw = (json.dumps(record, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
+    with path.open("xb") as stream:
+        stream.write(raw)
+        stream.flush()
+        import os
+        os.fsync(stream.fileno())
+    return relative, _hash(raw)
+
+
+def authorize_dispatch(
+    project_root: str | Path,
+    plan_id: str,
+    *,
+    basis: str,
+    confirmed_by_author: bool,
+) -> dict[str, Any]:
+    """Record an explicit author approval; does not call the Worker Manager."""
+    root = Path(project_root).expanduser().resolve()
+    plan, plan_relative, plan_digest = _load_dispatch_plan(root, plan_id)
+    if confirmed_by_author is not True:
+        raise DispatchPreviewError("author confirmation is required before recording approval")
+    if not isinstance(basis, str) or not basis.strip() or len(basis.strip()) > 2000:
+        raise DispatchPreviewError("approval basis must contain 1–2000 non-whitespace characters")
+    if plan.get("status") != "AWAITING_EXPLICIT_AUTHOR_CONFIRMATION" or plan.get("start_authorized") is not False:
+        raise DispatchPreviewError("dispatch plan is not awaiting author confirmation")
+    _assert_plan_handoff_current(root, plan)
+    _load_inventory_from_plan(root, plan)
+
+    authorization_id = f"WDA-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}-{uuid.uuid4().hex[:8]}"
+    authorization = {
+        "schema_version": "1.0",
+        "authorization_id": authorization_id,
+        "authorized_at": datetime.now(timezone.utc).isoformat(),
+        "decision": "approve",
+        "approved_by": "author",
+        "basis": basis.strip(),
+        "plan_id": plan_id,
+        "plan_relative_path": plan_relative,
+        "plan_sha256": plan_digest,
+    }
+    _validate_with_schema(root, "worker_manager_authorization.schema.json", authorization)
+    relative, digest = _write_create_only(
+        root,
+        "tasks/worker_manager/authorizations",
+        f"{plan_id}.json",
+        authorization,
+    )
+    return {
+        "authorization_id": authorization_id,
+        "authorization_relative_path": relative,
+        "authorization_sha256": digest,
+        "plan_id": plan_id,
+        "status": "AUTHOR_APPROVED_HOST_MAY_START_EXISTING_WORKER_MANAGER",
+        "worker_manager_started": False,
+        "instruction": "The host may now invoke the existing Worker Manager. This receipt does not start, monitor or poll a job.",
+    }
+
+
+def record_execution(
+    project_root: str | Path,
+    plan_id: str,
+    *,
+    job_id: str,
+    session_id: str,
+    model_id: str,
+    state: str,
+    started_at: str,
+    finished_at: str,
+    result_summary: str,
+    input_tokens: int | None = None,
+    output_tokens: int | None = None,
+    cache_read_tokens: int | None = None,
+    cache_write_tokens: int | None = None,
+    parent_session_id: str | None = None,
+) -> dict[str, Any]:
+    """Record actual host-reported execution metadata after wait_result; never polls."""
+    root = Path(project_root).expanduser().resolve()
+    plan, plan_relative, plan_digest = _load_dispatch_plan(root, plan_id)
+    _assert_plan_handoff_current(root, plan)
+    _load_inventory_from_plan(root, plan)
+    authorization_relative = f"tasks/worker_manager/authorizations/{plan_id}.json"
+    authorization_path = _safe_project_file(root, authorization_relative)
+    authorization_bytes = authorization_path.read_bytes()
+    authorization = json.loads(authorization_bytes)
+    _validate_with_schema(root, "worker_manager_authorization.schema.json", authorization)
+    if (
+        authorization.get("plan_id") != plan_id
+        or authorization.get("plan_sha256") != plan_digest
+        or authorization.get("decision") != "approve"
+        or authorization.get("approved_by") != "author"
+    ):
+        raise DispatchPreviewError("no valid author approval exists for this exact dispatch plan")
+
+    if not all(isinstance(value, str) and value.strip() for value in (job_id, session_id, model_id)):
+        raise DispatchPreviewError("job_id, session_id and model_id must be non-empty host-reported values")
+    if model_id != plan["model_selection"]["selected_model_id"]:
+        raise DispatchPreviewError("execution model_id differs from the model shown in the approved plan")
+    if state not in {"completed", "failed", "cancelled"}:
+        raise DispatchPreviewError("execution state must be completed, failed or cancelled")
+    if not isinstance(result_summary, str) or not result_summary.strip() or len(result_summary) > 4000:
+        raise DispatchPreviewError("result_summary must contain 1–4000 characters")
+    try:
+        started = datetime.fromisoformat(started_at.replace("Z", "+00:00"))
+        finished = datetime.fromisoformat(finished_at.replace("Z", "+00:00"))
+    except (AttributeError, ValueError) as exc:
+        raise DispatchPreviewError("started_at and finished_at must be ISO 8601") from exc
+    if started.tzinfo is None or finished.tzinfo is None or finished < started:
+        raise DispatchPreviewError("execution timestamps must include a timezone and be chronological")
+
+    strategy = plan["session"]["strategy"]
+    planned_session = plan["session"]["session_id"]
+    planned_parent = plan["session"]["parent_session_id"]
+    if strategy == "reuse" and session_id != planned_session:
+        raise DispatchPreviewError("returned session_id differs from the session selected for reuse")
+    if strategy == "fork" and (
+        parent_session_id != planned_parent or session_id == planned_parent
+    ):
+        raise DispatchPreviewError("fork execution must return a new session ID from the planned parent")
+    if strategy in {"new", "reuse"} and parent_session_id is not None:
+        raise DispatchPreviewError("unexpected parent_session_id for this session strategy")
+
+    token_values = (input_tokens, output_tokens, cache_read_tokens, cache_write_tokens)
+    if any(value is not None and (type(value) is not int or value < 0) for value in token_values):
+        raise DispatchPreviewError("token counters must be non-negative integers reported by the host")
+    if (input_tokens is None) != (output_tokens is None):
+        raise DispatchPreviewError("input_tokens and output_tokens must be supplied together")
+
+    result_relative = f"tasks/handoffs/results/{plan['handoff_id']}.json"
+    result_path = _safe_project_file(root, result_relative)
+    result_bytes = result_path.read_bytes()
+    try:
+        worker_result = json.loads(result_bytes)
+    except json.JSONDecodeError as exc:
+        raise DispatchPreviewError("Bridge worker result is not valid JSON") from exc
+    if (
+        worker_result.get("handoff_id") != plan["handoff_id"]
+        or worker_result.get("request_id") != plan["request_id"]
+        or worker_result.get("worker") != plan["worker_role"]
+        or worker_result.get("execution_lane") != "model_worker"
+    ):
+        raise DispatchPreviewError("Bridge worker result does not match the approved dispatch plan")
+    if state == "completed" and worker_result.get("status") != "completed":
+        raise DispatchPreviewError("host reports completed but the Bridge result is not completed")
+    if state in {"failed", "cancelled"} and worker_result.get("status") not in {"failed", "blocked"}:
+        raise DispatchPreviewError("host terminal state conflicts with the Bridge result status")
+
+    receipt_id = f"WDX-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}-{uuid.uuid4().hex[:8]}"
+    receipt = {
+        "schema_version": "1.0",
+        "receipt_id": receipt_id,
+        "recorded_at": datetime.now(timezone.utc).isoformat(),
+        "plan_id": plan_id,
+        "plan_relative_path": plan_relative,
+        "plan_sha256": plan_digest,
+        "authorization_id": authorization["authorization_id"],
+        "authorization_relative_path": authorization_relative,
+        "authorization_sha256": _hash(authorization_bytes),
+        "project_root": str(root),
+        "request_id": plan["request_id"],
+        "workflow_run_id": plan["workflow_run_id"],
+        "handoff_id": plan["handoff_id"],
+        "worker_role": plan["worker_role"],
+        "model_id": model_id,
+        "job_id": job_id,
+        "session_id": session_id,
+        "session_strategy": strategy,
+        "parent_session_id": parent_session_id,
+        "state": state,
+        "started_at": started.isoformat(),
+        "finished_at": finished.isoformat(),
+        "result_summary": result_summary.strip(),
+        "token_usage": {
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "cache_read_tokens": cache_read_tokens,
+            "cache_write_tokens": cache_write_tokens,
+        },
+    }
+    _validate_with_schema(root, "worker_manager_execution_receipt.schema.json", receipt)
+    relative, digest = _write_create_only(
+        root,
+        "tasks/worker_manager/execution_receipts",
+        f"{plan_id}.json",
+        receipt,
+    )
+    return {
+        "receipt_id": receipt_id,
+        "receipt_relative_path": relative,
+        "receipt_sha256": digest,
+        "job_id": job_id,
+        "session_id": session_id,
+        "model_id": model_id,
+        "state": state,
+        "handoff_id": plan["handoff_id"],
+        "token_usage": receipt["token_usage"],
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Prepare a visible Worker Manager dispatch preview; never starts a model worker."
+        description="Prepare and audit explicit Worker Manager dispatches without starting or polling jobs."
     )
     sub = parser.add_subparsers(dest="command", required=True)
     preview = sub.add_parser("preview", help="Validate and save a dispatch preview.")
@@ -243,19 +553,68 @@ def main() -> int:
     preview.add_argument("--session-strategy", required=True, choices=sorted(STRATEGIES))
     preview.add_argument("--session-id")
     preview.add_argument("--parent-session-id")
+
+    authorize = sub.add_parser("authorize", help="Record explicit author approval; does not start the job.")
+    authorize.add_argument("--project-root", required=True, type=Path)
+    authorize.add_argument("--plan-id", required=True)
+    authorize.add_argument("--basis", required=True)
+    authorize.add_argument("--confirmed-by-author", action="store_true", required=True)
+
+    record = sub.add_parser("record-result", help="Record actual Worker Manager result metadata after wait_result.")
+    record.add_argument("--project-root", required=True, type=Path)
+    record.add_argument("--plan-id", required=True)
+    record.add_argument("--job-id", required=True)
+    record.add_argument("--session-id", required=True)
+    record.add_argument("--model-id", required=True)
+    record.add_argument("--state", required=True, choices=["completed", "failed", "cancelled"])
+    record.add_argument("--started-at", required=True)
+    record.add_argument("--finished-at", required=True)
+    record.add_argument("--result-summary", required=True)
+    record.add_argument("--input-tokens", type=int)
+    record.add_argument("--output-tokens", type=int)
+    record.add_argument("--cache-read-tokens", type=int)
+    record.add_argument("--cache-write-tokens", type=int)
+    record.add_argument("--parent-session-id")
+
     args = parser.parse_args()
     try:
-        result = build_dispatch_preview(
-            args.project_root, args.handoff_id,
-            selected_model_id=args.model_id,
-            model_inventory_relative_path=args.model_inventory_file,
-            session_strategy=args.session_strategy,
-            session_id=args.session_id,
-            parent_session_id=args.parent_session_id,
-        )
+        if args.command == "preview":
+            result = build_dispatch_preview(
+                args.project_root, args.handoff_id,
+                selected_model_id=args.model_id,
+                model_inventory_relative_path=args.model_inventory_file,
+                session_strategy=args.session_strategy,
+                session_id=args.session_id,
+                parent_session_id=args.parent_session_id,
+            )
+        elif args.command == "authorize":
+            result = authorize_dispatch(
+                args.project_root, args.plan_id,
+                basis=args.basis,
+                confirmed_by_author=args.confirmed_by_author,
+            )
+        else:
+            result = record_execution(
+                args.project_root, args.plan_id,
+                job_id=args.job_id,
+                session_id=args.session_id,
+                model_id=args.model_id,
+                state=args.state,
+                started_at=args.started_at,
+                finished_at=args.finished_at,
+                result_summary=args.result_summary,
+                input_tokens=args.input_tokens,
+                output_tokens=args.output_tokens,
+                cache_read_tokens=args.cache_read_tokens,
+                cache_write_tokens=args.cache_write_tokens,
+                parent_session_id=args.parent_session_id,
+            )
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
-    except (OSError, ValueError, KeyError, json.JSONDecodeError, jsonschema.ValidationError, WorkflowError) as exc:
+    except (
+        OSError, ValueError, KeyError, json.JSONDecodeError,
+        jsonschema.ValidationError, WorkflowError,
+    ) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
 
