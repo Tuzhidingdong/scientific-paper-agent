@@ -434,14 +434,31 @@ def test_render_review_gate_binds_every_page_to_the_exact_composed_docx(tmp_path
             "verified_evidence_refs": [{"relative_path": docx_relative, "sha256": docx_hash}]
         },
     }
+    render_stage_evidence = {
+        "verified_render_review_reports": [report_relative],
+        "trigger_codes": ["author_request"],
+        "trigger_basis": "The author explicitly requested a PDF and page-image layout check.",
+    }
     result = manager.gate_evaluators.evaluate_machine(
         stage,
-        {"verified_render_review_reports": [report_relative]},
+        render_stage_evidence,
         context={"workflow_events": [composition_event]},
     )
     assert result["accepted"] is True
     assert result["machine_checks"]["page_count"] == 1
     assert result["machine_checks"]["rendered_pages_visual_approval"] == "PENDING"
+
+    assert result["machine_checks"]["trigger_codes"] == ["author_request"]
+    with pytest.raises(GateEvaluationError, match="trigger_codes must be a non-empty unique subset"):
+        manager.gate_evaluators.evaluate_machine(
+            stage,
+            {
+                "verified_render_review_reports": [report_relative],
+                "trigger_codes": [],
+                "trigger_basis": "",
+            },
+            context={"workflow_events": [composition_event]},
+        )
 
 
 def test_render_review_gate_rejects_tampered_page_image(tmp_path: Path) -> None:
@@ -460,7 +477,11 @@ def test_render_review_gate_rejects_tampered_page_image(tmp_path: Path) -> None:
     with pytest.raises(GateEvaluationError, match="rendered page hash/size mismatch"):
         manager.gate_evaluators.evaluate_machine(
             {"gate": RENDER_GATE_ID},
-            {"verified_render_review_reports": [report_relative]},
+            {
+                "verified_render_review_reports": [report_relative],
+                "trigger_codes": ["known_layout_defect"],
+                "trigger_basis": "The prior review identified a clipped table.",
+            },
             context={"workflow_events": [composition_event]},
         )
 
@@ -471,9 +492,15 @@ def test_author_review_must_reference_and_acknowledge_rendered_pages_when_render
     root, manager = _manager(tmp_path)
     docx_relative, report_relative, docx_hash, report_hash = _render_review_fixture(root)
     stage = {"gate": "author_has_reviewed_changed_content_before_final_acceptance"}
+    render_stage_evidence = {
+        "verified_render_review_reports": [report_relative],
+        "trigger_codes": ["figure_table_or_caption_change"],
+        "trigger_basis": "The Change Request changes the table placement and caption wrapping.",
+    }
     render_event = {
         "event_type": "stage_completed",
         "stage_id": "optional_rendered_page_preflight",
+        "evidence": render_stage_evidence,
         "gate_evaluation": {
             "verified_evidence_refs": [
                 {"relative_path": report_relative, "sha256": report_hash}
