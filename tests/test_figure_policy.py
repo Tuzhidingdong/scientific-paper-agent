@@ -340,6 +340,55 @@ def test_policy_resolver_blocks_unverified_or_unsatisfiable_journal_rules(tmp_pa
         resolver.resolve(_figure_spec(selected[0]), journal_override_input=incompatible)
 
 
+def test_journal_height_and_dpi_only_tighten_framework_constraints(tmp_path: Path) -> None:
+    root, selected, _, _ = _project_with_blueprint(tmp_path)
+    resolver = FigurePolicyResolver(root)
+
+    strict = _verified_override(
+        root,
+        max_height_mm=180.0,
+        minimum_raster_dpi=1200,
+    )
+    result = resolver.resolve(
+        _figure_spec(selected[0]),
+        journal_override_input=strict,
+        persist=False,
+    )
+    assert result["resolved_values"]["height_limit_mm"] == 180.0
+    assert result["resolved_values"]["raster_dpi"] == 1200
+
+    relaxed = _verified_override(
+        root,
+        max_height_mm=300.0,
+        minimum_raster_dpi=300,
+    )
+    result = resolver.resolve(
+        _figure_spec(selected[0]),
+        journal_override_input=relaxed,
+        persist=False,
+    )
+    assert result["resolved_values"]["height_limit_mm"] == 230.0
+    assert result["resolved_values"]["raster_dpi"] == 600
+    assert result["resolution_outcomes"] == ["RESOLVED"]
+
+
+def test_journal_override_cannot_weaken_font_or_typography_baseline(tmp_path: Path) -> None:
+    root, selected, _, _ = _project_with_blueprint(tmp_path)
+    resolver = FigurePolicyResolver(root)
+
+    for override in (
+        _verified_override(root, font_family="Helvetica"),
+        _verified_override(root, text_pt=6.0),
+        _verified_override(root, panel_label_pt=9.0),
+    ):
+        with pytest.raises(FigurePolicyError, match="UNSATISFIABLE_CONSTRAINTS"):
+            resolver.resolve(
+                _figure_spec(selected[0]),
+                journal_override_input=override,
+                persist=False,
+            )
+
+
 def test_policy_resolver_rejects_forged_verified_override_without_worker_c_handoff(tmp_path: Path) -> None:
     root, selected, _, _, _ = _project_with_blueprint(tmp_path)
     override = {
