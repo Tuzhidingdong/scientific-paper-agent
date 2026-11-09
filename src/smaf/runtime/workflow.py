@@ -897,6 +897,17 @@ def main() -> int:
     complete.add_argument("--reason", required=True)
     complete.add_argument("--evidence-file", help="Structured JSON gate evidence matching schemas/gate_evidence.schema.json; required for new workflow runs.")
 
+    internal = sub.add_parser(
+        "complete-internal-stage",
+        help="Run the registered deterministic evaluator for a pending Python/Bridge stage.",
+    )
+    internal.add_argument("--project-root", required=True, type=Path)
+    internal.add_argument("--request-id", required=True)
+    internal.add_argument("--stage-id", required=True)
+    internal.add_argument("--actor", required=True, choices=sorted(INTERNAL_ACTORS))
+    internal.add_argument("--gate", required=True)
+    internal.add_argument("--evidence-file", required=True, type=Path)
+
     skip = sub.add_parser("skip-stage", help="Skip one conditional stage only after recording that its condition is false.")
     skip.add_argument("--project-root", required=True, type=Path)
     skip.add_argument("--request-id", required=True)
@@ -917,6 +928,20 @@ def main() -> int:
         result = manager.start(args.request_id)
     elif args.command == "status":
         result = manager.status(args.request_id)
+    elif args.command == "complete-internal-stage":
+        try:
+            evidence = json.loads(args.evidence_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise WorkflowError(f"cannot read internal-stage evidence JSON: {exc}") from exc
+        if not isinstance(evidence, dict):
+            raise WorkflowError("internal-stage evidence must be a JSON object")
+        result = manager.complete_internal_stage(
+            args.request_id,
+            stage_id=args.stage_id,
+            actor=args.actor,
+            gate=args.gate,
+            evidence=evidence,
+        )
     elif args.command == "complete-stage":
         result = manager.complete_manual_stage(
             args.request_id, stage_id=args.stage_id, actor=args.actor,
