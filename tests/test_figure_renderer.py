@@ -169,6 +169,11 @@ def test_panel_renderer_renders_registered_line_data_under_persisted_policy(tmp_
         assert metadata["source_artifact_ids"] == [artifact["artifact_id"]]
         assert metadata["effective_policy_id"] == policy["policy_id"]
         assert len(metadata["source_hashes"][0]) == 64
+        assert len(metadata["semantic_assignments"]) == 1
+        semantic = metadata["semantic_assignments"][0]
+        assert semantic["entity_id"] == "sample:test"
+        assert (root / semantic["relative_path"]).is_file()
+        assert len(semantic["sha256"]) == 64
     finally:
         plt.close(figure)
 
