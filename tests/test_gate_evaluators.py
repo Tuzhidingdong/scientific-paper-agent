@@ -416,6 +416,15 @@ def test_author_review_must_reference_and_acknowledge_rendered_pages_when_render
         stage, evidence, context={"workflow_events": [render_event]}
     )
     assert result["accepted"] is True
+    assert result["rendered_page_review_status"] == "VISUAL_REVIEW_RECORDED"
+
+    not_scheduled = manager.gate_evaluators.evaluate_manual(
+        stage,
+        dict(evidence, basis="I reviewed the changed scientific content.", evidence_refs=[]),
+        context={"workflow_events": []},
+    )
+    assert not_scheduled["accepted"] is True
+    assert not_scheduled["rendered_page_review_status"] == "NOT_SCHEDULED"
 
     without_report = dict(evidence, evidence_refs=[])
     with pytest.raises(GateEvaluationError, match="must reference every rendered-page report"):
