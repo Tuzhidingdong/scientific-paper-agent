@@ -184,7 +184,7 @@ class GateEvaluatorRegistry:
             raise GateEvaluationError(f"gate evidence kind must be {kind!r}")
         allowed_fields = {
             "gate_id", "kind", "outcome", "decision", "basis",
-            "evidence_refs", "limitations", "author_questions",
+            "evidence_refs", "limitations", "author_questions", "rendered_page_review",
         }
         unknown_fields = sorted(set(evidence) - allowed_fields)
         if unknown_fields:
@@ -220,6 +220,8 @@ class GateEvaluatorRegistry:
         if profile["kind"] != "structured_worker_evidence":
             raise GateEvaluationError(f"gate {gate_id!r} is not a worker-evidence gate")
         fields = self._validate_common_evidence(gate_id, evidence, "worker_evidence")
+        if "rendered_page_review" in evidence:
+            raise GateEvaluationError("rendered_page_review is allowed only on the manuscript author-review gate")
         outcome = evidence.get("outcome")
         allowed = {"EVIDENCE_RECORDED", "NEEDS_AUTHOR", "UNVERIFIABLE", "FAIL"}
         if outcome not in allowed:
@@ -1389,6 +1391,7 @@ class GateEvaluatorRegistry:
         reviewed_sources: set[str] = set()
         verified_report_paths: list[str] = []
         total_pages = 0
+        pages_by_report: dict[str, int] = {}
         for report_relative in reports:
             if not isinstance(report_relative, str) or not report_relative.lower().endswith(".json"):
                 raise GateEvaluationError("render review reports must be project-relative JSON files")
@@ -1522,6 +1525,7 @@ class GateEvaluatorRegistry:
                     "render reports must preserve visual review as pending; automated rendering is not visual approval"
                 )
             verified_report_paths.append(report_relative)
+            pages_by_report[report_relative] = page_count
             total_pages += page_count
 
         return {
@@ -1529,6 +1533,7 @@ class GateEvaluatorRegistry:
             "report_paths": verified_report_paths,
             "source_docx_paths": sorted(reviewed_sources),
             "page_count": total_pages,
+            "pages_by_report": pages_by_report,
             "pdf_and_page_image_hashes_verified": True,
             "rendered_pages_visual_approval": "PENDING",
             "automated_visual_verdict": False,
