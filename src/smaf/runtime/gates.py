@@ -1573,7 +1573,7 @@ class GateEvaluatorRegistry:
         implementation = profile["implementation"]
         if implementation == "evaluate_docx_render_review":
             details = self._evaluate_docx_render_review(evidence, context)
-        if implementation == "evaluate_figure_record":
+        elif implementation == "evaluate_figure_record":
             details = self._evaluate_figure_records(evidence, context)
         elif implementation == "evaluate_project_workspace":
             details = self._evaluate_project_workspace()
