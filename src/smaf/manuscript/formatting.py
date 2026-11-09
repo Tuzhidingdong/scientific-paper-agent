@@ -19,6 +19,7 @@ try:
     from docx.oxml.ns import qn
     from docx.shared import Inches, Mm, Pt, RGBColor
     from docx.text.paragraph import Paragraph
+    from docx.table import Table as DocxTable
 except ImportError as exc:  # pragma: no cover
     raise ImportError(
         'Install manuscript tools with: python -m pip install -e ".[manuscript]"'
@@ -290,6 +291,10 @@ def format_table(table: Any) -> Any:
                         r_pr.insert(0, fonts)
                     for key in ("ascii", "hAnsi", "eastAsia", "cs"):
                         fonts.set(qn(f"w:{key}"), FONT)
+    for row in table.rows:
+        tr_pr = row._tr.get_or_add_trPr()
+        if tr_pr.find(qn("w:cantSplit")) is None:
+            tr_pr.append(OxmlElement("w:cantSplit"))
     if table.rows:
         tr_pr = table.rows[0]._tr.get_or_add_trPr()
         if tr_pr.find(qn("w:tblHeader")) is None:
@@ -486,20 +491,42 @@ def audit_document(path: str | Path) -> dict[str, Any]:
         "; ".join(figure_layout_errors[:20]) or "Embedded figure blocks are structurally placed and page-paired.")
 
     table_errors = []
+    body_items = []
+    for child in doc._body._element.iterchildren():
+        if child.tag == qn("w:p"):
+            body_items.append(Paragraph(child, doc._body))
+        elif child.tag == qn("w:tbl"):
+            body_items.append(DocxTable(child, doc._body))
     for table_index, table in enumerate(doc.tables, 1):
         if table.style is None or table.style.name != "Table Grid":
             table_errors.append(f"table {table_index}: expected neutral Table Grid style")
-        if not table.rows or not any(cell.text.strip() for cell in table.rows[0].cells):
-            table_errors.append(f"table {table_index}: missing or empty header row")
+        if not table.rows or not all(cell.text.strip() for cell in table.rows[0].cells):
+            table_errors.append(f"table {table_index}: every header cell must be non-empty")
         elif table.rows[0]._tr.trPr is None or table.rows[0]._tr.trPr.find(qn("w:tblHeader")) is None:
             table_errors.append(f"table {table_index}: header row is not marked to repeat across pages")
-        for row in table.rows:
+        for row_index, row in enumerate(table.rows, 1):
+            if row._tr.trPr is None or row._tr.trPr.find(qn("w:cantSplit")) is None:
+                table_errors.append(f"table {table_index}, row {row_index}: row may split across pages")
             for cell in row.cells:
                 if cell.vertical_alignment != WD_CELL_VERTICAL_ALIGNMENT.CENTER:
                     table_errors.append(f"table {table_index}: cell vertical alignment is not centred")
                 for paragraph in cell.paragraphs:
                     if paragraph.text.strip() and paragraph.style.name != "SMAF Table Text":
                         table_errors.append(f"table {table_index}: cell text must use SMAF Table Text")
+        body_index = next((i for i, item in enumerate(body_items) if isinstance(item, DocxTable) and item._tbl is table._tbl), -1)
+        if body_index <= 0 or not isinstance(body_items[body_index - 1], Paragraph):
+            table_errors.append(f"table {table_index}: missing immediately preceding table caption")
+        else:
+            caption = body_items[body_index - 1]
+            match = re.match(r"Table\\s+(\\d+)\\.", caption.text.strip(), re.IGNORECASE)
+            if caption.style.name != "SMAF Table Caption" or not match:
+                table_errors.append(f"table {table_index}: preceding paragraph must be a 'Table N.' caption using SMAF Table Caption")
+            else:
+                number = int(match.group(1))
+                citation = re.compile(rf"\\b(?:Table|Tables)\\s*{number}\\b", re.IGNORECASE)
+                earlier_paragraphs = [item for item in body_items[:body_index - 1] if isinstance(item, Paragraph)]
+                if not any(citation.search(item.text) for item in earlier_paragraphs):
+                    table_errors.append(f"table {table_index}: Table {number} has no preceding in-text citation")
     add("Tables use neutral grid, repeatable header and compact cell style", not table_errors,
         "; ".join(table_errors[:20]) or "All tables match the GENERAL_BASELINE table profile.")
 
