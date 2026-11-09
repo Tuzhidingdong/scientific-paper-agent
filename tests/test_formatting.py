@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -19,8 +20,15 @@ from smaf.manuscript.formatting import (
 
 
 def _qc_report(image_path: Path, report_path: Path, status: str = "PASS_WITH_VISUAL_REVIEW") -> None:
+    digest = hashlib.sha256(image_path.read_bytes()).hexdigest()
     report_path.write_text(
-        json.dumps({"status": status, "files": {"png": str(image_path.resolve())}}),
+        json.dumps({
+            "schema_version": "1.0",
+            "status": status,
+            "files": {"png": str(image_path.resolve())},
+            "metadata": {"png": {"sha256": digest}},
+            "summary": {"failed": 0 if status == "PASS_WITH_VISUAL_REVIEW" else 1},
+        }),
         encoding="utf-8",
     )
 
@@ -111,3 +119,22 @@ def test_table_formatter_applies_repeatable_header_and_compact_cell_style(tmp_pa
     assert audited["status"] == "PASS_WITH_VISUAL_REVIEW"
     assert audited["summary"]["failed"] == 0
     assert table.style.name == "Table Grid"
+
+
+
+def test_figure_insertion_rejects_stale_qc_hash(tmp_path: Path) -> None:
+    source = create_template(tmp_path / "source.docx")
+    document = Document(source)
+    document.add_paragraph("The result is presented in Figure 1.")
+    document.save(source)
+
+    image_path = tmp_path / "figure.png"
+    Image.new("RGB", (32, 32), "white").save(image_path)
+    report_path = tmp_path / "figure-qc.json"
+    _qc_report(image_path, report_path)
+    Image.new("RGB", (32, 32), "black").save(image_path)
+
+    with pytest.raises(ValueError, match="SHA-256"):
+        insert_figure_after_first_citation(
+            source, image_path, 1, "Test caption", report_path, tmp_path / "out.docx"
+        )
