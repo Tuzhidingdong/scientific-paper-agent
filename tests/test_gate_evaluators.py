@@ -285,7 +285,9 @@ def _render_review_fixture(root: Path) -> tuple[str, str, str, str]:
     source.write_bytes(b"PK\x03\x04fixture-docx-bytes")
     pdf.write_bytes(b"%PDF-1.4\nfixture-pdf")
     page.write_bytes(b"\x89PNG\r\n\x1a\nfixture-page-image")
-    digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+    def digest(path: Path) -> str:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
     report = {
         "schema_version": "1.0",
         "status": "RENDERED_VISUAL_REVIEW_PENDING",
