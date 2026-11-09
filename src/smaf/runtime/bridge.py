@@ -150,7 +150,8 @@ class SMAFBridge:
             )
 
         approved_blueprint = None
-        if target == "worker_a" and request["task_type"] in WRITING_TASK_TYPES:
+        blueprint_required = request.get("execution_policy", {}).get("blueprint_policy", "required") == "required"
+        if target == "worker_a" and request["task_type"] in WRITING_TASK_TYPES and blueprint_required:
             approved_blueprint = BlueprintManager(self.project_root).require_approved()
 
         refs: list[dict[str, Any]] = []
@@ -427,7 +428,8 @@ class SMAFBridge:
             raise ValueError("worker result role does not match the handoff target")
         if packet["target"] == "worker_a":
             request = self.state.get_change_request(packet["request_id"])
-            if request["task_type"] in WRITING_TASK_TYPES:
+            blueprint_required = request.get("execution_policy", {}).get("blueprint_policy", "required") == "required"
+            if request["task_type"] in WRITING_TASK_TYPES and blueprint_required:
                 current_blueprint = BlueprintManager(self.project_root).require_approved()
                 packet_blueprint = packet.get("manuscript_blueprint") or {}
                 if current_blueprint["blueprint_id"] != packet_blueprint.get("blueprint_id"):
