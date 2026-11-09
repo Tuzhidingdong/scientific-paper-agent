@@ -328,7 +328,7 @@ def test_export_uses_raster_dpi_from_effective_policy(monkeypatch, tmp_path: Pat
                 "semantic_assignments": [],
                 "effective_policy_values": {
                     "raster_dpi": 1200,
-                    "output_formats": list(quality.OUTPUT_FORMATS),
+                    "output_formats": ["pdf", "tif"],
                 },
             },
         )
