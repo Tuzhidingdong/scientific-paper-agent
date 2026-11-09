@@ -75,7 +75,7 @@ Install core validation and development tools with python -m pip install -e ".[d
 - smaf-inventory — file inventory, SHA-256 and conservative format hints.
 - smaf-audit-submission — existing submission-package mechanical checks.
 - smaf-figure-qc figure.png figure.tif — PNG/TIFF integrity, resolution, column-width and hash audit. A pass still requires visual review.
-- `smaf.figures.quality.export_figure(fig, output_stem, width_mm=89, dpi=300)` or use `width_mm=183` for three-column artwork. — optional Matplotlib API to export matched PNG/TIFF files and a hash-bound QC JSON report.
+- `smaf.figures.quality.export_figure(fig, output_stem, width_mm=89, dpi=300)` or use `width_mm=183` for three-column artwork — optional Matplotlib API that exports matched PNG/TIFF files and a hash-bound QC JSON report.
 - smaf-docx-template [output.docx] — create the GENERAL_BASELINE Word template.
 - smaf-docx-qc manuscript.docx — audit Word styles, tables and figure placement.
 - smaf-insert-figure — insert a QC-passed figure after its first in-text citation.
