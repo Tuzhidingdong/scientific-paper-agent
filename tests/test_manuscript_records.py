@@ -383,18 +383,27 @@ def test_manuscript_record_cli_verifies_a_registered_figure(tmp_path: Path, monk
     from smaf.project.records import main as record_main
 
     project, graph, record, _ = _figure_record_fixture(tmp_path)
-    nodes = {item["node_id"]: item for item in graph.list_nodes()}
+    event_root = project / "data" / "registry" / "manuscript_records" / "events"
+    registration_events = [
+        json.loads(path.read_text(encoding="utf-8"))
+        for path in event_root.glob("EVT-*.json")
+    ]
+    figure_event = next(
+        item for item in registration_events
+        if item.get("record_type") == "figure" and item.get("record_id") == record["figure_id"]
+    )
+    request_id = figure_event["change_request_id"]
     graph.add_edge(
         record["source_artifact_ids"][0],
         record["figure_id"],
         edge_type="derived_from",
-        change_request_id=ProjectState(project).list_change_requests()[0]["request_id"],
+        change_request_id=request_id,
     )
     graph.add_edge(
         record["claim_ids"][0],
         record["figure_id"],
         edge_type="illustrates",
-        change_request_id=ProjectState(project).list_change_requests()[0]["request_id"],
+        change_request_id=request_id,
     )
     monkeypatch.setattr(
         sys,
