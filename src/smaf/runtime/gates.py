@@ -359,7 +359,12 @@ class GateEvaluatorRegistry:
                     raise GateEvaluationError(
                         "rendered-page preflight event has no original machine evidence for revalidation"
                     )
-                if set(render_stage_evidence.get("verified_render_review_reports", [])) != set(expected_reports):
+                stage_report_paths = render_stage_evidence.get("verified_render_review_reports")
+                if (
+                    not isinstance(stage_report_paths, list)
+                    or any(not isinstance(item, str) for item in stage_report_paths)
+                    or set(stage_report_paths) != set(expected_reports)
+                ):
                     raise GateEvaluationError(
                         "rendered-page preflight event evidence differs from its verified report references"
                     )
