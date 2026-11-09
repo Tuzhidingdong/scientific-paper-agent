@@ -26,6 +26,8 @@ smaf-blueprint = "smaf.project.blueprint:main"
 smaf-dependency = "smaf.project.dependencies:main"
 smaf-impact = "smaf.project.dependencies:impact_main"
 smaf-bridge = "smaf.runtime.bridge:main"
+smaf-literature-search = "smaf.literature.providers:search_main"
+smaf-reference-verify = "smaf.literature.providers:verify_main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
