@@ -419,9 +419,23 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
     else:
         qc_status = "FAIL"
 
+    effective_policy_id = metadata.get("effective_policy_id")
+    effective_policy_sha256 = metadata.get("effective_policy_sha256")
+    if effective_policy_id is not None or effective_policy_sha256 is not None:
+        if (
+            not isinstance(effective_policy_id, str)
+            or not re.fullmatch(r"FPOL-[a-f0-9]{16}", effective_policy_id)
+            or not isinstance(effective_policy_sha256, str)
+            or not re.fullmatch(r"[a-fA-F0-9]{64}", effective_policy_sha256)
+            or not isinstance(metadata.get("effective_policy_path"), str)
+        ):
+            raise ValueError("effective figure policy provenance must include a policy ID, path and SHA-256")
     report = {
         "status": qc_status,
         "profile": profile,
+        "effective_policy_id": effective_policy_id,
+        "effective_policy_path": metadata.get("effective_policy_path"),
+        "effective_policy_sha256": effective_policy_sha256,
         "width_mm": round(float(fig.get_figwidth() * MM_PER_INCH), 3),
         "height_mm": round(float(fig.get_figheight() * MM_PER_INCH), 3),
         "font_family": str(_BASELINE["typography"]["font_family"]),
