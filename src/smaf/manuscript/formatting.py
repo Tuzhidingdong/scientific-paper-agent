@@ -77,6 +77,9 @@ def _set_font(style: Any, size: int, bold: bool, italic: bool) -> None:
 DEFAULT_FORMAT_PROFILE = {
     "profile_version": "1.0",
     "profile_id": "GENERAL_BASELINE",
+    "columns": 1,
+    "line_numbering": True,
+    "page_numbering": True,
     "font_family": "Times New Roman",
     "page_size_mm": {"width": 210.0, "height": 297.0},
     "margins_inches": {"top": 1.0, "bottom": 1.0, "left": 1.0, "right": 1.0},
@@ -85,6 +88,9 @@ DEFAULT_FORMAT_PROFILE = {
     "style_overrides": {},
 }
 PROFILE_ID = "GENERAL_BASELINE"
+PROFILE_COLUMNS = 1
+PROFILE_PAGE_NUMBERING = True
+PROFILE_LINE_NUMBERING = True
 FONT_SIZES = DEFAULT_FORMAT_PROFILE["font_sizes_pt"].copy()
 MARGINS_IN = DEFAULT_FORMAT_PROFILE["margins_inches"].copy()
 PAGE_WIDTH_MM, PAGE_HEIGHT_MM = 210.0, 297.0
@@ -112,6 +118,10 @@ def load_format_profile(profile_path: str | Path | None = None) -> dict[str, Any
         raise ValueError("profile_id must be a non-empty string")
     if not isinstance(profile["font_family"], str) or not profile["font_family"].strip():
         raise ValueError("font_family must be a non-empty string")
+    if profile["columns"] not in {1, 2}:
+        raise ValueError("columns must be 1 or 2")
+    if not isinstance(profile["line_numbering"], bool) or not isinstance(profile["page_numbering"], bool):
+        raise ValueError("line_numbering and page_numbering must be booleans")
     page = profile["page_size_mm"]
     if set(page) != {"width", "height"} or any(not isinstance(v, (int, float)) or v <= 0 for v in page.values()):
         raise ValueError("page_size_mm requires positive width and height")
@@ -135,9 +145,13 @@ def _activate_format_profile(profile_path: str | Path | None = None) -> dict[str
     """Activate a profile for one formatter operation (CLI processes are single-task)."""
     global FONT, STYLES, A4_WIDTH, A4_HEIGHT, MARGIN_IN
     global PROFILE_ID, FONT_SIZES, MARGINS_IN, PAGE_WIDTH_MM, PAGE_HEIGHT_MM, STYLE_LINE_SPACING
+    global PROFILE_COLUMNS, PROFILE_PAGE_NUMBERING, PROFILE_LINE_NUMBERING
     profile = load_format_profile(profile_path)
     FONT = profile["font_family"]
     PROFILE_ID = profile["profile_id"]
+    PROFILE_COLUMNS = profile["columns"]
+    PROFILE_PAGE_NUMBERING = profile["page_numbering"]
+    PROFILE_LINE_NUMBERING = profile["line_numbering"]
     FONT_SIZES = profile["font_sizes_pt"]
     MARGINS_IN = profile["margins_inches"]
     PAGE_WIDTH_MM = profile["page_size_mm"]["width"]
@@ -264,7 +278,7 @@ def _field(paragraph: Any, instruction: str) -> None:
     shown.text = "1"
     run._r.append(shown)
     run._r.append(_field_char("end"))
-    run.font.name, run.font.size, run.font.color.rgb = FONT, Pt(10), BLACK
+    run.font.name, run.font.size, run.font.color.rgb = FONT, Pt(FONT_SIZES["header_footer"]), BLACK
 
 
 def _field_char(kind: str) -> Any:
@@ -288,23 +302,29 @@ def _configure_section(section: Any) -> None:
     section.right_margin = Inches(MARGINS_IN["right"])
     sect_pr = section._sectPr
     numbering = sect_pr.find(qn("w:lnNumType"))
-    if numbering is None:
-        numbering = OxmlElement("w:lnNumType")
-        sect_pr.append(numbering)
-    numbering.set(qn("w:countBy"), "1")
-    numbering.set(qn("w:distance"), "360")
-    numbering.set(qn("w:restart"), "continuous")
-    numbering.set(qn("w:fmt"), "decimal")
+    if PROFILE_LINE_NUMBERING:
+        if numbering is None:
+            numbering = OxmlElement("w:lnNumType")
+            sect_pr.append(numbering)
+        numbering.set(qn("w:countBy"), "1")
+        numbering.set(qn("w:distance"), "360")
+        numbering.set(qn("w:restart"), "continuous")
+        numbering.set(qn("w:fmt"), "decimal")
+    elif numbering is not None:
+        sect_pr.remove(numbering)
     columns = sect_pr.find(qn("w:cols"))
     if columns is None:
         columns = OxmlElement("w:cols")
         sect_pr.append(columns)
-    columns.set(qn("w:num"), "1")
+    columns.set(qn("w:num"), str(PROFILE_COLUMNS))
     footer = section.footer.paragraphs[0]
     footer.alignment = WD_ALIGN_PARAGRAPH.CENTER
     footer.style = "Footer"
-    footer.add_run("Page ")
-    _field(footer, "PAGE")
+    if PROFILE_PAGE_NUMBERING:
+        footer.add_run("Page ")
+        _field(footer, "PAGE")
+    else:
+        footer.clear()
 
 
 def create_template(output: str | Path, force: bool = False, profile_path: str | Path | None = None) -> Path:
@@ -462,26 +482,30 @@ def audit_document(path: str | Path, profile_path: str | Path | None = None) -> 
                 geometry = False
                 geometry_errors.append(f"section {index}: {key} differs from the profile")
         cols = sec._sectPr.find(qn("w:cols"))
-        if cols is not None and cols.get(qn("w:num")) not in (None, "1"):
+        actual_columns = int(cols.get(qn("w:num"), "1")) if cols is not None else 1
+        if actual_columns != PROFILE_COLUMNS:
             geometry = False
-            geometry_errors.append(f"section {index}: not one-column")
+            geometry_errors.append(f"section {index}: expected {PROFILE_COLUMNS} columns, found {actual_columns}")
     add(f"Page geometry for {PROFILE_ID}, single column", geometry,
         "; ".join(geometry_errors) or "All sections match the baseline.")
 
     line_ok, line_errors = True, []
     for index, sec in enumerate(doc.sections, 1):
         node = sec._sectPr.find(qn("w:lnNumType"))
-        if node is None or node.get(qn("w:restart")) != "continuous" or node.get(qn("w:countBy")) != "1":
+        if PROFILE_LINE_NUMBERING and (node is None or node.get(qn("w:restart")) != "continuous" or node.get(qn("w:countBy")) != "1"):
             line_ok = False
             line_errors.append(f"section {index}: line numbers missing or not continuous")
-    add("Continuous line numbering", line_ok,
+        if not PROFILE_LINE_NUMBERING and node is not None:
+            line_ok = False
+            line_errors.append(f"section {index}: line numbering is enabled but profile disables it")
+    add("Line numbering matches selected profile", line_ok,
         "; ".join(line_errors) or "Continuous line numbering is enabled in every section.")
     page_number = any(
         "PAGE" in (node.text or "")
         for sec in doc.sections for para in sec.footer.paragraphs
         for node in para._p.iter(qn("w:instrText"))
     )
-    add("Automatic page numbering", page_number, "A PAGE field must appear in the footer.")
+    add("Page numbering matches selected profile", page_number == PROFILE_PAGE_NUMBERING, "PAGE field presence must match the selected profile.")
 
     style_ok, style_errors = True, []
     for name, values in STYLES.items():
@@ -664,6 +688,7 @@ def audit_document(path: str | Path, profile_path: str | Path | None = None) -> 
     failures = sum(item["status"] == "FAIL" for item in checks)
     return {
         "file": str(path),
+        "profile_id": PROFILE_ID,
         "status": "FAIL" if failures else "PASS_WITH_VISUAL_REVIEW",
         "checks": checks,
         "summary": {"passed": len(checks) - failures, "failed": failures},
