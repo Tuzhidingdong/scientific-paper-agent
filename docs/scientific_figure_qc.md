@@ -24,6 +24,8 @@ This command resolves policy only; it does not render or compose the figure. The
 
 A journal override is accepted only when it references a completed Worker C handoff and its exact compliance-report output. The report path, file size and SHA-256 must match the Worker C result; every overridden value must appear verbatim in a passing official-source check. A standalone JSON field claiming `VERIFIED` is not sufficient evidence.
 
+The resolved `raster_dpi` is passed through to TIFF/PNG export; the exporter must not silently fall back to its default DPI. Journal `allowed_output_formats` is applied to the actual output file set. PDF and TIFF remain mandatory because the current delivery gate requires embedded-font and raster DPI/colour-mode checks; a journal rule excluding either is unsatisfiable and blocks export. Stale files in formats excluded by the current policy also block reuse of that output stem.
+
 ## Minimal example
 
 Save the plotting program as a real .py file in the manuscript project. Load the shared style before creating any artists:
