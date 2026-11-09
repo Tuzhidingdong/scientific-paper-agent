@@ -170,9 +170,10 @@ components:
     owns: [structured_scientific_figure_decisions_only]
     must_not: [write_arbitrary_plotting_code, override_visual_registry, place_panels_manually, bypass_policy_resolver]
     note: >-
-      This component is not implemented yet. Until its contracts and renderer
-      pipeline are built, the existing legacy Matplotlib exporter and Bridge
-      gate remain the only supported publication-figure delivery route.
+      The Worker A figure-production Skill remains planned; the deterministic
+      FigureSpec contract, Policy Resolver, bounded renderer and audited exporter
+      already exist. Until the Skill is implemented, structured FigureSpec creation
+      is an explicit author/agent workflow step rather than an automatic capability.
   - id: worker_a_role
     layer: constrained_decision
     type: worker_contract
