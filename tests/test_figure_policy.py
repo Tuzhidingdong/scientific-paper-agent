@@ -11,6 +11,7 @@ from smaf.figures.policy import (
     FigurePolicyError,
     FigurePolicyResolver,
     load_figure_baseline,
+    verify_effective_figure_policy_sources,
 )
 from smaf.project.blueprint import BlueprintManager
 from smaf.project.registry import DataRegistry
@@ -387,6 +388,44 @@ def test_journal_override_cannot_weaken_font_or_typography_baseline(tmp_path: Pa
                 journal_override_input=override,
                 persist=False,
             )
+
+
+def test_effective_policy_revalidates_worker_c_handoff_and_report_bytes(tmp_path: Path) -> None:
+    root, selected, _, _, _ = _project_with_blueprint(tmp_path)
+    override = _verified_override(root, minimum_raster_dpi=1200)
+    policy = FigurePolicyResolver(root).resolve(
+        _figure_spec(selected[0]),
+        journal_override_input=override,
+        persist=True,
+    )
+    policy_path = root / policy["record_relative_path"]
+    persisted = json.loads(policy_path.read_text(encoding="utf-8"))
+
+    verify_effective_figure_policy_sources(root, persisted)
+
+    result_path = root / "tasks/handoffs/results" / f"{override['compliance_handoff_id']}.json"
+    result = json.loads(result_path.read_text(encoding="utf-8"))
+    result["summary"] = "Changed after the policy was resolved."
+    result_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    with pytest.raises(FigurePolicyError, match="handoff bytes changed"):
+        verify_effective_figure_policy_sources(root, persisted)
+
+
+def test_effective_policy_rejects_modified_worker_c_report_after_resolution(tmp_path: Path) -> None:
+    root, selected, _, _, _ = _project_with_blueprint(tmp_path)
+    override = _verified_override(root, minimum_raster_dpi=1200)
+    policy = FigurePolicyResolver(root).resolve(
+        _figure_spec(selected[0]),
+        journal_override_input=override,
+        persist=True,
+    )
+    persisted = json.loads((root / policy["record_relative_path"]).read_text(encoding="utf-8"))
+    report_path = root / override["compliance_report_path"]
+    report_path.write_text(report_path.read_text(encoding="utf-8") + " ", encoding="utf-8")
+
+    with pytest.raises(FigurePolicyError, match="bytes do not match"):
+        verify_effective_figure_policy_sources(root, persisted)
 
 
 def test_policy_resolver_rejects_forged_verified_override_without_worker_c_handoff(tmp_path: Path) -> None:
