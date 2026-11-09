@@ -244,10 +244,6 @@ class GateEvaluatorRegistry:
             "accepted": accepted,
             "basis": fields["basis"],
             "verified_evidence_refs": verified_refs,
-            "rendered_page_review_status": (
-                "VISUAL_REVIEW_RECORDED" if rendered_page_review_recorded
-                else "NOT_SCHEDULED" if manuscript_author_review_gate else None
-            ),
             "limitations": fields["limitations"],
             "author_questions": fields["questions"],
             "scientific_validity_assessed": False,
@@ -352,6 +348,10 @@ class GateEvaluatorRegistry:
             "basis": fields["basis"],
             "decision": evidence.get("decision"),
             "verified_evidence_refs": verified_refs,
+            "rendered_page_review_status": (
+                "VISUAL_REVIEW_RECORDED" if rendered_page_review_recorded
+                else "NOT_SCHEDULED" if manuscript_author_review_gate else None
+            ),
             "limitations": fields["limitations"],
             "author_questions": fields["questions"],
             "scientific_validity_assessed": False,
