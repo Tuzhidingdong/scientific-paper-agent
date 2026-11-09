@@ -339,6 +339,7 @@ def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]
                 if (
                     assignment_record.get("entity_id") != entity_id
                     or assignment_record.get("colour_hex") != assignment.get("colour_hex")
+                    or assignment_record.get("colour_hex") not in policy_record["resolved_values"]["categorical_palette"]
                     or assignment_record.get("palette_sha256") != expected_palette_hash
                     or assignment.get("palette_sha256") != expected_palette_hash
                 ):
