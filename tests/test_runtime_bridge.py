@@ -1043,6 +1043,32 @@ def _make_qc_passed_figure_outputs(root: Path) -> list[str]:
     ]
 
 
+def test_structured_figure_output_cannot_omit_its_effective_policy_record(tmp_path: Path) -> None:
+    root, request_id = _project(tmp_path)
+    outputs = _make_qc_passed_figure_outputs(root)
+    report_path = root / "figures" / "Figure_1.qc.json"
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    report["figure_spec"] = {
+        "schema_version": "1.0",
+        "figure_id": "FIG-modern-policy-required",
+    }
+    report_path.write_text(json.dumps(report), encoding="utf-8")
+
+    bridge = SMAFBridge(root)
+    receipt = bridge.prepare(
+        request_id=request_id,
+        target="opencode",
+        objective="A structured FigureSpec must not bypass immutable policy provenance.",
+    )
+    with pytest.raises(PermissionError, match="must include its immutable effective policy snapshot"):
+        bridge.complete(
+            handoff_id=receipt["handoff_id"],
+            status="completed",
+            summary="Test a structured figure without policy provenance.",
+            output_files=outputs,
+        )
+
+
 def test_figure_output_with_tampered_export_is_blocked_by_qc_hash(tmp_path: Path) -> None:
     root, request_id = _project(tmp_path)
     outputs = _make_qc_passed_figure_outputs(root)
