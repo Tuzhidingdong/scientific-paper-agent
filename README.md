@@ -1,20 +1,14 @@
 # Scientific Manuscript Automation Framework (SMAF)
 
-**A long-lived, evidence-governed workspace for iterative scientific manuscript development.**
+**A task-driven, evidence-governed agent for iterative scientific manuscript writing.**
 
-SMAF supports many rounds of data intake, analysis, writing, correction, evidence replacement, independent review and journal preparation. It is not a one-shot "give it data and submit a paper" generator, nor an autonomous research-execution system.
+SMAF supports literature research, evidence-grounded argument building, scoped writing/revision, independent review and consistent Word delivery across many rounds. It is not a figure-production system, autonomous research-execution platform or one-shot paper generator.
 
 > **Core principle: report the research that was actually done; never invent research that was not done.**
 
 ## Project-first working model
 
-A manuscript is a persistent project. Each user interaction becomes a scoped Change Request. For a new manuscript, SMAF first inventories and maps the supplied materials, proposes an evidence-linked manuscript blueprint and waits for the author's approval before prose writing. The default is incremental work:
-- analyse one dataset without drafting a paper;
-- draft one paragraph or section;
-- add newly received data without reprocessing unrelated materials;
-- replace a dataset and update only dependent analyses, figures, claims and text;
-- revise selected passages while preserving the rest;
-- request a full draft, full review or journal audit only when explicitly needed.
+A manuscript is a persistent project. Each user interaction becomes a scoped Change Request. The task entry can be any point in the writing process: draft a Figure 3 discussion, revise Figure 4, rewrite the Introduction, integrate newly supplied results, restructure the argument, audit references or format the Word manuscript. A new full manuscript or substantial argument restructure uses an author-approved blueprint; a bounded local writing task does not require a global planning cycle. The default is incremental execution and preserving unrelated text.
 
 Task completion does not close a manuscript project, imply that the paper is complete, or authorise submission.
 
@@ -25,8 +19,8 @@ See docs/iterative_project_workflow.md and .agents/skills/manuscript-project-man
 | Role | Responsibility |
 |---|---|
 | **Antigravity** | Project state, Change Requests, scope, orchestration, dependency impact, snapshots and author-approval gates |
-| **OpenCode** | Deterministic local data operations, parsers, batch processing, conversions, figures and bounded coding tasks |
-| **Worker A — Scientific Analyst & Writer** | Continuous analysis, literature synthesis, scientific interpretation, scoped drafting and revision; sole manuscript-content writer |
+| **OpenCode** | Deterministic local project operations, literature metadata comparison, file handling and DOCX formatting |
+| **Worker A — Manuscript Writer** | Literature discovery/verification, interpretation of author-supplied completed results, evidence-grounded writing and scoped revision; sole manuscript-content writer |
 | **Worker B — Critical Reviewer** | Independent full-paper or delta scientific review; reports only |
 | **Worker C — Journal Compliance Editor** | Journal-specific official formatting/submission audit when requested; reports only |
 | **Python tools** | Deterministic inventory, hashes, schemas, graph updates, lifecycle events and mechanical checks |
@@ -61,7 +55,7 @@ The append-only local artifact registry is implemented through smaf-register-dat
 ### 3. Core academic baseline and journal rules
 SMAF has a framework-wide academic baseline in docs/academic_baseline.md. It requires authentic and independently verifiable references, complete available bibliographic metadata, correct in-text citation/reference correspondence, truthful and reproducible Methods, data and figure provenance, accurate statistics/units, transparent data exclusions and evidence-proportionate claims.
 
-Study-design-specific requirements (ethics, consent, permits, clinical registration, biosafety, specialised reporting) apply conditionally. Worker C separately checks journal-dependent styles and submission rules such as word limits, citation formatting, artwork specifications, headings, file types and upload forms. Journal style cannot waive the core academic baseline.
+Study-design-specific requirements (ethics, consent, permits, clinical registration, biosafety, specialised reporting) apply conditionally. Journal-specific formatting and author-guide rules are kept as format profiles and official-source records. A separate Worker C review is optional rather than a mandatory writing-stage agent. Journal style cannot waive the core academic baseline. All figures are author-supplied; SMAF only manages insertion, numbering, captions and cross-references.
 
 ## Executable local commands
 
@@ -75,12 +69,14 @@ Install with python -m pip install -e ".[dev,validation]":
 - smaf-inventory — file inventory, SHA-256 and conservative format hints.
 - smaf-audit-submission — existing submission-package mechanical checks.
 - smaf-bridge prepare|inspect|complete|collect — low-overhead task/result protocol between Antigravity, OpenCode and Workers.
+- smaf-literature-search — Tavily/Crossref/OpenAlex scholarly discovery.
+- smaf-reference-verify — DOI and supplied bibliography metadata cross-check against Crossref/OpenAlex.
 
 See docs/project_state_and_dependencies.md for state/dependency operations and docs/runtime_bridge.md for the runtime communication policy.
 
-## Scientific data ingestion
+## Author-supplied material intake
 
-The deterministic ingestion foundation includes:
+The deterministic ingestion foundation can be used when supplied materials need inventory or conservative file inspection. It does not make data analysis or figure production part of the manuscript-writing product. The optional ingestion utilities include:
 - smaf-inventory for file inventory, SHA-256 and conservative format hints;
 - a content-addressed extraction cache;
 - an optional, shell-free OpenReadout CLI wrapper with JSON and JSONL batch support;
@@ -91,7 +87,7 @@ External readers remain optional and are not installed automatically. The existe
 
 ## Repository layout
 
-- .agents/skills/ — project management, scientific data ingestion, analysis/writing and review skills.
+- .agents/skills/ — project management, manuscript writing, optional supplied-material intake and independent review skills.
 - agents/ — role definitions.
 - workflows/ — request-scoped manuscript project workflow.
 - schemas/ — contracts for project, data, change requests, handoffs, evidence, claims, review, compliance and tool/format registries.
@@ -108,7 +104,7 @@ Research projects, private data and manuscript materials should live in separate
 
 ## Status
 
-SMAF v0.6 implements the append-only data registry, Change Request/snapshot manager, explicit dependency graph and a filesystem runtime handoff protocol with role-aware result validation. Three execution lanes separate deterministic local work, direct OpenCode agent work and Worker A/B/C jobs. The bridge does not launch processes or replace the existing Worker Manager. Manuscript blueprint proposals account for every registered artifact, record proposed methods/figure/story mappings and require an explicit author approval before Worker A writing handoffs. The bridge pins the approved blueprint and rejects dispatch/collection against a missing or changed approval. Scientific dependency inference, automatic recomputation/manuscript reconciliation, complete citation authenticity resolution and platform-specific process invocation remain future work. The framework is not yet a fully autonomous or production-validated end-to-end manuscript system.
+SMAF v0.6 main contains the append-only data registry, Change Request/snapshot manager, explicit dependency graph and a filesystem runtime handoff protocol with role-aware result validation. The manuscript-writing foundation branch adds a task-driven writing Skill and initial Tavily/Crossref/OpenAlex adapters; these additions remain under CI validation and are not yet a released production workflow. Three execution lanes separate deterministic local work, direct OpenCode agent work and Worker A/B/C jobs. The bridge does not launch processes or replace the existing Worker Manager. Manuscript blueprint proposals account for every registered artifact, record proposed methods/figure/story mappings and require an explicit author approval before Worker A writing handoffs. The bridge pins the approved blueprint and rejects dispatch/collection against a missing or changed approval. Scientific dependency inference, automatic recomputation/manuscript reconciliation, complete citation authenticity resolution and platform-specific process invocation remain future work. The framework is not yet a fully autonomous or production-validated end-to-end manuscript system.
 
 ## License
 
