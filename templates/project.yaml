@@ -8,6 +8,12 @@ article_type: null
 submission_stage: initial
 research_brief: research_brief.md
 
+literature_registry:
+  search_records: literature/searches/
+  reference_audit_records: literature/references/
+  verified_fulltext_cache: null
+  cache_policy: metadata_and_links_only
+
 data_registry:
   artifact_records: data/registry/artifacts/
   decision_records: data/registry/decisions/
@@ -23,9 +29,12 @@ submission_requires_explicit_author_approval: true
 research_materials: []
 
 scope:
-  analyse_supplied_results: true
+  read_and_interpret_author_supplied_results: true
   conduct_literature_review: true
   write_manuscript: true
+  author_supplied_figures_only: true
+  autonomous_new_data_analysis: false
+  generate_or_modify_figures: false
   autonomous_experimentation: false
   autonomous_computation: false
   autonomous_model_training: false
