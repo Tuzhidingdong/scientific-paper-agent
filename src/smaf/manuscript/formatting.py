@@ -18,6 +18,8 @@ try:
     from docx.oxml.ns import qn
     from docx.shared import Inches, Mm, Pt, RGBColor
     from docx.text.paragraph import Paragraph
+
+from smaf.manuscript.table_quality import audit_table_layout
 except ImportError as exc:  # pragma: no cover
     raise ImportError(
         'Install manuscript tools with: python -m pip install -e ".[manuscript]"'
@@ -914,6 +916,14 @@ def audit_document(
             spacing_errors.append(f"{para.style.name}: direct first-line-indent override")
     add("No paragraph spacing or indentation overrides", not spacing_errors,
         "; ".join(spacing_errors[:20]) or "Named paragraph styles control spacing and indents.")
+
+    table_layout_report = audit_table_layout(doc)
+    add(
+        "Editable table dimensions, captions and pagination structure",
+        table_layout_report["status"] == "PASS",
+        "; ".join(table_layout_report["errors"][:30])
+        or f"{table_layout_report['table_count']} editable table(s) pass structural QC.",
+    )
 
     figure_layout_errors = []
     body_paragraphs = list(doc.paragraphs)
