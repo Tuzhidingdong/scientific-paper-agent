@@ -564,10 +564,10 @@ def record_execution(
             or worker_result.get("execution_lane") != "model_worker"
         ):
             raise DispatchPreviewError("Bridge worker result does not match the approved dispatch plan")
-        if state == "completed" and worker_result.get("status") != "completed":
-            raise DispatchPreviewError("host reports completed but the Bridge result is not completed")
-        if state in {"failed", "cancelled"} and worker_result.get("status") not in {"failed", "blocked"}:
-            raise DispatchPreviewError("host terminal state conflicts with the Bridge result status")
+        if state in {"failed", "cancelled"} and worker_result.get("status") == "completed":
+            raise DispatchPreviewError(
+                "a failed/cancelled host execution cannot authorize a completed Bridge result"
+            )
         result_digest = _hash(result_bytes)
     elif state == "completed":
         raise DispatchPreviewError(
@@ -919,10 +919,12 @@ def verify_execution_receipt_for_collect(
 
         result_status = worker_result.get("status")
         if (
-            (result_status == "completed" and execution.get("state") != "completed")
-            or (result_status in {"blocked", "failed"} and execution.get("state") not in {"failed", "cancelled"})
+            result_status == "completed"
+            and execution.get("state") in {"failed", "cancelled"}
         ):
-            raise DispatchPreviewError("Worker Manager terminal state conflicts with the Bridge result status")
+            raise DispatchPreviewError(
+                "failed/cancelled Worker Manager execution cannot authorize a completed Bridge result"
+            )
 
         started_at = datetime.fromisoformat(execution["started_at"].replace("Z", "+00:00"))
         finished_at = datetime.fromisoformat(execution["finished_at"].replace("Z", "+00:00"))
