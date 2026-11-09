@@ -824,7 +824,10 @@ class WorkflowManager:
                 raise WorkflowError(f"internal stage {stage_id!r} is not pending")
             try:
                 gate_evaluation = self.gate_evaluators.evaluate_machine(
-                    stage, evidence, context={"request_id": request_id}
+                    stage, evidence, context={
+                    "request_id": request_id,
+                    "workflow_events": state["events"],
+                }
                 )
             except GateEvaluationError as exc:
                 raise WorkflowError(str(exc)) from exc
