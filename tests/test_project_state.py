@@ -153,3 +153,50 @@ def test_blueprint_policy_is_task_scoped_and_full_scope_requires_approval(tmp_pa
     assert full["execution_policy"]["blueprint_policy"] == "required"
     assert restructure["execution_policy"]["blueprint_policy"] == "required"
     jsonschema.validate(local, json.loads((ROOT / "schemas" / "change_request.schema.json").read_text()))
+
+
+
+def test_snapshot_captures_literature_registry_fingerprint(tmp_path: Path) -> None:
+    project = tmp_path / "paper"
+    project.mkdir()
+    manager = ProjectState(project)
+    initial = manager.create_snapshot()
+    assert initial["literature_registry"]["searches"] == 0
+    assert initial["literature_registry"]["references"] == 0
+
+    from smaf.literature.registry import LiteratureRegistry
+
+    registry = LiteratureRegistry(project)
+    registry.record_search(
+        provider="Tavily",
+        query="zinc battery electrolyte additive interface",
+        results=[{"title": "Candidate article", "url": "https://publisher.example/article"}],
+    )
+    changed = manager.create_snapshot()
+    assert changed["literature_registry"]["searches"] == 1
+    assert changed["literature_registry"]["sha256"] != initial["literature_registry"]["sha256"]
+
+
+def test_literature_registry_is_append_only_and_records_verification(tmp_path: Path) -> None:
+    from smaf.literature.registry import LiteratureRegistry
+
+    project = tmp_path / "paper"
+    project.mkdir()
+    registry = LiteratureRegistry(project)
+    first = registry.record_reference_audit(
+        verification={
+            "verification_status": "METADATA_VERIFIED",
+            "supplied_reference": {"doi": "10.1000/example"},
+            "matched_metadata": {"doi": "10.1000/example"},
+        }
+    )
+    second = registry.record_reference_audit(
+        verification={
+            "verification_status": "METADATA_MISMATCH",
+            "supplied_reference": {"doi": "10.1000/example"},
+            "matched_metadata": {"doi": "10.1000/example"},
+        }
+    )
+    assert first["reference_audit_id"] != second["reference_audit_id"]
+    assert (project / first["record_path"]).is_file()
+    assert (project / second["record_path"]).is_file()
