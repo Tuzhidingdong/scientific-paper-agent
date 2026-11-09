@@ -46,3 +46,38 @@ def test_small_export_fails_three_column_width(tmp_path: Path) -> None:
     report = audit_figure(png, tif)
     assert report["status"] == "FAIL"
     assert any(x["check"] == "TIFF three-column width" and x["status"] == "FAIL" for x in report["checks"])
+
+
+
+def test_matplotlib_export_creates_matching_single_column_pair_and_report(tmp_path: Path) -> None:
+    matplotlib = pytest.importorskip("matplotlib")
+    from matplotlib.figure import Figure
+    from smaf.figures.quality import export_figure
+
+    figure = Figure(figsize=(6, 4))
+    axis = figure.subplots()
+    axis.plot([0, 1, 2], [0, 1, 4])
+    original_size = tuple(figure.get_size_inches())
+
+    report = export_figure(figure, tmp_path / "Figure_1", width_mm=89, dpi=300)
+
+    assert report["status"] == "PASS_WITH_VISUAL_REVIEW"
+    assert report["summary"]["failed"] == 0
+    assert report["export"]["render_dpi"] > report["export"]["minimum_dpi"]
+    assert tuple(figure.get_size_inches()) == original_size
+    assert Path(report["files"]["png"]).is_file()
+    assert Path(report["files"]["tif"]).is_file()
+    assert Path(report["report_path"]).is_file()
+    assert any(item["check"] == "TIFF target width" and item["status"] == "PASS"
+               for item in report["checks"])
+
+
+def test_matplotlib_export_refuses_overwrite_without_force(tmp_path: Path) -> None:
+    pytest.importorskip("matplotlib")
+    from matplotlib.figure import Figure
+    from smaf.figures.quality import export_figure
+
+    figure = Figure(figsize=(6, 4))
+    export_figure(figure, tmp_path / "Figure_1", width_mm=89, dpi=300)
+    with pytest.raises(FileExistsError):
+        export_figure(figure, tmp_path / "Figure_1", width_mm=89, dpi=300)
