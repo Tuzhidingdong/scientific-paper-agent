@@ -194,6 +194,11 @@ workflows:
         mode: author
         required: true
         gate: author_reviews_scientific_content_and_final_appearance
+      - id: immutable_figure_record_registration
+        actor: python
+        mode: deterministic
+        required: true
+        gate: author_supplied_caption_claims_and_policy_selected_outputs_are_registered_and_reverified
     current_route:
       - blueprint_gate
       - worker_a_scientific_figure_or_table_work
@@ -209,22 +214,27 @@ workflows:
       - deterministic_figure_composition
       - panel_figure_and_manuscript_consistency_qc
       - author_visual_and_scientific_review
+      - immutable_figure_record_registration
     required_invariants:
       - no_unregistered_or_untraceable_source_data
       - no_agent_authored_layout_coordinates
       - no_agent_owned_font_colour_line_width_or_panel_spacing
       - manuscript_visual_semantics_are_project_wide
       - no_automatic_scientific_claim_or_author_approval
+      - figure_record_caption_and_claim_links_must_be_author_supplied_not_inferred
     note: >-
       The canonical FigureSpec/PanelSpec contracts, deterministic Figure Policy
       Resolver, bounded Panel Renderer, fixed-grid Figure Composer and project-wide
       semantic colour registry are implemented as an initial structured route.
       The renderer requires an approved Blueprint ART snapshot and persisted
-      effective-policy record; export goes through the audited QC path and Bridge
-      requires the policy record in the delivered bundle. Journal overrides are
-      bound to completed Worker C compliance evidence. The route remains transitional
-      until the new renderer, QC, Bridge and immutable Figure-record lifecycle pass
-      the full supported CI matrix and author visual review.
+      effective-policy record. QC, Bridge and the immutable Figure-record auditor
+      now enforce the policy-selected output set (PDF/TIFF mandatory), recheck source
+      ART bytes against the approved Blueprint and bind FigureSpec, policy, semantic
+      assignments, exports and record lineage. Journal overrides are bound to
+      completed Worker C compliance evidence. Figure Record registration remains
+      explicit after author visual/scientific review because caption and Claim links
+      must be supplied by the author, never inferred. The route remains transitional
+      until the complete supported CI matrix and author visual review pass.
   - id: scientific_review
     status: role_defined_runtime_dispatch_external
     purpose: Produce an independent scientific review report without editing the manuscript.
