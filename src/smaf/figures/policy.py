@@ -487,6 +487,44 @@ class FigurePolicyResolver:
                 f"layout {figure_spec['layout_template']} supports at most {layout['max_panels']} panels; "
                 f"FigureSpec declares {len(figure_spec['panels'])}"
             )
+        geometry = baseline["layout_geometry"]
+        rows, columns = int(layout["rows"]), int(layout["columns"])
+        external_legend = float(geometry["external_legend_margin_mm"])
+        left_margin = float(geometry["left_margin_mm"]) + (
+            external_legend if figure_spec.get("shared_legend") == "left" else 0.0
+        )
+        right_margin = float(geometry["right_margin_mm"]) + (
+            external_legend if figure_spec.get("shared_legend") == "right" else 0.0
+        )
+        if figure_spec.get("shared_colourbar", False):
+            right_margin += float(geometry["shared_colourbar_margin_mm"])
+        top_margin = float(geometry["top_margin_mm"]) + (
+            external_legend if figure_spec.get("shared_legend") == "top" else 0.0
+        )
+        bottom_margin = float(geometry["bottom_margin_mm"]) + (
+            external_legend if figure_spec.get("shared_legend") == "bottom" else 0.0
+        )
+        panel_height = float(geometry["panel_height_mm"])
+        total_height = (
+            top_margin + bottom_margin + rows * panel_height
+            + max(0, rows - 1) * float(geometry["vertical_gap_mm"])
+        )
+        if total_height > float(baseline["max_height_mm"]):
+            raise FigurePolicyError(
+                f"layout height {total_height:g} mm exceeds the framework height limit"
+            )
+        panel_width = (
+            float(width_mm) - left_margin - right_margin
+            - max(0, columns - 1) * float(geometry["horizontal_gap_mm"])
+        ) / columns
+        if (
+            panel_width < float(geometry["minimum_panel_width_mm"])
+            or panel_height < float(geometry["minimum_panel_height_mm"])
+        ):
+            raise FigurePolicyError(
+                f"layout produces undersized panels ({panel_width:.2f} × {panel_height:.2f} mm); "
+                "choose a wider width profile or fewer columns"
+            )
 
         journal_override: dict[str, Any] | None = None
         journal_hash: str | None = None
