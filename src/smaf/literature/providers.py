@@ -12,7 +12,7 @@ import json
 import os
 import re
 import sys
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from difflib import SequenceMatcher
 from typing import Any, Callable
 from urllib.error import HTTPError, URLError
@@ -194,7 +194,7 @@ class TavilyClient:
         requester: JsonRequester = _request_json,
         timeout: int = 30,
     ):
-        self.api_key = api_key or os.getenv("TAVILY_API_KEY")
+        self.api_key = os.getenv("TAVILY_API_KEY") if api_key is None else api_key
         self.requester = requester
         self.timeout = timeout
 
@@ -290,7 +290,7 @@ class CrossrefClient:
         requester: JsonRequester = _request_json,
         timeout: int = 30,
     ):
-        self.mailto = mailto or os.getenv("CROSSREF_MAILTO")
+        self.mailto = os.getenv("CROSSREF_MAILTO") if mailto is None else mailto
         self.requester = requester
         self.timeout = timeout
 
@@ -340,7 +340,7 @@ class OpenAlexClient:
         requester: JsonRequester = _request_json,
         timeout: int = 30,
     ):
-        self.api_key = api_key or os.getenv("OPENALEX_API_KEY")
+        self.api_key = os.getenv("OPENALEX_API_KEY") if api_key is None else api_key
         self.requester = requester
         self.timeout = timeout
 
@@ -390,6 +390,7 @@ class ReferenceVerification:
     discrepancies: list[str]
     publication_update_signal: str
     limitations: list[str]
+    unverified_fields: list[str] = field(default_factory=list)
 
     def to_dict(self) -> _JSON:
         return asdict(self)
@@ -428,6 +429,7 @@ class ReferenceVerifier:
                 discrepancies=[],
                 publication_update_signal="NOT_CHECKED",
                 limitations=["Title search returns candidates; it does not establish an exact identity match."],
+                unverified_fields=["exact DOI/reference identity", "all supplied author and publication fields"],
             )
 
         metadata = self.crossref.get_by_doi(doi)
@@ -456,21 +458,49 @@ class ReferenceVerifier:
                     "Crossref did not return a record. Verify the DOI registration agency and publisher version before citing.",
                     "OpenAlex metadata alone is not a claim-support or publication-status audit.",
                 ],
+                unverified_fields=self._unverified(supplied, alternate),
             )
 
         discrepancies = self._compare(supplied, metadata)
+        unverified_fields = self._unverified(supplied, metadata)
+        status = "METADATA_MISMATCH" if discrepancies else "PARTIALLY_VERIFIED" if unverified_fields else "METADATA_VERIFIED"
         return ReferenceVerification(
-            verification_status="METADATA_MISMATCH" if discrepancies else "METADATA_VERIFIED",
+            verification_status=status,
             supplied_reference=supplied,
             matched_metadata=metadata,
             metadata_source="Crossref",
             discrepancies=discrepancies,
             publication_update_signal=metadata.get("publication_update_signal", "NOT_CHECKED"),
-            limitations=[
+            limitations=(
+                ["Some supplied bibliography fields could not be cross-checked because the registry record lacks those fields."] if unverified_fields else []
+            ) + [
                 "Metadata verification does not establish that the article supports a manuscript claim.",
                 "No update signal in Crossref is not proof that no correction or retraction exists elsewhere; inspect the publisher record for consequential citations.",
             ],
         )
+
+    @staticmethod
+    def _unverified(supplied: _JSON, metadata: _JSON) -> list[str]:
+        fields = {
+            "title": "title",
+            "year": "year",
+            "journal": "journal/source",
+            "volume": "volume",
+            "issue": "issue",
+            "page": "page",
+            "article_number": "article number",
+            "publication_type": "publication type",
+        }
+        missing = [
+            label for key, label in fields.items()
+            if supplied.get(key) not in (None, "") and metadata.get(
+                "type" if key == "publication_type" else key
+            ) in (None, "")
+        ]
+        supplied_authors = supplied.get("authors") or []
+        if supplied_authors and not (metadata.get("authors") or []):
+            missing.append("authors")
+        return missing
 
     @staticmethod
     def _compare(supplied: _JSON, metadata: _JSON) -> list[str]:
