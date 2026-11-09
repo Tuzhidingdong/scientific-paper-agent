@@ -1,0 +1,543 @@
+"""Low-dependency scholarly discovery and metadata verification.
+
+Tavily is used for web discovery and page extraction. Crossref and OpenAlex
+provide scholarly metadata cross-checks. None of these adapters claims that a
+paper supports a scientific statement: claim-to-source verification requires
+inspection of the cited source and a recorded source location.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+from dataclasses import asdict, dataclass
+from difflib import SequenceMatcher
+from typing import Any, Callable
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote, urlencode, urlunparse
+from urllib.request import Request, urlopen
+
+
+_JSON = dict[str, Any]
+JsonRequester = Callable[[str, str, dict[str, str] | None, _JSON | None, int], _JSON]
+
+
+class LiteratureAPIError(RuntimeError):
+    """A safe-to-report provider/API failure."""
+
+    def __init__(self, provider: str, message: str, *, status_code: int | None = None):
+        super().__init__(f"{provider}: {message}")
+        self.provider = provider
+        self.status_code = status_code
+
+
+def _request_json(
+    url: str,
+    method: str = "GET",
+    headers: dict[str, str] | None = None,
+    payload: _JSON | None = None,
+    timeout: int = 30,
+) -> _JSON:
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    request_headers = {"Accept": "application/json", "User-Agent": "SMAF-literature/0.1"}
+    request_headers.update(headers or {})
+    request = Request(url, data=data, headers=request_headers, method=method)
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            raw = response.read(8 * 1024 * 1024 + 1)
+            if len(raw) > 8 * 1024 * 1024:
+                raise LiteratureAPIError("HTTP", "response exceeded the 8 MiB safety limit")
+    except HTTPError as exc:
+        detail = exc.read(1200).decode("utf-8", errors="replace").strip()
+        raise LiteratureAPIError(
+            "HTTP", f"request failed with HTTP {exc.code}: {detail[:500]}",
+            status_code=exc.code,
+        ) from exc
+    except (URLError, TimeoutError, OSError) as exc:
+        raise LiteratureAPIError("HTTP", f"network request failed: {exc}") from exc
+
+    try:
+        value = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise LiteratureAPIError("HTTP", "provider returned invalid JSON") from exc
+    if not isinstance(value, dict):
+        raise LiteratureAPIError("HTTP", "provider response was not a JSON object")
+    return value
+
+
+def _normalise_space(value: str) -> str:
+    return re.sub(r"\s+", " ", value or "").strip().casefold()
+
+
+def _normalise_title(value: str) -> str:
+    value = _normalise_space(value)
+    return re.sub(r"[^\w\s]", "", value)
+
+
+def _date_year(value: Any) -> int | None:
+    if isinstance(value, dict):
+        parts = value.get("date-parts") or value.get("date_parts")
+        if parts and parts[0]:
+            try:
+                return int(parts[0][0])
+            except (TypeError, ValueError):
+                return None
+    if isinstance(value, list) and value:
+        try:
+            return int(value[0][0])
+        except (TypeError, ValueError, IndexError):
+            return None
+    if isinstance(value, str):
+        match = re.search(r"\b(18|19|20|21)\d{2}\b", value)
+        if match:
+            return int(match.group(0))
+    return None
+
+
+def _crossref_record(message: _JSON) -> _JSON:
+    titles = message.get("title") or []
+    journals = message.get("container-title") or []
+    authors = []
+    for author in message.get("author") or []:
+        if not isinstance(author, dict):
+            continue
+        name = " ".join(part for part in (author.get("given"), author.get("family")) if part)
+        if name:
+            authors.append(name)
+    update_types = [
+        str(item.get("update-type", "")).casefold()
+        for item in (message.get("update-to") or [])
+        if isinstance(item, dict)
+    ]
+    retraction = any("retraction" in item for item in update_types)
+    correction = any(any(term in item for term in ("correction", "erratum", "corrigendum")) for item in update_types)
+    return {
+        "doi": message.get("DOI"),
+        "title": titles[0] if titles else None,
+        "authors": authors,
+        "journal": journals[0] if journals else None,
+        "year": _date_year(message.get("published-print") or message.get("published-online") or message.get("issued") or message.get("created")),
+        "volume": message.get("volume"),
+        "issue": message.get("issue"),
+        "page": message.get("page"),
+        "article_number": message.get("article-number"),
+        "publisher": message.get("publisher"),
+        "type": message.get("type"),
+        "url": message.get("URL"),
+        "is_referenced_by_count": message.get("is-referenced-by-count"),
+        "update_records": message.get("update-to") or [],
+        "publication_update_signal": "RETRACTION_RECORDED" if retraction else "CORRECTION_RECORDED" if correction else "NO_UPDATE_SIGNAL_IN_CROSSREF_RECORD",
+        "metadata_source": "Crossref",
+    }
+
+
+def _openalex_record(work: _JSON) -> _JSON:
+    authors = []
+    for authorship in work.get("authorships") or []:
+        author = (authorship or {}).get("author") or {}
+        name = author.get("display_name")
+        if name:
+            authors.append(name)
+    location = work.get("primary_location") or {}
+    source = location.get("source") or {}
+    biblio = work.get("biblio") or {}
+    return {
+        "doi": work.get("doi"),
+        "title": work.get("title"),
+        "authors": authors,
+        "journal": source.get("display_name"),
+        "year": work.get("publication_year"),
+        "volume": biblio.get("volume"),
+        "issue": biblio.get("issue"),
+        "page": (
+            f"{biblio.get('first_page')}-{biblio.get('last_page')}"
+            if biblio.get("first_page") and biblio.get("last_page")
+            else biblio.get("first_page") or None
+        ),
+        "article_number": None,
+        "publisher": (source.get("host_organization_name") if source else None),
+        "type": work.get("type"),
+        "url": work.get("id"),
+        "is_referenced_by_count": work.get("cited_by_count"),
+        "open_access": work.get("open_access"),
+        "metadata_source": "OpenAlex",
+    }
+
+
+class TavilyClient:
+    """Tavily search/extract client; API key is read from TAVILY_API_KEY."""
+
+    def __init__(
+        self,
+        api_key: str | None = None,
+        *,
+        requester: JsonRequester = _request_json,
+        timeout: int = 30,
+    ):
+        self.api_key = api_key or os.getenv("TAVILY_API_KEY")
+        self.requester = requester
+        self.timeout = timeout
+
+    def _headers(self) -> dict[str, str]:
+        if not self.api_key:
+            raise LiteratureAPIError("Tavily", "TAVILY_API_KEY is not set")
+        return {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
+
+    def search(
+        self,
+        query: str,
+        *,
+        max_results: int = 10,
+        search_depth: str = "advanced",
+        include_domains: list[str] | None = None,
+        exclude_domains: list[str] | None = None,
+    ) -> list[_JSON]:
+        if not query.strip():
+            raise ValueError("query must not be empty")
+        if not 1 <= max_results <= 20:
+            raise ValueError("max_results must be between 1 and 20")
+        if search_depth not in {"basic", "advanced"}:
+            raise ValueError("search_depth must be basic or advanced")
+        payload: _JSON = {
+            "query": query,
+            "search_depth": search_depth,
+            "max_results": max_results,
+            "topic": "general",
+            "include_answer": False,
+            "include_raw_content": False,
+            "include_images": False,
+            "include_domains": include_domains or [],
+            "exclude_domains": exclude_domains or [],
+        }
+        response = self.requester(
+            "https://api.tavily.com/search", "POST", self._headers(), payload, self.timeout
+        )
+        results = response.get("results")
+        if not isinstance(results, list):
+            raise LiteratureAPIError("Tavily", "search response has no results array")
+        return [
+            {
+                "title": item.get("title"),
+                "url": item.get("url"),
+                "content": item.get("content"),
+                "published_date": item.get("published_date"),
+                "score": item.get("score"),
+                "provider": "Tavily",
+            }
+            for item in results if isinstance(item, dict)
+        ]
+
+    def extract(
+        self,
+        urls: list[str],
+        *,
+        query: str | None = None,
+        extract_depth: str = "advanced",
+    ) -> _JSON:
+        if not urls or len(urls) > 20:
+            raise ValueError("extract requires between 1 and 20 URLs")
+        if any(not str(url).startswith(("https://", "http://")) for url in urls):
+            raise ValueError("only HTTP(S) URLs can be extracted")
+        if extract_depth not in {"basic", "advanced"}:
+            raise ValueError("extract_depth must be basic or advanced")
+        payload: _JSON = {
+            "urls": urls,
+            "extract_depth": extract_depth,
+            "format": "markdown",
+            "include_usage": True,
+        }
+        if query:
+            payload["query"] = query
+        response = self.requester(
+            "https://api.tavily.com/extract", "POST", self._headers(), payload, self.timeout
+        )
+        return {
+            "results": response.get("results") or [],
+            "failed_results": response.get("failed_results") or [],
+            "request_id": response.get("request_id"),
+            "response_time": response.get("response_time"),
+            "provider": "Tavily",
+        }
+
+
+class CrossrefClient:
+    """Crossref metadata search and DOI lookup."""
+
+    def __init__(
+        self,
+        *,
+        mailto: str | None = None,
+        requester: JsonRequester = _request_json,
+        timeout: int = 30,
+    ):
+        self.mailto = mailto or os.getenv("CROSSREF_MAILTO")
+        self.requester = requester
+        self.timeout = timeout
+
+    def _url(self, path: str, params: dict[str, Any] | None = None) -> str:
+        query = dict(params or {})
+        if self.mailto:
+            query["mailto"] = self.mailto
+        return f"https://api.crossref.org/{path}" + (f"?{urlencode(query)}" if query else "")
+
+    def get_by_doi(self, doi: str) -> _JSON | None:
+        clean = doi.strip().removeprefix("https://doi.org/").removeprefix("http://doi.org/")
+        clean = clean.removeprefix("doi:")
+        if not clean or not re.match(r"^10\.\d{4,9}/\S+$", clean, re.IGNORECASE):
+            raise ValueError(f"invalid DOI syntax: {doi!r}")
+        try:
+            response = self.requester(
+                self._url(f"works/{quote(clean, safe='')}"), "GET", None, None, self.timeout
+            )
+        except LiteratureAPIError as exc:
+            if exc.status_code == 404:
+                return None
+            raise LiteratureAPIError("Crossref", str(exc), status_code=exc.status_code) from exc
+        message = response.get("message")
+        return _crossref_record(message) if isinstance(message, dict) else None
+
+    def search(self, query: str, *, rows: int = 10) -> list[_JSON]:
+        if not query.strip():
+            raise ValueError("query must not be empty")
+        if not 1 <= rows <= 100:
+            raise ValueError("rows must be between 1 and 100")
+        response = self.requester(
+            self._url("works", {"query.bibliographic": query, "rows": rows}),
+            "GET", None, None, self.timeout,
+        )
+        message = response.get("message") or {}
+        items = message.get("items") or []
+        return [_crossref_record(item) for item in items if isinstance(item, dict)]
+
+
+class OpenAlexClient:
+    """OpenAlex work discovery and DOI lookup."""
+
+    def __init__(
+        self,
+        api_key: str | None = None,
+        *,
+        requester: JsonRequester = _request_json,
+        timeout: int = 30,
+    ):
+        self.api_key = api_key or os.getenv("OPENALEX_API_KEY")
+        self.requester = requester
+        self.timeout = timeout
+
+    def _url(self, path: str, params: dict[str, Any] | None = None) -> str:
+        query = dict(params or {})
+        if self.api_key:
+            query["api_key"] = self.api_key
+        return f"https://api.openalex.org/{path}" + (f"?{urlencode(query)}" if query else "")
+
+    def search_works(self, query: str, *, per_page: int = 10) -> list[_JSON]:
+        if not query.strip():
+            raise ValueError("query must not be empty")
+        if not 1 <= per_page <= 100:
+            raise ValueError("per_page must be between 1 and 100")
+        response = self.requester(
+            self._url("works", {"search": query, "per_page": per_page}),
+            "GET", None, None, self.timeout,
+        )
+        results = response.get("results")
+        if not isinstance(results, list):
+            raise LiteratureAPIError("OpenAlex", "works response has no results array")
+        return [_openalex_record(item) for item in results if isinstance(item, dict)]
+
+    def get_by_doi(self, doi: str) -> _JSON | None:
+        clean = doi.strip().removeprefix("https://doi.org/").removeprefix("http://doi.org/")
+        clean = clean.removeprefix("doi:")
+        if not clean or not re.match(r"^10\.\d{4,9}/\S+$", clean, re.IGNORECASE):
+            raise ValueError(f"invalid DOI syntax: {doi!r}")
+        identifier = quote(f"https://doi.org/{clean}", safe="")
+        try:
+            response = self.requester(
+                self._url(f"works/{identifier}"), "GET", None, None, self.timeout
+            )
+        except LiteratureAPIError as exc:
+            if exc.status_code == 404:
+                return None
+            raise LiteratureAPIError("OpenAlex", str(exc), status_code=exc.status_code) from exc
+        return _openalex_record(response) if response.get("id") else None
+
+
+@dataclass
+class ReferenceVerification:
+    verification_status: str
+    supplied_reference: _JSON
+    matched_metadata: _JSON | None
+    metadata_source: str | None
+    discrepancies: list[str]
+    publication_update_signal: str
+    limitations: list[str]
+
+    def to_dict(self) -> _JSON:
+        return asdict(self)
+
+
+class ReferenceVerifier:
+    """Cross-check supplied bibliography fields against registries.
+
+    A metadata match is not a claim-support audit and is not proof of peer
+    review or research quality. Those require inspection of source content.
+    """
+
+    def __init__(
+        self,
+        crossref: CrossrefClient | None = None,
+        openalex: OpenAlexClient | None = None,
+    ):
+        self.crossref = crossref or CrossrefClient()
+        self.openalex = openalex or OpenAlexClient()
+
+    def verify(self, reference: _JSON) -> ReferenceVerification:
+        if not isinstance(reference, dict):
+            raise TypeError("reference must be a JSON object")
+        supplied = dict(reference)
+        doi = str(supplied.get("doi") or "").strip()
+        if not doi:
+            title = str(supplied.get("title") or "").strip()
+            if not title:
+                raise ValueError("provide at least a DOI or a title")
+            candidates = self.crossref.search(title, rows=5)
+            return ReferenceVerification(
+                verification_status="CANDIDATES_FOUND_REQUIRES_EXACT_MATCH" if candidates else "UNVERIFIED_NOT_FOUND",
+                supplied_reference=supplied,
+                matched_metadata=candidates[0] if candidates else None,
+                metadata_source="Crossref" if candidates else None,
+                discrepancies=[],
+                publication_update_signal="NOT_CHECKED",
+                limitations=["Title search returns candidates; it does not establish an exact identity match."],
+            )
+
+        metadata = self.crossref.get_by_doi(doi)
+        if metadata is None:
+            alternate = self.openalex.get_by_doi(doi)
+            if alternate is None:
+                return ReferenceVerification(
+                    verification_status="UNVERIFIED_NOT_FOUND",
+                    supplied_reference=supplied,
+                    matched_metadata=None,
+                    metadata_source=None,
+                    discrepancies=[],
+                    publication_update_signal="NOT_CHECKED",
+                    limitations=[
+                        "No matching Crossref or OpenAlex work was found. This does not prove the DOI is invalid; check its registration agency and publisher record."
+                    ],
+                )
+            return ReferenceVerification(
+                verification_status="FOUND_OPENALEX_ONLY",
+                supplied_reference=supplied,
+                matched_metadata=alternate,
+                metadata_source="OpenAlex",
+                discrepancies=self._compare(supplied, alternate),
+                publication_update_signal="NOT_CHECKED",
+                limitations=[
+                    "Crossref did not return a record. Verify the DOI registration agency and publisher version before citing.",
+                    "OpenAlex metadata alone is not a claim-support or publication-status audit.",
+                ],
+            )
+
+        discrepancies = self._compare(supplied, metadata)
+        return ReferenceVerification(
+            verification_status="METADATA_MISMATCH" if discrepancies else "METADATA_VERIFIED",
+            supplied_reference=supplied,
+            matched_metadata=metadata,
+            metadata_source="Crossref",
+            discrepancies=discrepancies,
+            publication_update_signal=metadata.get("publication_update_signal", "NOT_CHECKED"),
+            limitations=[
+                "Metadata verification does not establish that the article supports a manuscript claim.",
+                "No update signal in Crossref is not proof that no correction or retraction exists elsewhere; inspect the publisher record for consequential citations.",
+            ],
+        )
+
+    @staticmethod
+    def _compare(supplied: _JSON, metadata: _JSON) -> list[str]:
+        discrepancies: list[str] = []
+        expected_title = str(supplied.get("title") or "").strip()
+        actual_title = str(metadata.get("title") or "").strip()
+        if expected_title and actual_title:
+            similarity = SequenceMatcher(
+                None, _normalise_title(expected_title), _normalise_title(actual_title)
+            ).ratio()
+            if similarity < 0.96:
+                discrepancies.append(
+                    f"title mismatch (similarity {similarity:.2f}): supplied={expected_title!r}; registry={actual_title!r}"
+                )
+        expected_year = supplied.get("year")
+        actual_year = metadata.get("year")
+        if expected_year is not None and actual_year is not None:
+            try:
+                if int(expected_year) != int(actual_year):
+                    discrepancies.append(f"year mismatch: supplied={expected_year}; registry={actual_year}")
+            except (TypeError, ValueError):
+                discrepancies.append("year could not be compared as an integer")
+        expected_journal = str(supplied.get("journal") or "").strip()
+        actual_journal = str(metadata.get("journal") or "").strip()
+        if expected_journal and actual_journal:
+            if _normalise_space(expected_journal) != _normalise_space(actual_journal):
+                discrepancies.append(
+                    f"journal/source mismatch: supplied={expected_journal!r}; registry={actual_journal!r}"
+                )
+        expected_authors = supplied.get("authors") or []
+        actual_authors = metadata.get("authors") or []
+        if expected_authors and actual_authors:
+            first_expected = _normalise_space(str(expected_authors[0])).split(" ")
+            first_actual = _normalise_space(str(actual_authors[0])).split(" ")
+            if first_expected[-1] != first_actual[-1]:
+                discrepancies.append(
+                    f"first-author surname mismatch: supplied={expected_authors[0]!r}; registry={actual_authors[0]!r}"
+                )
+        return discrepancies
+
+
+def search_main() -> int:
+    parser = argparse.ArgumentParser(description="Search scholarly sources with Tavily, Crossref or OpenAlex.")
+    parser.add_argument("query")
+    parser.add_argument("--provider", choices=["tavily", "crossref", "openalex"], default="tavily")
+    parser.add_argument("--limit", type=int, default=10)
+    parser.add_argument("--json", dest="json_path")
+    args = parser.parse_args()
+    try:
+        if args.provider == "tavily":
+            results: Any = TavilyClient().search(args.query, max_results=args.limit)
+        elif args.provider == "crossref":
+            results = CrossrefClient().search(args.query, rows=args.limit)
+        else:
+            results = OpenAlexClient().search_works(args.query, per_page=args.limit)
+        rendered = json.dumps({"provider": args.provider, "query": args.query, "results": results}, ensure_ascii=False, indent=2)
+        if args.json_path:
+            from pathlib import Path
+            Path(args.json_path).write_text(rendered + "\n", encoding="utf-8")
+        print(rendered)
+        return 0
+    except (ValueError, LiteratureAPIError, OSError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+
+
+def verify_main() -> int:
+    parser = argparse.ArgumentParser(description="Verify supplied reference metadata against scholarly registries.")
+    parser.add_argument("--doi")
+    parser.add_argument("--title")
+    parser.add_argument("--year", type=int)
+    parser.add_argument("--journal")
+    parser.add_argument("--first-author")
+    args = parser.parse_args()
+    reference: _JSON = {}
+    for key in ("doi", "title", "year", "journal"):
+        value = getattr(args, key)
+        if value is not None:
+            reference[key] = value
+    if args.first_author:
+        reference["authors"] = [args.first_author]
+    try:
+        report = ReferenceVerifier().verify(reference).to_dict()
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0 if report["verification_status"] == "METADATA_VERIFIED" else 1
+    except (ValueError, LiteratureAPIError, OSError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
