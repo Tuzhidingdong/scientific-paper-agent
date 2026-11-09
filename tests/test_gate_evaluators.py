@@ -58,6 +58,19 @@ def test_all_workflow_gates_have_one_exact_evaluator_mapping(tmp_path: Path) -> 
     manager.gate_evaluators.validate_workflow_registry(manager.registry["workflows"])
     assert len(manager.gate_evaluators.registry["gates"]) == 43
 
+    figure_workflow = next(
+        item for item in manager.registry["workflows"] if item["id"] == "figure_table_update"
+    )
+    figure_record_stage = next(
+        item for item in figure_workflow["stages"]
+        if item["id"] == "immutable_figure_record_registration"
+    )
+    assert figure_record_stage["gate"] == "immutable_figure_record_registration"
+    assert figure_record_stage["actor"] == "python"
+    assert figure_record_stage["mode"] == "deterministic"
+    assert "immutable_figure_record_registration" in figure_workflow["current_route"]
+    assert "immutable_figure_record_registration" in figure_workflow["target_route"]
+
 
 def test_worker_evidence_is_recorded_not_scientifically_passed(tmp_path: Path) -> None:
     root, manager = _manager(tmp_path)
