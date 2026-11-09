@@ -426,6 +426,89 @@ def test_failed_worker_without_bridge_result_still_records_real_usage(tmp_path: 
     assert usage["token_usage"]["input_output_total"] == 988
 
 
+def test_completed_host_job_can_report_a_blocked_bridge_outcome(tmp_path: Path) -> None:
+    root, request_id, handoff_id = _prepared_worker_c_handoff(tmp_path)
+    preview, _ = _preview_for_authorization(root, handoff_id)
+    authorize_dispatch(
+        root,
+        preview["plan_id"],
+        basis="I approve this exact Worker C dispatch.",
+        confirmed_by_author=True,
+    )
+    result_path = root / "tasks" / "handoffs" / "results" / f"{handoff_id}.json"
+    result_path.parent.mkdir(parents=True, exist_ok=True)
+    result_path.write_text(json.dumps({
+        "protocol_version": "1.2",
+        "handoff_id": handoff_id,
+        "request_id": request_id,
+        "worker": "worker_c",
+        "execution_lane": "model_worker",
+        "status": "blocked",
+        "summary": "Official instructions require an author decision.",
+        "output_files": [],
+    }), encoding="utf-8")
+
+    receipt = record_execution(
+        root,
+        preview["plan_id"],
+        job_id="job-host-completed-bridge-blocked",
+        session_id="ses-host-completed-bridge-blocked",
+        model_id="opencode-go/model-fixture-beta",
+        state="completed",
+        started_at="2026-11-09T10:10:00+08:00",
+        finished_at="2026-11-09T10:11:00+08:00",
+        result_summary="The Worker job terminated normally and returned a blocked task outcome.",
+        input_tokens=140,
+        output_tokens=35,
+    )
+    assert receipt["state"] == "completed"
+    report = build_usage_report(root, request_id=request_id)
+    assert report["states"] == {"completed": 1, "failed": 0, "cancelled": 0}
+    assert report["token_usage"]["input_output_total"] == 175
+
+
+def test_failed_host_job_cannot_authorize_a_completed_bridge_result(tmp_path: Path) -> None:
+    root, request_id, handoff_id = _prepared_worker_c_handoff(tmp_path)
+    preview, _ = _preview_for_authorization(root, handoff_id)
+    authorize_dispatch(
+        root,
+        preview["plan_id"],
+        basis="I approve this exact Worker C dispatch.",
+        confirmed_by_author=True,
+    )
+    result_path = root / "tasks" / "handoffs" / "results" / f"{handoff_id}.json"
+    result_path.parent.mkdir(parents=True, exist_ok=True)
+    result_path.write_text(json.dumps({
+        "protocol_version": "1.2",
+        "handoff_id": handoff_id,
+        "request_id": request_id,
+        "worker": "worker_c",
+        "execution_lane": "model_worker",
+        "status": "completed",
+        "summary": "This result claims completion.",
+        "output_files": [],
+    }), encoding="utf-8")
+
+    with pytest.raises(DispatchPreviewError, match="failed/cancelled host execution"):
+        record_execution(
+            root,
+            preview["plan_id"],
+            job_id="job-host-failed-bridge-completed",
+            session_id="ses-host-failed-bridge-completed",
+            model_id="opencode-go/model-fixture-beta",
+            state="failed",
+            started_at="2026-11-09T10:10:00+08:00",
+            finished_at="2026-11-09T10:11:00+08:00",
+            result_summary="The Worker Manager reports failure.",
+            input_tokens=140,
+            output_tokens=35,
+        )
+    assert not (
+        root / "tasks" / "worker_manager" / "execution_receipts"
+        / f"{preview['plan_id']}.json"
+    ).exists()
+
+
 def test_completed_worker_cannot_record_execution_without_bridge_result(tmp_path: Path) -> None:
     root, _, handoff_id = _prepared_worker_c_handoff(tmp_path)
     preview, _ = _preview_for_authorization(root, handoff_id)
