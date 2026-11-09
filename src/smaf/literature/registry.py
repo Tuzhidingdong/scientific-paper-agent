@@ -89,8 +89,10 @@ class LiteratureRegistry:
     ) -> dict[str, Any]:
         if not isinstance(verification, dict) or not verification.get("verification_status"):
             raise ValueError("verification must contain a verification_status")
+        reference_id = _record_id("LREF")
         record = {
-            "reference_audit_id": _record_id("LREF"),
+            "reference_id": reference_id,
+            "reference_audit_id": reference_id,
             "record_type": "reference_metadata_audit",
             "recorded_at": _now(),
             "request_id": request_id,
