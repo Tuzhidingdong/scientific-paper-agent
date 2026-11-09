@@ -126,3 +126,51 @@ def test_docx_qc_rejects_table_without_cited_caption(tmp_path: Path) -> None:
         item["status"] == "FAIL" and "caption" in item["detail"].lower()
         for item in report["checks"]
     )
+
+
+
+def test_custom_format_profile_controls_template_and_quality_audit(tmp_path: Path) -> None:
+    import json
+
+    profile = {
+        "profile_version": "1.0",
+        "profile_id": "TEST_JOURNAL_PROFILE",
+        "font_family": "Arial",
+        "page_size_mm": {"width": 215.9, "height": 279.4},
+        "margins_inches": {"top": 0.8, "bottom": 0.8, "left": 0.9, "right": 0.9},
+        "font_sizes_pt": {
+            "body": 11, "title": 15, "caption": 9, "references": 9,
+            "table": 8, "header_footer": 9
+        },
+        "line_spacing": {
+            "body": 1.5, "caption": 1, "references": 1,
+            "table": 1, "figure_image": 1, "header_footer": 1
+        },
+        "columns": 1,
+        "line_numbering": False,
+        "page_numbering": True,
+        "style_overrides": {
+            "Normal": {"alignment": "JUSTIFY", "first_line_indent_in": 0.25}
+        }
+    }
+    profile_path = tmp_path / "test-journal.json"
+    profile_path.write_text(json.dumps(profile), encoding="utf-8")
+    target = create_template(tmp_path / "journal.docx", profile_path=profile_path)
+
+    report = audit_document(target, profile_path=profile_path)
+    assert report["profile_id"] == "TEST_JOURNAL_PROFILE"
+    assert report["status"] == "PASS_WITH_VISUAL_REVIEW"
+    assert report["summary"]["failed"] == 0
+    assert audit_document(target)["status"] == "FAIL"
+
+
+def test_invalid_format_profile_is_rejected(tmp_path: Path) -> None:
+    import json
+
+    profile_path = tmp_path / "invalid.json"
+    profile_path.write_text(json.dumps({
+        "profile_id": "BROKEN",
+        "unexpected_property": True
+    }), encoding="utf-8")
+    with pytest.raises(ValueError, match="unknown format profile key"):
+        create_template(tmp_path / "broken.docx", profile_path=profile_path)
