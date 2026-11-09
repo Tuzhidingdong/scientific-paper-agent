@@ -61,6 +61,18 @@ def _canonical_bytes(value: Any) -> bytes:
     ).encode("utf-8")
 
 
+def effective_figure_policy_digest(record: dict[str, Any]) -> str:
+    digest_payload = {
+        "figure_id": record["figure_id"],
+        "canonical_input_hashes": record["canonical_input_hashes"],
+        "resolved_values": record["resolved_values"],
+        "source_verification_state": record["source_verification_state"],
+        "resolution_outcomes": record["resolution_outcomes"],
+        "source_register": record.get("source_register", []),
+    }
+    return _sha256_bytes(_canonical_bytes(digest_payload))
+
+
 def _write_new_json(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     encoded = (json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
@@ -606,15 +618,9 @@ class FigurePolicyResolver:
             "figure_spec_sha256": figure_spec_hash,
             "journal_override_sha256": journal_hash,
         }
-        digest_payload = {
-            "canonical_input_hashes": canonical_inputs,
-            "resolved_values": resolved_values,
-            "source_verification_state": source_verification_state,
-        }
-        policy_digest = _sha256_bytes(_canonical_bytes(digest_payload))
         record = {
             "schema_version": "1.0",
-            "policy_id": f"FPOL-{policy_digest[:16]}",
+            "policy_id": "",
             "created_at": datetime.now(timezone.utc).isoformat(),
             "status": "RESOLVED",
             "resolution_outcomes": (
@@ -626,6 +632,8 @@ class FigurePolicyResolver:
             "canonical_input_hashes": canonical_inputs,
             "source_register": source_register,
         }
+        policy_digest = effective_figure_policy_digest(record)
+        record["policy_id"] = f"FPOL-{policy_digest[:16]}"
         _validate(record, "effective_figure_policy.schema.json", "effective figure policy")
         if persist:
             target = (
