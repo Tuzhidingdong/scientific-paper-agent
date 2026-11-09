@@ -1,0 +1,425 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/worker_manager_usage_report.schema.json",
+  "title": "SMAF verified Worker Manager usage report",
+  "description": "Read-only aggregate of workflow-indexed Worker execution receipts whose receipt, plan, authorization and optional Bridge-result hashes and identities have been verified.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "generated_at",
+    "project_root",
+    "filters",
+    "source",
+    "jobs",
+    "states",
+    "token_usage",
+    "performance",
+    "group_by_worker_model",
+    "execution_records",
+    "integrity_issues"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "project_root": {
+      "type": "string",
+      "minLength": 1
+    },
+    "filters": {
+      "type": "object",
+      "required": [
+        "request_id",
+        "worker_role",
+        "model_id"
+      ],
+      "properties": {
+        "request_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "worker_role": {
+          "enum": [
+            "worker_a",
+            "worker_b",
+            "worker_c",
+            null
+          ]
+        },
+        "model_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1
+    },
+    "jobs": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "states": {
+      "$ref": "#/$defs/state_counts"
+    },
+    "token_usage": {
+      "$ref": "#/$defs/aggregate_token_usage"
+    },
+    "performance": {
+      "$ref": "#/$defs/performance"
+    },
+    "group_by_worker_model": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "worker_role",
+          "model_id",
+          "jobs",
+          "states",
+          "token_usage",
+          "performance"
+        ],
+        "properties": {
+          "worker_role": {
+            "enum": [
+              "worker_a",
+              "worker_b",
+              "worker_c"
+            ]
+          },
+          "model_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "jobs": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "states": {
+            "$ref": "#/$defs/state_counts"
+          },
+          "token_usage": {
+            "$ref": "#/$defs/aggregate_token_usage"
+          },
+          "performance": {
+            "$ref": "#/$defs/performance"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "execution_records": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "request_id",
+          "receipt_id",
+          "plan_id",
+          "handoff_id",
+          "worker_role",
+          "model_id",
+          "job_id",
+          "session_id",
+          "state",
+          "started_at",
+          "finished_at",
+          "duration_seconds",
+          "result_summary",
+          "token_usage",
+          "receipt_relative_path",
+          "receipt_sha256"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "receipt_id": {
+            "type": "string"
+          },
+          "plan_id": {
+            "type": "string"
+          },
+          "handoff_id": {
+            "type": "string"
+          },
+          "worker_role": {
+            "enum": [
+              "worker_a",
+              "worker_b",
+              "worker_c"
+            ]
+          },
+          "model_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "job_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "session_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "state": {
+            "enum": [
+              "completed",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "duration_seconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "result_summary": {
+            "type": "string",
+            "minLength": 1
+          },
+          "token_usage": {
+            "$ref": "#/$defs/raw_token_usage"
+          },
+          "receipt_relative_path": {
+            "type": "string"
+          },
+          "receipt_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "integrity_issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "request_id",
+          "issue"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "receipt_id": {
+            "type": "string"
+          },
+          "issue": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "$defs": {
+    "state_counts": {
+      "type": "object",
+      "required": [
+        "completed",
+        "failed",
+        "cancelled"
+      ],
+      "properties": {
+        "completed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cancelled": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "raw_token_usage": {
+      "type": "object",
+      "required": [
+        "input_tokens",
+        "output_tokens",
+        "cache_read_tokens",
+        "cache_write_tokens"
+      ],
+      "properties": {
+        "input_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "output_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "cache_read_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "cache_write_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "aggregate_token_usage": {
+      "type": "object",
+      "required": [
+        "input_tokens",
+        "input_tokens_reported_jobs",
+        "output_tokens",
+        "output_tokens_reported_jobs",
+        "cache_read_tokens",
+        "cache_read_tokens_reported_jobs",
+        "cache_write_tokens",
+        "cache_write_tokens_reported_jobs",
+        "input_output_total",
+        "input_output_reported_jobs",
+        "cache_tokens_included_in_input_output_total"
+      ],
+      "properties": {
+        "input_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "input_tokens_reported_jobs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "output_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "output_tokens_reported_jobs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cache_read_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "cache_read_tokens_reported_jobs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cache_write_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "cache_write_tokens_reported_jobs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "input_output_total": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "input_output_reported_jobs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cache_tokens_included_in_input_output_total": {
+          "const": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "performance": {
+      "type": "object",
+      "required": [
+        "total_duration_seconds",
+        "mean_duration_seconds",
+        "median_duration_seconds",
+        "output_tokens_per_second",
+        "throughput_reported_jobs"
+      ],
+      "properties": {
+        "total_duration_seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "mean_duration_seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "median_duration_seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "output_tokens_per_second": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "throughput_reported_jobs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
