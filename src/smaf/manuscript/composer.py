@@ -444,7 +444,7 @@ def compose_manuscript(package_path: str | Path, template_path: str | Path, outp
 
 
 def compose_main() -> int:
-    from smaf.manuscript.formatting import audit_manuscript_content
+    from smaf.manuscript.formatting import audit_document, audit_manuscript_content
 
     parser = argparse.ArgumentParser(description="Compose a Word manuscript from structured scholarly content.")
     parser.add_argument("content_package")
@@ -456,14 +456,43 @@ def compose_main() -> int:
         output = compose_manuscript(args.content_package, args.template, args.output)
         package = json.loads(Path(args.content_package).read_text(encoding="utf-8"))
         meta = package["document"]
-        report = audit_manuscript_content(output, meta["document_class"], [x["slot"] for x in meta["components"]], meta["article_type"])
+        requested_components = [x["slot"] for x in meta["components"]]
+        content_report = audit_manuscript_content(
+            output, meta["document_class"], requested_components, meta["article_type"]
+        )
+        formatting_report = audit_document(
+            output, meta["document_class"], requested_components
+        )
         template_report = audit_docx_template_conformance(output, args.template)
-        if report["status"] != "PASS" or template_report["status"] != "PASS":
+        formatting_pass = formatting_report.get("status") == "PASS_WITH_VISUAL_REVIEW"
+        if (
+            content_report.get("status") != "PASS"
+            or not formatting_pass
+            or template_report.get("status") != "PASS"
+        ):
             Path(output).unlink(missing_ok=True)
-            errors = report.get("errors", []) + template_report.get("errors", [])
-            raise ValueError("Composed manuscript failed deterministic QC: " + "; ".join(errors))
+            details = (
+                content_report.get("errors", [])
+                + [
+                    f"{item['check']}: {item['detail']}"
+                    for item in formatting_report.get("checks", [])
+                    if item.get("status") == "FAIL"
+                ]
+                + template_report.get("errors", [])
+            )
+            raise ValueError(
+                "Composed manuscript failed deterministic QC: " + "; ".join(details)
+            )
+        report = {
+            "status": "PASS_WITH_VISUAL_REVIEW",
+            "content_audit": content_report,
+            "formatting_audit": formatting_report,
+            "template_conformance": template_report,
+        }
         if args.qc_json:
-            Path(args.qc_json).write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            Path(args.qc_json).write_text(
+                json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            )
         print(f"Created: {output}")
         return 0
     except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
