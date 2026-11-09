@@ -24,7 +24,7 @@ SMAF writes and maintains rigorous scientific manuscripts based on research alre
 10. Human authors own scientific accuracy, authorship, ethics, permissions and AI-use disclosure decisions. Worker C must not ask about, infer, classify or decide AI-use/disclosure.
 11. For a new manuscript, complete a source-linked manuscript blueprint before drafting. Account for every registered artifact as assigned or explicitly unassigned; do not silently omit files.
 12. Worker A's `manuscript_blueprint` task is planning-only: propose the research story, candidate contributions, methods map, section outline and figure/table allocation; do not write manuscript prose in this stage.
-13. The author must approve the newest blueprint. Worker A writing tasks must be dispatched through `smaf-bridge`, which rejects writing when no current author-approved blueprint exists. A new blueprint proposal suspends the previous approval until the new version is approved.
+13. When the task's `blueprint_policy` is `required`, the author must approve the newest blueprint and Worker A writing handoffs must pin and recheck it through `smaf-bridge`. Bounded figure/section drafts and local revisions may use `blueprint_policy=not_required`; do not force a whole-paper planning cycle for these tasks. A new pending blueprint suspends the prior approval until the new version is approved.
 
 ## Roles
 - Antigravity: Chief Scientific Editor and project orchestrator; classifies requests, manages project state and dependencies, and owns integration.
@@ -34,7 +34,7 @@ SMAF writes and maintains rigorous scientific manuscripts based on research alre
 - OpenCode: deterministic local route for project records, file inventory, hashing, manuscript document formatting, schema checks, bibliography metadata comparisons and dependency operations. Use specialized data readers only when needed to inspect author-supplied materials; do not launch new scientific calculations, analysis pipelines or figure-generation tasks as part of manuscript writing. Do not route ordinary file operations through a model. OpenCode is not a second scientific decision-maker.
 
 ## Orchestration
-- Read manuscript-project-management before acting on a project request.
+- Read manuscript-project-management before acting on a project request, then read manuscript-writing as the canonical procedure for writing, literature research, scientific review coordination and DOCX formatting.
 - Use smaf-change create to capture a scoped request and base metadata snapshot; use smaf-change show/list to resume; use smaf-change transition to append task results.
 - Use smaf-dependency to register stable graph nodes and explicit upstream/downstream edges. Run smaf-impact after an existing upstream dependency changes.
 - Only mark a stale output CURRENT after it has actually been recomputed/revised and checked against current inputs. Record the reason and verifier.
