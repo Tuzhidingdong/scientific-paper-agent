@@ -144,6 +144,9 @@ Batch related files and operations. Default to file references (project-relative
 
 Do not use bridge-level polling or intermediate acknowledgements. The bridge does not launch processes or replace the Worker Manager. Actual token usage is optional and must never be estimated or fabricated.
 
+- Before a model Worker starts, capture the active model inventory from opencode_go_inspect, create a no-start preview with smaf-worker-manager-plan preview, and show the author the exact project, task, Worker role, selected model, session strategy and handoff. Wait for explicit author approval before writing the immutable authorization receipt with smaf-worker-manager-plan authorize; this command still does not start a job.
+- The existing Worker Manager remains the only component that starts/waits for jobs. After wait_result, record actual Job/Session/model/timestamps/token counters with smaf-worker-manager-plan record-result **before** smaf-bridge collect, while the handoff is still active. Failed/cancelled jobs may have a receipt with null Bridge-result references if the Worker terminated before writing a result. Read docs/worker_manager_dispatch.md for the complete contract and examples.
+
 ## 10. Reuse model-assisted asset interpretations
 
 Before any vision or semantic model call, check the saved interpretation registry for the selected artifact and matching source hash, interpretation type, provider/model, prompt version and schema version. Reuse a valid match. Do not call a model again merely because a new manuscript session or Change Request has started.
