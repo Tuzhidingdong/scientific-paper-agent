@@ -196,7 +196,13 @@ def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]
         if not isinstance(report.get("figure_spec"), dict) or not report["figure_spec"]:
             raise ValueError(f"FIGURE_QC_GATE: figure_spec is missing in {qc_relative}")
 
+        structured_spec = report["figure_spec"].get("schema_version") == "1.0"
         policy_id = report.get("effective_policy_id")
+        if structured_spec and policy_id is None:
+            raise PermissionError(
+                f"FIGURE_QC_GATE: structured FigureSpec 1.0 output must include its immutable effective policy snapshot in {qc_relative}."
+            )
+        policy_formats: set[str] | None = None
         if policy_id is not None:
             policy_path_value = report.get("effective_policy_path")
             policy_hash_value = report.get("effective_policy_sha256")
@@ -248,6 +254,19 @@ def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]
                 or policy_id != f"FPOL-{effective_figure_policy_digest(policy_record)[:16]}"
             ):
                 raise ValueError(f"FIGURE_QC_GATE: effective policy record identity/integrity is invalid in {qc_relative}")
+            declared_formats = policy_record.get("resolved_values", {}).get("output_formats")
+            supported_formats = {"pdf", "svg", "tif", "png"}
+            if (
+                not isinstance(declared_formats, list)
+                or any(not isinstance(item, str) for item in declared_formats)
+                or len(declared_formats) != len(set(declared_formats))
+                or not {"pdf", "tif"}.issubset(declared_formats)
+                or not set(declared_formats).issubset(supported_formats)
+            ):
+                raise ValueError(
+                    f"FIGURE_QC_GATE: effective policy has invalid output_formats in {qc_relative}"
+                )
+            policy_formats = set(declared_formats)
             policy_spec_hash = policy_record.get("canonical_input_hashes", {}).get("figure_spec_sha256")
             spec_path_value = report.get("figure_spec_path")
             spec_hash_value = report.get("figure_spec_sha256")
@@ -282,6 +301,26 @@ def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]
                 raise ValueError(f"FIGURE_QC_GATE: FigureSpec source is invalid: {exc}") from exc
             if spec_payload != report["figure_spec"]:
                 raise ValueError(f"FIGURE_QC_GATE: FigureSpec object differs from its source file in {qc_relative}")
+            if spec_payload.get("schema_version") == "1.0":
+                if artifact_ids != spec_payload.get("source_artifact_ids"):
+                    raise ValueError(
+                        f"FIGURE_QC_GATE: QC source ART IDs/order differ from the FigureSpec in {qc_relative}"
+                    )
+                try:
+                    from smaf.figures.renderer import _verified_artifacts
+                    verified_sources, _ = _verified_artifacts(project_root, spec_payload)
+                except Exception as exc:
+                    raise ValueError(
+                        f"FIGURE_QC_GATE: approved Blueprint source ART verification failed: {exc}"
+                    ) from exc
+                expected_source_hashes = [
+                    str(verified_sources[artifact_id].get("sha256", "")).lower()
+                    for artifact_id in artifact_ids
+                ]
+                if [value.lower() for value in source_hashes] != expected_source_hashes:
+                    raise ValueError(
+                        f"FIGURE_QC_GATE: source ART hashes do not match the current approved registry and source bytes in {qc_relative}"
+                    )
 
             semantic_assignments = report.get("semantic_assignments")
             if not isinstance(semantic_assignments, list):
@@ -447,7 +486,23 @@ def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]
             raise ValueError(f"FIGURE_QC_GATE: files map is missing in {qc_relative}")
         if not isinstance(hashes, dict):
             raise ValueError(f"FIGURE_QC_GATE: output_hashes map is missing in {qc_relative}")
-        for extension in ("pdf", "svg", "tif", "png"):
+        expected_formats = policy_formats if policy_formats is not None else {"pdf", "svg", "tif", "png"}
+        if set(files) != expected_formats or set(hashes) != expected_formats:
+            raise ValueError(
+                f"FIGURE_QC_GATE: delivered formats and QC hashes must exactly match the effective policy "
+                f"({sorted(expected_formats)}); found files={sorted(files)}, hashes={sorted(hashes)}"
+            )
+        excluded_formats = {"pdf", "svg", "tif", "png"} - expected_formats
+        stale_deliverables = [
+            stem.with_suffix(f".{extension}").as_posix()
+            for extension in sorted(excluded_formats)
+            if stem.with_suffix(f".{extension}").as_posix() in output_paths
+        ]
+        if stale_deliverables:
+            raise PermissionError(
+                f"FIGURE_QC_GATE: output bundle contains formats excluded by the effective policy: {stale_deliverables}"
+            )
+        for extension in sorted(expected_formats):
             expected = stem.with_suffix(f".{extension}").as_posix()
             if expected not in output_paths:
                 raise PermissionError(
