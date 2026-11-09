@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -308,7 +309,7 @@ def test_record_execution_binds_actual_host_receipt_to_bridge_result_bytes(
     assert receipt["model_id"] == "opencode-go/model-fixture-beta"
     assert stored["authorization_id"] == authorization["authorization_id"]
     assert stored["handoff_result_relative_path"] == result_path.relative_to(root).as_posix()
-    assert stored["handoff_result_sha256"] == __import__("hashlib").sha256(result_bytes).hexdigest()
+    assert stored["handoff_result_sha256"] == hashlib.sha256(result_bytes).hexdigest()
     assert stored["token_usage"] == {
         "input_tokens": 1234,
         "output_tokens": 456,
@@ -362,3 +363,72 @@ def test_record_execution_rejects_model_or_bridge_result_mismatch(tmp_path: Path
             **{**kwargs, "model_id": "opencode-go/model-fixture-alpha"},
         )
     assert not (root / "tasks" / "worker_manager" / "execution_receipts" / f"{preview['plan_id']}.json").exists()
+
+
+def test_failed_worker_without_bridge_result_still_records_real_usage(tmp_path: Path) -> None:
+    root, _, handoff_id = _prepared_worker_c_handoff(tmp_path)
+    preview, _ = _preview_for_authorization(root, handoff_id)
+    authorize_dispatch(
+        root,
+        preview["plan_id"],
+        basis="I approve the planned Worker C attempt.",
+        confirmed_by_author=True,
+    )
+
+    receipt = record_execution(
+        root,
+        preview["plan_id"],
+        job_id="job-fixture-failed-001",
+        session_id="ses-fixture-failed-001",
+        model_id="opencode-go/model-fixture-beta",
+        state="failed",
+        started_at="2026-11-09T10:10:00+08:00",
+        finished_at="2026-11-09T10:10:42+08:00",
+        result_summary="The Worker failed before writing a Bridge result.",
+        input_tokens=900,
+        output_tokens=88,
+        cache_read_tokens=120,
+        cache_write_tokens=0,
+    )
+
+    stored = json.loads(
+        (root / receipt["receipt_relative_path"]).read_text(encoding="utf-8")
+    )
+    schema_root = Path(__file__).resolve().parents[1] / "schemas"
+    jsonschema.validate(
+        stored,
+        json.loads((schema_root / "worker_manager_execution_receipt.schema.json").read_text(encoding="utf-8")),
+    )
+    assert stored["state"] == "failed"
+    assert stored["handoff_result_relative_path"] is None
+    assert stored["handoff_result_sha256"] is None
+    assert stored["token_usage"] == {
+        "input_tokens": 900,
+        "output_tokens": 88,
+        "cache_read_tokens": 120,
+        "cache_write_tokens": 0,
+    }
+
+
+def test_completed_worker_cannot_record_execution_without_bridge_result(tmp_path: Path) -> None:
+    root, _, handoff_id = _prepared_worker_c_handoff(tmp_path)
+    preview, _ = _preview_for_authorization(root, handoff_id)
+    authorize_dispatch(
+        root,
+        preview["plan_id"],
+        basis="I approve the planned Worker C attempt.",
+        confirmed_by_author=True,
+    )
+
+    with pytest.raises(DispatchPreviewError, match="did not write its required Bridge result file"):
+        record_execution(
+            root,
+            preview["plan_id"],
+            job_id="job-fixture-completed-001",
+            session_id="ses-fixture-completed-001",
+            model_id="opencode-go/model-fixture-beta",
+            state="completed",
+            started_at="2026-11-09T10:10:00+08:00",
+            finished_at="2026-11-09T10:11:00+08:00",
+            result_summary="The host reported completion without a Bridge result.",
+        )
