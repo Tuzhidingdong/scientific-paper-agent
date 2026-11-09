@@ -143,6 +143,15 @@ Passing the Bridge delivery gate does not invent or auto-approve a manuscript ca
 
 ```powershell
 smaf-manuscript-record --project-root <project> --change-request-id <CR-ID> register-figure --record-json <figure-record.json>
+
+# For every Claim ID declared by this FigureRecord:
+smaf-dependencies add-edge --project-root <project> --upstream <CLM-ID> --downstream <FIG-ID> --type illustrates --request-id <CR-ID>
+
+# For each immediate ART/analysis dependency that establishes its source lineage:
+smaf-dependencies add-edge --project-root <project> --upstream <ART-or-ANALYSIS-ID> --downstream <FIG-ID> --type derived_from --request-id <CR-ID>
+
+# Verify this FigureRecord and its connected dependency scope:
+smaf-manuscript-record --project-root <project> verify --node-id <FIG-ID>
 ```
 
-The registry validates the canonical schema, requires the approved Blueprint for figure-update tasks, records an immutable registration event, and creates the dependency-graph node. The runtime manuscript-record audit then checks actual export/QC bytes, the policy-selected format set, source ART registry files, FigureSpec/policy hashes, semantic assignments, exact Claim links and complete graph ART ancestry. Run the registration command from the manuscript project root; registration is not a substitute for author visual/scientific review. A changed caption or scientific linkage requires a new versioned Figure ID/record; an existing record is never overwritten.
+The registry validates the canonical schema, requires the approved Blueprint for figure-update tasks, records an immutable registration event, and creates the dependency-graph node. The explicit graph-edge commands bind every declared Claim and source lineage; use the immediate ART/analysis parents that represent the actual dependency graph, not guessed direct links. The runtime manuscript-record audit checks actual export/QC bytes, the policy-selected format set, source ART registry files, FigureSpec/policy hashes, semantic assignments, exact Claim links and complete graph ART ancestry. Use `verify --all` for a project-wide audit. Run registration from the manuscript project root; it is not a substitute for author visual/scientific review. A changed caption or scientific linkage requires a new versioned Figure ID/record; an existing record is never overwritten.
