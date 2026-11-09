@@ -26,6 +26,7 @@ from smaf.figures.policy import (
     effective_figure_policy_digest,
     figure_policy_baseline_path,
     load_figure_baseline,
+    verify_effective_figure_policy_sources,
 )
 from smaf.figures.semantics import FigureSemanticError, FigureSemanticRegistry
 
@@ -104,6 +105,10 @@ def _load_spec_and_policy(
     expected_policy_id = f"FPOL-{effective_figure_policy_digest(policy)[:16]}"
     if policy["policy_id"] != expected_policy_id:
         raise FigureRenderError("effective figure policy integrity hash is invalid")
+    try:
+        verify_effective_figure_policy_sources(project_root, policy)
+    except FigurePolicyError as exc:
+        raise FigureRenderError(f"effective figure policy source evidence is no longer valid: {exc}") from exc
     return spec, policy, spec_path, policy_path
 
 
