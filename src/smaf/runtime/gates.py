@@ -244,6 +244,10 @@ class GateEvaluatorRegistry:
             "accepted": accepted,
             "basis": fields["basis"],
             "verified_evidence_refs": verified_refs,
+            "rendered_page_review_status": (
+                "VISUAL_REVIEW_RECORDED" if rendered_page_review_recorded
+                else "NOT_SCHEDULED" if manuscript_author_review_gate else None
+            ),
             "limitations": fields["limitations"],
             "author_questions": fields["questions"],
             "scientific_validity_assessed": False,
@@ -263,7 +267,12 @@ class GateEvaluatorRegistry:
             gate_id, evidence, "control_attestation" if kind == "control_attestation" else "author_decision"
         )
         verified_refs = [self._verify_reference(ref) for ref in fields["refs"]]
-        if kind == "author_decision" and gate_id == "author_has_reviewed_changed_content_before_final_acceptance":
+        rendered_page_review_recorded = False
+        manuscript_author_review_gate = (
+            kind == "author_decision"
+            and gate_id == "author_has_reviewed_changed_content_before_final_acceptance"
+        )
+        if manuscript_author_review_gate:
             events = context.get("workflow_events", []) if isinstance(context, dict) else []
             render_events = [
                 item for item in events
@@ -288,10 +297,11 @@ class GateEvaluatorRegistry:
                     raise GateEvaluationError(
                         "author review must reference every rendered-page report generated for this Change Request"
                     )
-                if not re.search(r"\b(rendered page|page image|page-level)\b", fields["basis"], re.IGNORECASE):
+                if not re.search(r"\\b(rendered page|page image|page-level)\\b", fields["basis"], re.IGNORECASE):
                     raise GateEvaluationError(
                         "author review basis must explicitly record inspection of the rendered pages/page images"
                     )
+                rendered_page_review_recorded = True
         if profile["implementation"] == "evaluate_dependency_reconciliation":
             return self._evaluate_dependency_reconciliation(
                 stage, evidence, fields, verified_refs, context
