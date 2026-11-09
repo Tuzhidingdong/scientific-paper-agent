@@ -1252,12 +1252,23 @@ class GateEvaluatorRegistry:
             raise GateEvaluationError(
                 f"immutable Figure record audit did not verify every requested Figure ID: {verified}"
             )
+        required_checks = (
+            "record_schemas_verified",
+            "registration_events_verified",
+            "evidence_source_hashes_verified",
+        )
+        failed_checks = [key for key in required_checks if result.get(key) is not True]
+        if failed_checks:
+            raise GateEvaluationError(
+                f"immutable Figure record audit returned incomplete checks: {failed_checks}"
+            )
         return {
             "verified_figure_record_ids": verified,
-            "record_schemas_verified": result.get("record_schemas_verified") is True,
-            "registration_events_verified": result.get("registration_events_verified") is True,
-            "evidence_source_hashes_verified": result.get("evidence_source_hashes_verified") is True,
-            "full_dependency_graph_reconciled": True,
+            "record_schemas_verified": True,
+            "registration_events_verified": True,
+            "evidence_source_hashes_verified": True,
+            "figure_dependency_graph_reconciled": True,
+            "active_change_request_binding_verified": True,
         }
 
     def evaluate_machine(
