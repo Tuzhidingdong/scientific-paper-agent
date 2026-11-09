@@ -183,3 +183,38 @@ def test_retraction_signal_is_reported_separately() -> None:
     )).verify({"doi": "10.1000/example.1"})
     assert report.publication_update_signal == "RETRACTION_RECORDED"
     assert report.verification_status == "METADATA_VERIFIED"
+
+
+
+def test_metadata_audit_checks_volume_issue_and_pages() -> None:
+    client = CrossrefClient(requester=lambda *_: {"message": _crossref_message()})
+    report = ReferenceVerifier(crossref=client).verify({
+        "doi": "10.1000/example.1",
+        "title": "A carefully measured scientific result",
+        "authors": ["Ada Lovelace"],
+        "journal": "Journal of Reproducible Examples",
+        "year": 2024,
+        "volume": "99",
+        "issue": "2",
+        "page": "20-29",
+    })
+    assert report.verification_status == "METADATA_MISMATCH"
+    assert any(item.startswith("volume mismatch") for item in report.discrepancies)
+    assert any(item.startswith("page mismatch") for item in report.discrepancies)
+
+
+def test_author_order_is_checked_only_when_supplied_list_is_complete() -> None:
+    client = CrossrefClient(requester=lambda *_: {"message": _crossref_message()})
+    verifier = ReferenceVerifier(crossref=client)
+    partial = verifier.verify({
+        "doi": "10.1000/example.1",
+        "authors": ["Ada Lovelace"],
+    })
+    complete = verifier.verify({
+        "doi": "10.1000/example.1",
+        "authors": ["Alan Turing", "Ada Lovelace"],
+        "authors_complete": True,
+    })
+    assert partial.verification_status == "METADATA_VERIFIED"
+    assert complete.verification_status == "METADATA_MISMATCH"
+    assert any("author order/list mismatch" in item for item in complete.discrepancies)
