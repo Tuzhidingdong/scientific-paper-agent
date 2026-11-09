@@ -439,7 +439,7 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
     figure_spec_path_value = metadata.get("figure_spec_path")
     figure_spec_sha256 = metadata.get("figure_spec_sha256")
     semantic_assignments = metadata.get("semantic_assignments")
-    if effective_policy_id is not None or effective_policy_sha256 is not None:
+    if effective_policy_id is not None or effective_policy_sha256 is not None or policy_values is not None:
         if (
             not isinstance(effective_policy_id, str)
             or not re.fullmatch(r"FPOL-[a-f0-9]{16}", effective_policy_id)
