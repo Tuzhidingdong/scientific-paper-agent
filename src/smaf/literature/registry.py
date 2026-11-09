@@ -159,6 +159,7 @@ class LiteratureRegistry:
             "link_id": link_id,
             "claim_id": claim_id,
             "reference_id": reference_id,
+            "change_request_id": request_id,
             "support_type": support_type,
             "verification_status": verification_status,
             "source_locator": source_locator or {},
