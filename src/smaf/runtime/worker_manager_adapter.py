@@ -54,9 +54,14 @@ def _schema() -> dict[str, Any]:
 
 
 def _validate(plan: dict[str, Any]) -> None:
-    jsonschema.Draft202012Validator(
-        _schema(), format_checker=jsonschema.FormatChecker()
-    ).validate(plan)
+    try:
+        jsonschema.Draft202012Validator(
+            _schema(), format_checker=jsonschema.FormatChecker()
+        ).validate(plan)
+    except jsonschema.ValidationError as exc:
+        raise DispatchPreviewError(
+            f"dispatch plan violates its schema: {exc.message}"
+        ) from exc
 
 
 def build_dispatch_preview(
@@ -344,9 +349,14 @@ def _assert_plan_handoff_current(root: Path, plan: dict[str, Any]) -> None:
 def _validate_with_schema(root: Path, schema_name: str, record: dict[str, Any]) -> None:
     schema_path = _schema_path(schema_name)
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
-    jsonschema.Draft202012Validator(
-        schema, format_checker=jsonschema.FormatChecker()
-    ).validate(record)
+    try:
+        jsonschema.Draft202012Validator(
+            schema, format_checker=jsonschema.FormatChecker()
+        ).validate(record)
+    except jsonschema.ValidationError as exc:
+        raise DispatchPreviewError(
+            f"{schema_name} violates its schema: {exc.message}"
+        ) from exc
 
 
 def _write_create_only(root: Path, relative_directory: str, filename: str, record: dict[str, Any]) -> tuple[str, str]:
@@ -883,6 +893,19 @@ def verify_execution_receipt_for_collect(
         }
         if any(execution.get(key) != value for key, value in correlations.items()):
             raise DispatchPreviewError("Worker execution event differs from its immutable receipt")
+        session_plan = plan.get("session", {})
+        strategy = session_plan.get("strategy")
+        if execution.get("session_strategy") != strategy:
+            raise DispatchPreviewError("Worker execution session strategy differs from its dispatch plan")
+        if strategy == "reuse" and execution.get("session_id") != session_plan.get("session_id"):
+            raise DispatchPreviewError("Worker execution reused a different Session than approved")
+        if strategy == "fork" and (
+            execution.get("parent_session_id") != session_plan.get("parent_session_id")
+            or execution.get("session_id") == session_plan.get("parent_session_id")
+        ):
+            raise DispatchPreviewError("Worker execution does not match the approved fork Session")
+        if strategy in {"new", "reuse"} and execution.get("parent_session_id") is not None:
+            raise DispatchPreviewError("Worker execution contains an unexpected parent Session")
         if execution.get("handoff_result_relative_path") is None:
             # A terminal failed/cancelled attempt can legitimately end before
             # a Bridge result exists. It is not the execution that produced the
