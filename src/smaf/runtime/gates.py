@@ -297,7 +297,7 @@ class GateEvaluatorRegistry:
                     raise GateEvaluationError(
                         "author review must reference every rendered-page report generated for this Change Request"
                     )
-                if not re.search(r"\\b(rendered page|page image|page-level)\\b", fields["basis"], re.IGNORECASE):
+                if not re.search(r"\b(rendered page|page image|page-level)\b", fields["basis"], re.IGNORECASE):
                     raise GateEvaluationError(
                         "author review basis must explicitly record inspection of the rendered pages/page images"
                     )
