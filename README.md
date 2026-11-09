@@ -101,6 +101,7 @@ Install with python -m pip install -e ".[dev,validation,manuscript]":
 - smaf-impact — deterministic STALE propagation to reachable downstream nodes.
 - smaf-bridge prepare|inspect|complete|collect — low-overhead task/result protocol between Antigravity, OpenCode and Workers.
 - smaf-figure-policy resolve — validate a structured FigureSpec and persist one immutable effective figure-policy snapshot from the canonical baseline and a journal override authenticated by a completed Worker C handoff/compliance report with matching passing rule values. A self-declared VERIFIED JSON is rejected. This resolves policy only; it does not yet render or compose the figure.
+- smaf-figure-render — execute a validated FigureSpec and immutable policy snapshot through the deterministic Panel Renderer/Figure Composer, export through the audited QC path, and return the runner script, policy record, QC report and figure files as the reproducibility bundle.
 - smaf-figure-qc — validate and export publication figures against the SMAF house standard.
 - smaf-manuscript-template — generate the baseline Word style seed.
 - smaf-manuscript-structured-template — generate a DOCX template with semantic slot bookmarks and a paired JSON registry.
