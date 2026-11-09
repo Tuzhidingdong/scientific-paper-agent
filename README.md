@@ -65,7 +65,7 @@ Study-design-specific requirements (ethics, consent, permits, clinical registrat
 
 ## Executable local commands
 
-Install core validation and development tools with python -m pip install -e ".[dev,validation]". For DOCX and figure quality tools, install python -m pip install -e ".[dev,validation,manuscript]":
+Install core validation and development tools with python -m pip install -e ".[dev,validation]". For DOCX and raster QC tools, install `python -m pip install -e ".[dev,validation,manuscript]"`. To use the optional Matplotlib PNG/TIFF export helper, install `python -m pip install -e ".[figures]"` as well:
 
 - smaf-change create|show|list|transition|snapshot — project snapshots and scoped request lifecycle.
 - smaf-dependency add-node|add-edge|remove-edge|mark-current|status — explicit dependency graph.
@@ -75,11 +75,9 @@ Install core validation and development tools with python -m pip install -e ".[d
 - smaf-inventory — file inventory, SHA-256 and conservative format hints.
 - smaf-audit-submission — existing submission-package mechanical checks.
 - smaf-figure-qc figure.png figure.tif — PNG/TIFF integrity, resolution, column-width and hash audit. A pass still requires visual review.
+- `smaf.figures.quality.export_figure(fig, output_stem, width_mm=89 or 183, dpi=300)` — optional Matplotlib API to export matched PNG/TIFF files and a hash-bound QC JSON report.
 - smaf-docx-template [output.docx] — create the GENERAL_BASELINE Word template.
 - smaf-docx-qc manuscript.docx — audit Word styles, tables and figure placement.
-- smaf-insert-figure — insert a QC-passed figure after its first in-text citation.
-- smaf-docx-template [output.docx] — create the GENERAL_BASELINE Word template.
-- smaf-docx-qc manuscript.docx — mechanically audit Word formatting.
 - smaf-insert-figure — insert a QC-passed figure after its first in-text citation.
 - smaf-bridge prepare|inspect|complete|collect — low-overhead task/result protocol between Antigravity, OpenCode and Workers.
 
@@ -106,7 +104,7 @@ External readers remain optional and are not installed automatically. The existe
 - src/smaf/project/ — append-only data registry, project snapshots, Change Requests and dependency graph.
 - src/smaf/runtime/ — immutable task/result handoff protocol.
 - src/smaf/ingestion/ — deterministic inventory, SHA-256 cache and optional OpenReadout wrapper.
-- src/smaf/figures/ — deterministic figure export quality checks.
+- src/smaf/figures/ — deterministic Matplotlib export and raster quality checks.
 - src/smaf/manuscript/ — Word template generation, formatting audit and figure insertion.
 - publisher_guides/ — curated official publisher guidance and journal profiles.
 - templates/ — project, task, data and academic-baseline templates.
