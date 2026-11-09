@@ -510,6 +510,30 @@ def test_policy_resolver_rejects_unselected_registered_sources(tmp_path: Path) -
         FigurePolicyResolver(root).resolve(_figure_spec(unselected_id), persist=False)
 
 
+def test_policy_resolver_rejects_unsupported_scale_bar_claims(tmp_path: Path) -> None:
+    root, selected, _, _, _ = _project_with_blueprint(tmp_path)
+    spec = _figure_spec(selected[0])
+    panel = {
+        "panel_id": "a",
+        "role": "mechanistic_evidence",
+        "message": "Registered microscope image.",
+        "plot_type": "image",
+        "source_artifact_ids": [selected[0]],
+        "claim_ids": ["CLM-policy-test"],
+        "image": {
+            "source_artifact_id": selected[0],
+            "description": "Test image fixture",
+            "scale_bar_source": "unverified scale bar source",
+            "calibration_status": "verified",
+        },
+        "limitations": [],
+    }
+    spec["panels"] = [panel]
+
+    with pytest.raises(FigurePolicyError, match="does not generate or verify scale-bar overlays"):
+        FigurePolicyResolver(root).resolve(spec, persist=False)
+
+
 def test_policy_resolver_rejects_agent_authored_style_or_geometry_fields(tmp_path: Path) -> None:
     root, selected, _, _, _ = _project_with_blueprint(tmp_path)
     spec = _figure_spec(selected[0])
