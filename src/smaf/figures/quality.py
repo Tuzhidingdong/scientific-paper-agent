@@ -354,9 +354,13 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
             raise ValueError("explicit export DPI conflicts with the effective figure policy")
         dpi = policy_dpi
         policy_formats = policy_values.get("output_formats")
-        if not isinstance(policy_formats, list) or tuple(policy_formats) != OUTPUT_FORMATS:
+        if (
+            not isinstance(policy_formats, list)
+            or not {"pdf", "tif"}.issubset(policy_formats)
+            or not set(policy_formats).issubset(OUTPUT_FORMATS)
+        ):
             raise ValueError(
-                "effective figure policy output_formats do not match the current deterministic exporter contract"
+                "effective figure policy output_formats must be a supported subset containing PDF and TIFF"
             )
     errors = validate_figure(fig, profile, allow_title=allow_title)
     if errors:
@@ -386,11 +390,24 @@ def export_figure(fig: Any, output_stem: str | Path, profile: str, *,
 
     stem = Path(output_stem)
     stem.parent.mkdir(parents=True, exist_ok=True)
-    paths = {ext: stem.with_suffix(f".{ext}") for ext in ("pdf", "svg", "tif", "png")}
-    fig.savefig(paths["pdf"], format="pdf", dpi=dpi)
-    fig.savefig(paths["svg"], format="svg", dpi=dpi)
-    fig.savefig(paths["tif"], format="tiff", dpi=dpi)
-    fig.savefig(paths["png"], format="png", dpi=dpi)
+    requested_formats = (
+        list(policy_values["output_formats"])
+        if policy_values is not None
+        else list(OUTPUT_FORMATS)
+    )
+    if (
+        not requested_formats
+        or len(requested_formats) != len(set(requested_formats))
+        or not set(requested_formats).issubset(OUTPUT_FORMATS)
+        or not {"pdf", "tif"}.issubset(requested_formats)
+    ):
+        raise ValueError(
+            "effective output formats must be a unique supported subset containing PDF and TIFF for mandatory QC"
+        )
+    paths = {ext: stem.with_suffix(f".{ext}") for ext in requested_formats}
+    format_names = {"pdf": "pdf", "svg": "svg", "tif": "tiff", "png": "png"}
+    for extension, file_path in paths.items():
+        fig.savefig(file_path, format=format_names[extension], dpi=dpi)
     expected_px = (round(fig.get_figwidth() * dpi), round(fig.get_figheight() * dpi))
     rgb_temp_path = paths["tif"].with_name(paths["tif"].stem + ".rgb-tmp.tif")
     needs_rgb_conversion = False
