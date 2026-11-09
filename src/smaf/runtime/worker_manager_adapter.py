@@ -470,23 +470,36 @@ def record_execution(
         raise DispatchPreviewError("input_tokens and output_tokens must be supplied together")
 
     result_relative = f"tasks/handoffs/results/{plan['handoff_id']}.json"
-    result_path = _safe_project_file(root, result_relative)
-    result_bytes = result_path.read_bytes()
-    try:
-        worker_result = json.loads(result_bytes)
-    except json.JSONDecodeError as exc:
-        raise DispatchPreviewError("Bridge worker result is not valid JSON") from exc
-    if (
-        worker_result.get("handoff_id") != plan["handoff_id"]
-        or worker_result.get("request_id") != plan["request_id"]
-        or worker_result.get("worker") != plan["worker_role"]
-        or worker_result.get("execution_lane") != "model_worker"
-    ):
-        raise DispatchPreviewError("Bridge worker result does not match the approved dispatch plan")
-    if state == "completed" and worker_result.get("status") != "completed":
-        raise DispatchPreviewError("host reports completed but the Bridge result is not completed")
-    if state in {"failed", "cancelled"} and worker_result.get("status") not in {"failed", "blocked"}:
-        raise DispatchPreviewError("host terminal state conflicts with the Bridge result status")
+    result_candidate = root / result_relative
+    result_available = result_candidate.exists() or result_candidate.is_symlink()
+    result_digest: str | None = None
+    if result_available:
+        result_path = _safe_project_file(root, result_relative)
+        result_bytes = result_path.read_bytes()
+        try:
+            worker_result = json.loads(result_bytes)
+        except json.JSONDecodeError as exc:
+            raise DispatchPreviewError("Bridge worker result is not valid JSON") from exc
+        if (
+            not isinstance(worker_result, dict)
+            or worker_result.get("handoff_id") != plan["handoff_id"]
+            or worker_result.get("request_id") != plan["request_id"]
+            or worker_result.get("worker") != plan["worker_role"]
+            or worker_result.get("execution_lane") != "model_worker"
+        ):
+            raise DispatchPreviewError("Bridge worker result does not match the approved dispatch plan")
+        if state == "completed" and worker_result.get("status") != "completed":
+            raise DispatchPreviewError("host reports completed but the Bridge result is not completed")
+        if state in {"failed", "cancelled"} and worker_result.get("status") not in {"failed", "blocked"}:
+            raise DispatchPreviewError("host terminal state conflicts with the Bridge result status")
+        result_digest = _hash(result_bytes)
+    elif state == "completed":
+        raise DispatchPreviewError(
+            "host reports completed but the Worker did not write its required Bridge result file"
+        )
+    # A failed/cancelled host job may terminate before the Worker writes a Bridge
+    # result. Preserve the actual host execution receipt with explicit null result
+    # references rather than inventing a placeholder result or losing token usage.
 
     receipt_id = f"WDX-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}-{uuid.uuid4().hex[:8]}"
     receipt = {
@@ -503,8 +516,8 @@ def record_execution(
         "request_id": plan["request_id"],
         "workflow_run_id": plan["workflow_run_id"],
         "handoff_id": plan["handoff_id"],
-        "handoff_result_relative_path": result_relative,
-        "handoff_result_sha256": _hash(result_bytes),
+        "handoff_result_relative_path": result_relative if result_available else None,
+        "handoff_result_sha256": result_digest,
         "worker_role": plan["worker_role"],
         "model_id": model_id,
         "job_id": job_id,
