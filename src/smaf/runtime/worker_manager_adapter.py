@@ -924,7 +924,12 @@ def verify_execution_receipt_for_collect(
         ):
             raise DispatchPreviewError("Worker Manager terminal state conflicts with the Bridge result status")
 
+        started_at = datetime.fromisoformat(execution["started_at"].replace("Z", "+00:00"))
+        finished_at = datetime.fromisoformat(execution["finished_at"].replace("Z", "+00:00"))
         candidates.append({
+            "request_id": request_id,
+            "handoff_id": handoff_id,
+            "worker_role": worker_role,
             "receipt_id": execution["receipt_id"],
             "receipt_relative_path": receipt_relative,
             "receipt_sha256": receipt_digest,
@@ -933,7 +938,14 @@ def verify_execution_receipt_for_collect(
             "job_id": execution["job_id"],
             "session_id": execution["session_id"],
             "model_id": execution["model_id"],
+            "session_strategy": execution["session_strategy"],
             "state": execution["state"],
+            "started_at": execution["started_at"],
+            "finished_at": execution["finished_at"],
+            "duration_seconds": round((finished_at - started_at).total_seconds(), 3),
+            "result_summary": execution["result_summary"],
+            "bridge_result_relative_path": execution["handoff_result_relative_path"],
+            "bridge_result_sha256": execution["handoff_result_sha256"],
             "token_usage": execution["token_usage"],
         })
 
