@@ -531,6 +531,155 @@ def test_direct_figure_record_registration_requires_approved_blueprint(tmp_path:
 
 
 
+def _bind_structured_figure_policy(project: Path, record: dict, *, tamper_policy: bool = False) -> None:
+    import hashlib
+    from datetime import datetime, timezone
+
+    from smaf.figures.policy import effective_figure_policy_digest
+    from smaf.figures.policy import figure_policy_baseline_path
+
+    figure_spec = {
+        "schema_version": "1.0",
+        "figure_id": record["figure_id"],
+        "purpose": "Test the persistent structured Figure record.",
+        "key_message": "The source-linked test fixture is recorded.",
+        "width_profile": "single_column",
+        "layout_template": "single",
+        "panels": [{
+            "panel_id": "a",
+            "role": "main_result",
+            "message": "Fixture panel.",
+            "plot_type": "line",
+            "source_artifact_ids": record["source_artifact_ids"],
+            "claim_ids": record["claim_ids"],
+            "x_axis": {"label": "X", "unit": None, "scale": "linear", "minimum": None, "maximum": None},
+            "y_axis": {"label": "Y", "unit": None, "scale": "linear", "minimum": None, "maximum": None},
+            "series": [{
+                "series_id": "fixture_series",
+                "label": "Fixture",
+                "entity_id": "fixture:entity",
+                "source_artifact_id": record["source_artifact_ids"][0],
+                "x_field": "x",
+                "y_field": "y",
+                "error_field": None,
+                "value_field": None,
+                "filters": [],
+                "claim_ids": record["claim_ids"],
+                "limitations": [],
+            }],
+            "limitations": [],
+        }],
+        "shared_legend": "none",
+        "shared_colourbar": False,
+        "source_artifact_ids": record["source_artifact_ids"],
+        "claim_ids": record["claim_ids"],
+        "rationale": "Persistent record test fixture.",
+        "open_questions": [],
+    }
+    spec_dir = project / "plans" / "figures" / "specs"
+    spec_dir.mkdir(parents=True, exist_ok=True)
+    spec_path = spec_dir / f"{record['figure_id']}.json"
+    spec_bytes = (json.dumps(figure_spec, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    spec_path.write_bytes(spec_bytes)
+    spec_source = {
+        "relative_path": spec_path.relative_to(project).as_posix(),
+        "sha256": hashlib.sha256(spec_bytes).hexdigest(),
+        "size_bytes": len(spec_bytes),
+    }
+
+    baseline_path = figure_policy_baseline_path()
+    baseline_hash = hashlib.sha256(baseline_path.read_bytes()).hexdigest()
+    policy_record = {
+        "schema_version": "1.0",
+        "policy_id": "",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "status": "RESOLVED",
+        "resolution_outcomes": ["RESOLVED"],
+        "figure_id": record["figure_id"],
+        "resolved_values": {"width_mm": 89.0},
+        "source_verification_state": "NOT_REQUIRED",
+        "canonical_input_hashes": {
+            "baseline_sha256": baseline_hash,
+            "figure_spec_sha256": spec_source["sha256"],
+            "journal_override_sha256": None,
+        },
+        "source_register": [{
+            "source_id": "smaf_figure_visual_baseline",
+            "authority": "framework_default",
+            "sha256": baseline_hash,
+            "path": baseline_path.name,
+        }],
+    }
+    policy_record["policy_id"] = f"FPOL-{effective_figure_policy_digest(policy_record)[:16]}"
+    policy_dir = project / "plans" / "figure_policies" / "records"
+    policy_dir.mkdir(parents=True, exist_ok=True)
+    policy_path = policy_dir / f"{policy_record['policy_id']}.json"
+    policy_bytes = (json.dumps(policy_record, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    policy_path.write_bytes(policy_bytes)
+    policy_file = {
+        "relative_path": policy_path.relative_to(project).as_posix(),
+        "sha256": hashlib.sha256(policy_bytes).hexdigest(),
+        "size_bytes": len(policy_bytes),
+    }
+
+    record["figure_spec"] = figure_spec
+    record["figure_spec_source"] = spec_source
+    record["effective_policy"] = {
+        "policy_id": policy_record["policy_id"],
+        "record": policy_file,
+    }
+    qc_path = project / record["outputs"]["qc_json"]["relative_path"]
+    qc = json.loads(qc_path.read_text(encoding="utf-8"))
+    qc["figure_spec"] = figure_spec
+    qc["effective_policy_id"] = policy_record["policy_id"]
+    qc["effective_policy_path"] = policy_file["relative_path"]
+    qc["effective_policy_sha256"] = policy_file["sha256"]
+    qc_path.write_text(json.dumps(qc, ensure_ascii=False, indent=2), encoding="utf-8")
+    qc_bytes = qc_path.read_bytes()
+    record["outputs"]["qc_json"]["sha256"] = hashlib.sha256(qc_bytes).hexdigest()
+    record["outputs"]["qc_json"]["size_bytes"] = len(qc_bytes)
+    if tamper_policy:
+        policy_path.write_text(policy_path.read_text(encoding="utf-8") + " ", encoding="utf-8")
+
+
+def test_structured_figure_record_binds_spec_policy_qc_and_baseline(tmp_path: Path):
+    import jsonschema
+
+    project, graph, record, artifact = _figure_record_fixture(tmp_path)
+    _bind_structured_figure_policy(project, record)
+    figure_schema = json.loads(
+        (Path(__file__).resolve().parents[1] / "schemas" / "figure_record.schema.json").read_text()
+    )
+    jsonschema.validate(record, figure_schema)
+    record_path = project / "data/registry/manuscript_records/figures/FIG-figure-001.json"
+    record_path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    nodes = {item["node_id"]: item for item in graph.list_nodes()}
+    result = verify_registered_manuscript_records(
+        project,
+        node_records=nodes,
+        relevant_node_ids={"FIG-figure-001"},
+        active_edges=graph.list_edges(),
+    )
+    assert result["figure_record_ids_verified"] == ["FIG-figure-001"]
+
+
+def test_structured_figure_record_rejects_tampered_effective_policy(tmp_path: Path):
+    project, graph, record, _ = _figure_record_fixture(tmp_path)
+    _bind_structured_figure_policy(project, record, tamper_policy=True)
+    record_path = project / "data/registry/manuscript_records/figures/FIG-figure-001.json"
+    record_path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+    nodes = {item["node_id"]: item for item in graph.list_nodes()}
+
+    with pytest.raises(ManuscriptRecordError, match="bytes no longer match"):
+        verify_registered_manuscript_records(
+            project,
+            node_records=nodes,
+            relevant_node_ids={"FIG-figure-001"},
+            active_edges=graph.list_edges(),
+        )
+
+
 def test_figure_record_reconciliation_rejects_qc_output_hash_mismatch(tmp_path: Path):
     project, graph, _, _ = _figure_record_fixture(tmp_path, tamper_qc_output_hash=True)
     nodes = {item["node_id"]: item for item in graph.list_nodes()}
