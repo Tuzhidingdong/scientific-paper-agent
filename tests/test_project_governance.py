@@ -93,6 +93,7 @@ def test_iterative_workflow_is_request_scoped_and_does_not_auto_review_or_submit
     workflow = yaml.safe_load((ROOT / "workflows" / "manuscript_from_results.yaml").read_text(encoding="utf-8"))
     assert workflow["project_model"]["lifecycle"] == "long_lived_until_author_closes"
     assert workflow["project_model"]["default_execution_mode"] == "incremental"
+    assert workflow["execution_policy"]["worker_b_invocation"] == "author_requested_or_high_risk_tasks_only"
     assert workflow["execution_policy"]["auto_invoke_worker_b"] is False
     assert workflow["execution_policy"]["auto_invoke_worker_c"] is False
     assert workflow["execution_policy"]["auto_prepare_submission"] is False
