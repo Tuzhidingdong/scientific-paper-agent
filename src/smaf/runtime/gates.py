@@ -1205,6 +1205,10 @@ class GateEvaluatorRegistry:
                 "immutable Figure record gate requires the active workflow Change Request ID"
             )
         event_root = self.project_root / "data" / "registry" / "manuscript_records" / "events"
+        if event_root.is_symlink() or not event_root.is_dir():
+            raise GateEvaluationError(
+                "immutable Figure record gate requires a regular manuscript registration-event directory"
+            )
         for figure_id in figure_ids:
             matches = []
             for event_path in sorted(event_root.glob("EVT-*.json")):
