@@ -324,6 +324,8 @@ def render_review_main() -> int:
                 f"render review is not the current authorized workflow stage; "
                 f"current stage is {stage.get('id') if isinstance(stage, dict) else None!r}"
             )
+        if not args.trigger_basis.strip() or len(args.trigger_basis.strip()) > 2000:
+            raise ValueError("--trigger-basis must contain 1–2000 non-whitespace characters")
         reports = []
         project_root = Path(args.project_root).expanduser().resolve()
         output_root = Path(args.output_dir)
