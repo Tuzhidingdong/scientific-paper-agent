@@ -417,6 +417,36 @@ class WorkflowManager:
 
     def _status_unlocked(self, request_id: str) -> dict[str, Any]:
         state = self._state_unlocked(request_id)
+        worker_execution_events = [
+            event for event in state["events"]
+            if event.get("event_type") == "worker_execution_recorded"
+        ]
+        worker_usage: dict[str, Any] = {}
+        for field in (
+            "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"
+        ):
+            values = [
+                event["token_usage"].get(field)
+                for event in worker_execution_events
+                if isinstance(event.get("token_usage"), dict)
+                and event["token_usage"].get(field) is not None
+            ]
+            worker_usage[field] = {
+                "total": sum(values) if values else None,
+                "reported_jobs": len(values),
+            }
+        worker_execution_summary = {
+            "jobs": len(worker_execution_events),
+            "states": {
+                execution_state: sum(
+                    1 for event in worker_execution_events
+                    if event.get("execution_state") == execution_state
+                )
+                for execution_state in ("completed", "failed", "cancelled")
+            },
+            "token_usage": worker_usage,
+            "cache_counters_separate_from_input_output": True,
+        }
         return {
             "workflow_run_id": state["record"]["workflow_run_id"],
             "request_id": request_id,
@@ -430,6 +460,7 @@ class WorkflowManager:
             "current_stage": state["current_stage"],
             "stages": state["stage_records"],
             "event_count": len(state["events"]),
+            "worker_execution_summary": worker_execution_summary,
             "record_path": self._record_path(request_id).relative_to(self.project_root).as_posix(),
         }
 
