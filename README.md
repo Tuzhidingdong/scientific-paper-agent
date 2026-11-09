@@ -73,7 +73,8 @@ Install core validation and development tools with python -m pip install -e ".[d
 - smaf-register-data, smaf-data-status and smaf-data-decide — immutable data intake and decision history.
 - smaf-blueprint propose|show|list|status|approve|request-changes — source-linked paper outline, artifact/method/figure mapping and append-only author approval.
 - smaf-inventory — file inventory, SHA-256 and conservative format hints.
-- smaf-audit-submission — existing submission-package mechanical checks.\n- smaf-figure-qc figure.png figure.tif — PNG/TIFF integrity, resolution, column-width and hash audit. A pass still requires visual review.\n- smaf-docx-template [output.docx] — create the GENERAL_BASELINE Word template.\n- smaf-docx-qc manuscript.docx — mechanically audit Word formatting.\n- smaf-insert-figure — insert a QC-passed figure after its first in-text citation.
+- smaf-audit-submission — existing submission-package mechanical checks.
+- smaf-figure-qc figure.png figure.tif — PNG/TIFF integrity, resolution, column-width and hash audit. A pass still requires visual review.\n- smaf-docx-template [output.docx] — create the GENERAL_BASELINE Word template.\n- smaf-docx-qc manuscript.docx — mechanically audit Word formatting.\n- smaf-insert-figure — insert a QC-passed figure after its first in-text citation.
 - smaf-bridge prepare|inspect|complete|collect — low-overhead task/result protocol between Antigravity, OpenCode and Workers.
 
 See docs/project_state_and_dependencies.md for state/dependency operations and docs/runtime_bridge.md for the runtime communication policy.
