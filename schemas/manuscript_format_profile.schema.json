@@ -24,15 +24,24 @@
       "minLength": 1
     },
     "source_url": {
-      "type": "string",
+      "type": [
+        "string",
+        "null"
+      ],
       "format": "uri"
     },
     "source_retrieved_at": {
-      "type": "string",
+      "type": [
+        "string",
+        "null"
+      ],
       "format": "date"
     },
     "article_type": {
-      "type": "string"
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "font_family": {
       "type": "string",
