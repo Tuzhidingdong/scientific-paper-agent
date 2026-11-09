@@ -141,7 +141,8 @@
       ],
       "properties": {
         "analyse_supplied_results": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Legacy compatibility field. Means only reading and interpreting research results already completed by the author; it does not authorise SMAF to execute new analyses."
         },
         "conduct_literature_review": {
           "type": "boolean"
