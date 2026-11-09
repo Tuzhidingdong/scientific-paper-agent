@@ -645,7 +645,7 @@ def _bind_structured_figure_policy(project: Path, record: dict, *, tamper_policy
         "assigned_by": "smaf.figure_semantic_registry",
         "host": "test-host",
     }
-    semantic_bytes = (json.dumps(semantic_record, ensure_ascii=False, sort_keys=True, indent=2) + "\\n").encode("utf-8")
+    semantic_bytes = (json.dumps(semantic_record, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
     semantic_path.write_bytes(semantic_bytes)
     record["semantic_assignments"] = [{
         "entity_id": entity_id,
