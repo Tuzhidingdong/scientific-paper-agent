@@ -229,12 +229,17 @@ def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]
                 raise ValueError(f"FIGURE_QC_GATE: effective policy bytes do not match {qc_relative}")
             try:
                 policy_record = json.loads(policy_file.read_text(encoding="utf-8"))
-                from smaf.figures.policy import _validate, effective_figure_policy_digest
+                from smaf.figures.policy import (
+                    _validate,
+                    effective_figure_policy_digest,
+                    verify_effective_figure_policy_sources,
+                )
                 _validate(
                     policy_record,
                     "effective_figure_policy.schema.json",
                     "effective figure policy",
                 )
+                verify_effective_figure_policy_sources(project_root, policy_record)
             except Exception as exc:
                 raise ValueError(f"FIGURE_QC_GATE: cannot validate effective policy record: {exc}") from exc
             if (
