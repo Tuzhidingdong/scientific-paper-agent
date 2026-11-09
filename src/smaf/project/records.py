@@ -1386,7 +1386,7 @@ def main() -> int:
         description="Register immutable SMAF claim/evidence records against canonical schemas."
     )
     parser.add_argument("--project-root", required=True, type=Path)
-    parser.add_argument("--change-request-id", required=True)
+    parser.add_argument("--change-request-id")
     sub = parser.add_subparsers(dest="record_type", required=True)
     for record_type in RECORDS:
         if record_type in {"passage", "review"}:
@@ -1396,9 +1396,31 @@ def main() -> int:
     passage_command = sub.add_parser("register-passages")
     passage_command.add_argument("--content-package", required=True, type=Path)
     passage_command.add_argument("--docx", required=True, type=Path)
+    verify_command = sub.add_parser("verify")
+    verify_command.add_argument("--all", action="store_true", help="verify every dependency-graph node with a manuscript record")
+    verify_command.add_argument("--node-id", action="append", default=[], help="verify a specific record and its dependency scope; repeatable")
     args = parser.parse_args()
     try:
-        if args.record_type == "register-passages":
+        if args.record_type == "verify":
+            if args.all and args.node_id:
+                raise ManuscriptRecordError("verify accepts either --all or --node-id, not both")
+            if not args.all and not args.node_id:
+                raise ManuscriptRecordError("verify requires --all or at least one --node-id")
+            graph = DependencyGraph(args.project_root)
+            node_records = {item["node_id"]: item for item in graph.list_nodes()}
+            relevant_ids = set(node_records) if args.all else set(args.node_id)
+            unknown_ids = sorted(relevant_ids - set(node_records))
+            if unknown_ids:
+                raise ManuscriptRecordError(f"verify references unknown dependency nodes: {unknown_ids}")
+            result = verify_registered_manuscript_records(
+                args.project_root,
+                node_records=node_records,
+                relevant_node_ids=relevant_ids,
+                active_edges=graph.list_edges(),
+            )
+        elif not args.change_request_id:
+            raise ManuscriptRecordError("register commands require --change-request-id")
+        elif args.record_type == "register-passages":
             result = register_passages_from_manuscript(
                 args.project_root, args.content_package, args.docx,
                 change_request_id=args.change_request_id,
