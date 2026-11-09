@@ -1,4 +1,4 @@
-registry_version: "1.1"
+registry_version: "1.2"
 authority: design_time_static
 change_policy: human_maintained_only
 agent_can_create_or_skip_stages: false
@@ -198,13 +198,14 @@ workflows:
         actor: python
         mode: deterministic
         required: true
-        gate: author_supplied_caption_claims_and_policy_selected_outputs_are_registered_and_reverified
+        gate: immutable_figure_record_registration
     current_route:
       - blueprint_gate
       - worker_a_scientific_figure_or_table_work
       - legacy_matplotlib_export_and_qc
       - runtime_bridge_delivery_gate
       - author_visual_and_scientific_review
+      - immutable_figure_record_registration
     target_route:
       - blueprint_gate
       - worker_a_structured_scientific_decision
