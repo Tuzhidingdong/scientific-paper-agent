@@ -768,7 +768,9 @@ def build_usage_report(
                 "issue": "workflow event directory is a symbolic link",
             })
             continue
-        for event in manager._load_events_unlocked(current_request_id):
+        with manager._locked(current_request_id):
+            request_events = manager._load_events_unlocked(current_request_id)
+        for event in request_events:
             if event.get("event_type") != "worker_execution_recorded":
                 continue
             if worker_role is not None and event.get("worker_role") != worker_role:
@@ -790,20 +792,70 @@ def build_usage_report(
                     raise DispatchPreviewError("execution receipt SHA-256 differs from workflow event")
                 receipt = json.loads(receipt_bytes)
                 _validate_with_schema(root, "worker_manager_execution_receipt.schema.json", receipt)
+                _validate_with_schema(root, "workflow_event.schema.json", event)
+
+                expected_receipt_relative = (
+                    "tasks/worker_manager/execution_receipts/"
+                    f"{receipt['plan_id']}.json"
+                )
+                if relative != expected_receipt_relative:
+                    raise DispatchPreviewError("workflow event receipt path does not match its dispatch plan")
+
+                plan, plan_relative, plan_digest = _load_dispatch_plan(root, receipt["plan_id"])
+                if (
+                    plan_relative != receipt["plan_relative_path"]
+                    or plan_digest != receipt["plan_sha256"]
+                    or plan.get("request_id") != receipt["request_id"]
+                    or plan.get("workflow_run_id") != receipt["workflow_run_id"]
+                    or plan.get("handoff_id") != receipt["handoff_id"]
+                    or plan.get("worker_role") != receipt["worker_role"]
+                    or plan.get("model_selection", {}).get("selected_model_id") != receipt["model_id"]
+                    or plan.get("stage_id") != event.get("stage_id")
+                ):
+                    raise DispatchPreviewError("execution receipt differs from its immutable dispatch plan")
+
+                authorization_path = _safe_project_file(
+                    root, receipt["authorization_relative_path"]
+                )
+                authorization_bytes = authorization_path.read_bytes()
+                if _hash(authorization_bytes) != receipt["authorization_sha256"]:
+                    raise DispatchPreviewError("author-authorization receipt SHA-256 mismatch")
+                authorization = json.loads(authorization_bytes)
+                _validate_with_schema(root, "worker_manager_authorization.schema.json", authorization)
+                if (
+                    authorization.get("authorization_id") != receipt["authorization_id"]
+                    or authorization.get("plan_id") != receipt["plan_id"]
+                    or authorization.get("plan_relative_path") != receipt["plan_relative_path"]
+                    or authorization.get("plan_sha256") != receipt["plan_sha256"]
+                    or authorization.get("decision") != "approve"
+                    or authorization.get("approved_by") != "author"
+                ):
+                    raise DispatchPreviewError("execution receipt differs from its author-authorization receipt")
+
                 correlations = {
                     "receipt_id": receipt_id,
                     "request_id": current_request_id,
-                    "plan_id": event.get("plan_id"),
-                    "handoff_id": event.get("handoff_id"),
-                    "worker_role": event.get("worker_role"),
-                    "model_id": event.get("model_id"),
-                    "job_id": event.get("job_id"),
-                    "session_id": event.get("session_id"),
-                    "state": event.get("execution_state"),
-                    "token_usage": event.get("token_usage"),
+                    "plan_id": receipt["plan_id"],
+                    "plan_sha256": receipt["plan_sha256"],
+                    "authorization_id": receipt["authorization_id"],
+                    "authorization_sha256": receipt["authorization_sha256"],
+                    "handoff_id": receipt["handoff_id"],
+                    "worker_role": receipt["worker_role"],
+                    "model_id": receipt["model_id"],
+                    "job_id": receipt["job_id"],
+                    "session_id": receipt["session_id"],
+                    "execution_state": receipt["state"],
+                    "token_usage": receipt["token_usage"],
                 }
-                if any(receipt.get(key) != value for key, value in correlations.items()):
+                if any(event.get(key) != value for key, value in correlations.items()):
                     raise DispatchPreviewError("workflow event metadata differs from its immutable receipt")
+
+                if receipt["handoff_result_relative_path"] is not None:
+                    result_path = _safe_project_file(
+                        root, receipt["handoff_result_relative_path"]
+                    )
+                    if _hash(result_path.read_bytes()) != receipt["handoff_result_sha256"]:
+                        raise DispatchPreviewError("Bridge result SHA-256 differs from execution receipt")
                 seen_receipts.add(receipt_id)
             except (OSError, ValueError, KeyError, json.JSONDecodeError, jsonschema.ValidationError) as exc:
                 integrity_issues.append({
