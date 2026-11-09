@@ -1005,6 +1005,55 @@ def verify_registered_manuscript_records(
                     raise ManuscriptRecordError(
                         f"figure QC report output hash/size differs from immutable Figure record ({fmt}): {node_id}"
                     )
+            if record.get("figure_spec", {}).get("schema_version") == "1.0":
+                from smaf.figures.policy import _validate, effective_figure_policy_digest, figure_policy_baseline_path
+                spec_source = record.get("figure_spec_source")
+                effective_policy = record.get("effective_policy")
+                if not isinstance(spec_source, dict) or not isinstance(effective_policy, dict):
+                    raise ManuscriptRecordError(
+                        f"structured Figure record lacks its immutable FigureSpec/effective-policy files: {node_id}"
+                    )
+                _verify_project_file(root, spec_source, label=f"figure {node_id} FigureSpec source")
+                spec_path = root / spec_source["relative_path"]
+                try:
+                    spec_file_value = json.loads(spec_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    raise ManuscriptRecordError(f"structured FigureSpec source is unreadable: {node_id}") from exc
+                if spec_file_value != record["figure_spec"]:
+                    raise ManuscriptRecordError(
+                        f"structured FigureSpec file does not match the immutable Figure record: {node_id}"
+                    )
+                policy_file_record = effective_policy.get("record")
+                policy_id = effective_policy.get("policy_id")
+                if not isinstance(policy_file_record, dict) or not isinstance(policy_id, str):
+                    raise ManuscriptRecordError(f"structured Figure record has invalid effective policy metadata: {node_id}")
+                _verify_project_file(root, policy_file_record, label=f"figure {node_id} effective policy")
+                policy_path = root / policy_file_record["relative_path"]
+                try:
+                    policy_record = json.loads(policy_path.read_text(encoding="utf-8"))
+                    _validate(
+                        policy_record,
+                        "effective_figure_policy.schema.json",
+                        "effective figure policy",
+                    )
+                except Exception as exc:
+                    raise ManuscriptRecordError(f"structured Figure effective policy is invalid: {node_id}: {exc}") from exc
+                baseline_path = figure_policy_baseline_path()
+                if (
+                    policy_record.get("policy_id") != policy_id
+                    or policy_id != f"FPOL-{effective_figure_policy_digest(policy_record)[:16]}"
+                    or policy_record.get("figure_id") != record["figure_id"]
+                    or policy_record.get("canonical_input_hashes", {}).get("figure_spec_sha256")
+                    != spec_source["sha256"]
+                    or policy_record.get("canonical_input_hashes", {}).get("baseline_sha256")
+                    != _sha256(baseline_path)
+                    or qc.get("effective_policy_id") != policy_id
+                    or qc.get("effective_policy_path") != policy_file_record["relative_path"]
+                    or qc.get("effective_policy_sha256") != policy_file_record["sha256"]
+                ):
+                    raise ManuscriptRecordError(
+                        f"FigureSpec, effective policy, canonical baseline and QC report are not consistently bound: {node_id}"
+                    )
         if record_type == "figure" and active_edges is not None:
             declared_claims = set(record["claim_ids"])
             linked_claims = {
