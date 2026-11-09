@@ -21,6 +21,10 @@ def test_new_project_can_start_without_any_research_materials() -> None:
     assert manifest["research_materials"] == []
     assert manifest["project_status"] == "active"
     assert manifest["submission_requires_explicit_author_approval"] is True
+    assert manifest["scope"]["read_and_interpret_author_supplied_results"] is True
+    assert manifest["scope"]["autonomous_new_data_analysis"] is False
+    assert manifest["scope"]["generate_or_modify_figures"] is False
+    assert manifest["literature_registry"]["cache_policy"] == "metadata_and_links_only"
 
 
 def test_change_request_template_is_valid_and_incremental_by_default() -> None:
