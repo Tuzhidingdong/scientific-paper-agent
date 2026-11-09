@@ -265,6 +265,47 @@ def test_export_report_binds_all_four_output_files_to_hashes(monkeypatch, tmp_pa
 
 
 
+def test_export_uses_raster_dpi_from_effective_policy(monkeypatch, tmp_path: Path):
+    script = tmp_path / "plot.py"
+    script.write_text("# test plotting source\\n", encoding="utf-8")
+    monkeypatch.setattr(quality, "validate_figure", lambda *args, **kwargs: [])
+    monkeypatch.setattr(
+        quality,
+        "audit_pdf_fonts",
+        lambda _: {"status": "PASS", "tool": "pdffonts", "reason": "fixture", "fonts": [{
+            "name": "ABCDEF+Arial",
+            "type": "TrueType",
+            "embedded": True,
+            "is_arial": True,
+            "is_truetype": True,
+        }]},
+    )
+    fig, _ = plt.subplots(figsize=(40 / 25.4, 30 / 25.4), facecolor="white")
+    stem = tmp_path / "Figure_policy_dpi"
+    try:
+        report = quality.export_figure(
+            fig,
+            stem,
+            "one_third",
+            metadata={
+                "source_artifact_ids": ["ART-test-policy-dpi"],
+                "source_hashes": ["d" * 64],
+                "figure_spec": {"figure_id": "FIG-policy-dpi"},
+                "source_script": str(script),
+                "effective_policy_values": {
+                    "raster_dpi": 1200,
+                    "output_formats": list(quality.OUTPUT_FORMATS),
+                },
+            },
+        )
+    finally:
+        plt.close(fig)
+
+    assert report["raster_dpi"] == 1200
+    with quality.Image.open(stem.with_suffix(".tif")) as image_file:
+        assert image_file.info["dpi"][0] >= 1190
+
+
 def test_export_report_is_incomplete_when_pdf_font_checker_is_missing(monkeypatch, tmp_path: Path):
     script = tmp_path / "plot.py"
     script.write_text("# test plotting source\n", encoding="utf-8")
