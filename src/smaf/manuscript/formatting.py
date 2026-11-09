@@ -359,7 +359,7 @@ def audit_document(path: str | Path) -> dict[str, Any]:
         if (font, actual_size, colour) != (FONT, size, "000000"):
             style_ok = False
             style_errors.append(f"{name}: expected {FONT}/{size} pt/black")
-        expected_line_spacing = SINGLE if name in SINGLE_SPACED_STYLES or name == "SMAF Figure Image" else DOUBLE
+        expected_line_spacing = SINGLE if name in SINGLE_SPACED_STYLES or name in {"SMAF Figure Image", "SMAF Table Text"} else DOUBLE
         if fmt.line_spacing != expected_line_spacing or fmt.alignment != align:
             style_ok = False
             style_errors.append(f"{name}: incorrect line spacing or alignment")
@@ -425,7 +425,7 @@ def audit_document(path: str | Path) -> dict[str, Any]:
             if size is not None and abs(size - expected_size) > 0.01:
                 content_errors.append(f"font size {size}: {run.text[:25]}")
         line = para.paragraph_format.line_spacing or para.style.paragraph_format.line_spacing
-        expected_line_spacing = SINGLE if name in SINGLE_SPACED_STYLES or name == "SMAF Figure Image" else DOUBLE
+        expected_line_spacing = SINGLE if name in SINGLE_SPACED_STYLES or name in {"SMAF Figure Image", "SMAF Table Text"} else DOUBLE
         if line != expected_line_spacing:
             content_errors.append(f"line spacing {line}: {para.text[:30]} ({name})")
     add("All manuscript text is approved, black and correctly sized", not content_errors,
