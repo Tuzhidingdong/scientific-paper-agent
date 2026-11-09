@@ -621,7 +621,7 @@ def test_execution_receipt_is_indexed_and_usage_report_verifies_its_hash(
 
     status = WorkflowManager(root).status(request_id)
     assert status["worker_execution_summary"]["jobs"] == 1
-    assert status["worker_execution_summary"]["states"] == {
+    assert status["worker_execution_summary"]["host_execution_states"] == {
         "completed": 1, "failed": 0, "cancelled": 0
     }
     assert status["current_stage"]["status"] == "in_progress"
@@ -632,6 +632,14 @@ def test_execution_receipt_is_indexed_and_usage_report_verifies_its_hash(
         json.loads((schema_root / "worker_manager_usage_report.schema.json").read_text(encoding="utf-8")),
     )
     assert report["jobs"] == 1
+    assert report["host_execution_states"] == {
+        "completed": 1, "failed": 0, "cancelled": 0
+    }
+    assert report["bridge_result_outcomes"] == {
+        "completed": 1, "blocked": 0, "failed": 0, "not_written": 0
+    }
+    assert report["execution_records"][0]["host_execution_state"] == "completed"
+    assert report["execution_records"][0]["bridge_result_status"] == "completed"
     assert report["token_usage"]["input_tokens"] == 1500
     assert report["token_usage"]["output_tokens"] == 450
     assert report["token_usage"]["input_output_total"] == 1950
