@@ -13,6 +13,7 @@ from docx.shared import RGBColor
 from smaf.manuscript.formatting import (
     audit_document,
     create_template,
+    format_table,
     insert_figure_after_first_citation,
 )
 
