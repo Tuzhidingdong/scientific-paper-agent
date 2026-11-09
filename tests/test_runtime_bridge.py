@@ -127,9 +127,9 @@ class SMAFBridge(_SMAFBridge):
                         job_id=f"job-test-{handoff_id}",
                         session_id=f"ses-test-{handoff_id}",
                         model_id=model_id,
-                        state=(
-                            "completed" if result["status"] == "completed" else "failed"
-                        ),
+                        # The test fixture simulates a host job that ended normally;
+                        # the Bridge result may still be blocked/failed as a task outcome.
+                        state="completed",
                         started_at=packet["created_at"],
                         finished_at=result.get("completed_at") or packet["created_at"],
                         result_summary="Test fixture: host Worker Manager execution completed.",
@@ -663,6 +663,36 @@ def test_protocol_12_worker_collect_returns_verified_execution_receipt(
     assert verification["worker_execution_receipt"]["model_id"] == "opencode-go/test-model"
     assert verification["worker_execution_receipt"]["token_usage"]["input_tokens"] == 100
     assert verification["ready_for_antigravity_integration"] is True
+
+
+def test_worker_job_can_complete_normally_while_bridge_outcome_is_blocked(
+    tmp_path: Path,
+) -> None:
+    root, request_id = _project(tmp_path)
+    bridge = SMAFBridge(root)
+    _advance_to_handoff_stage(root, request_id, target="worker_a", lane="model_worker")
+    handoff = bridge.prepare(
+        request_id=request_id,
+        target="worker_a",
+        objective="Return a structured blocked outcome without misreporting host job failure.",
+    )
+    bridge.complete(
+        handoff_id=handoff["handoff_id"],
+        status="blocked",
+        summary="The supplied evidence is insufficient; author input is required.",
+        model_name="opencode-go/test-model",
+        input_tokens=140,
+        output_tokens=35,
+    )
+
+    collected = bridge.collect(handoff["handoff_id"])
+    verification = collected["verification"]
+    assert collected["status"] == "blocked"
+    assert verification["worker_manager_execution_verified"] is True
+    assert verification["worker_execution_receipt"]["state"] == "completed"
+    assert verification["worker_execution_receipt"]["token_usage"]["input_tokens"] == 140
+    assert verification["ready_for_antigravity_integration"] is False
+    assert verification["workflow_status"] == "blocked"
 
 
 def test_prepare_rejects_large_brief_and_outside_project_input(tmp_path: Path) -> None:
