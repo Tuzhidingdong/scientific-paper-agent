@@ -264,6 +264,15 @@ def _figure_record_fixture(tmp_path: Path, *, tamper_qc_output_hash: bool = Fals
         "tif": add_file("figure.tif", "TIFF-placeholder"),
         "png": add_file("figure.png", "PNG-placeholder"),
     }
+    from PIL import Image
+    png_path = files_root / "figure.png"
+    Image.new("RGB", (120, 80), "white").save(png_path)
+    png_bytes = png_path.read_bytes()
+    outputs["png"] = {
+        "relative_path": png_path.relative_to(project).as_posix(),
+        "sha256": hashlib.sha256(png_bytes).hexdigest(),
+        "size_bytes": len(png_bytes),
+    }
     qc_content = {
         "status": "PASS_WITH_VISUAL_REVIEW",
         "source_artifact_ids": [artifact["artifact_id"]],
@@ -331,6 +340,59 @@ def _refresh_figure_registration_event_hash(project: Path, figure_id: str) -> No
             event_path.write_text(json.dumps(event, ensure_ascii=False, indent=2), encoding="utf-8")
             matches.append(event_path)
     assert len(matches) == 1
+
+
+def test_docx_figure_binding_matches_figure_record_caption_and_embedded_image(tmp_path: Path):
+    from docx import Document
+    from smaf.project.records import _verify_docx_figure_bindings
+
+    project, _, record, _ = _figure_record_fixture(tmp_path)
+    docx_path = project / "manuscript.docx"
+    document = Document()
+    document.add_paragraph("The result is shown in Figure 1.")
+    image_path = project / record["outputs"]["png"]["relative_path"]
+    document.add_paragraph().add_run().add_picture(str(image_path))
+    document.add_paragraph(record["caption"])
+    document.save(docx_path)
+
+    result = _verify_docx_figure_bindings(
+        project, docx_path, {record["figure_id"]}
+    )
+    assert result["figure_binding_count"] == 1
+    assert result["verified_figure_bindings"][0]["figure_id"] == record["figure_id"]
+    assert result["figure_media_hashes_verified"] is True
+    assert result["figure_captions_verified"] is True
+
+
+def test_docx_figure_binding_rejects_caption_or_embedded_image_mismatch(tmp_path: Path):
+    from docx import Document
+    from PIL import Image
+    from smaf.project.records import _verify_docx_figure_bindings
+
+    project, _, record, _ = _figure_record_fixture(tmp_path)
+    expected_image = project / record["outputs"]["png"]["relative_path"]
+    wrong_image = project / "figures" / "wrong.png"
+    Image.new("RGB", (120, 80), "black").save(wrong_image)
+
+    wrong_image_docx = project / "wrong_image.docx"
+    document = Document()
+    document.add_paragraph().add_run().add_picture(str(wrong_image))
+    document.add_paragraph(record["caption"])
+    document.save(wrong_image_docx)
+    with pytest.raises(ManuscriptRecordError, match="embedded DOCX image bytes differ"):
+        _verify_docx_figure_bindings(
+            project, wrong_image_docx, {record["figure_id"]}
+        )
+
+    wrong_caption_docx = project / "wrong_caption.docx"
+    document = Document()
+    document.add_paragraph().add_run().add_picture(str(expected_image))
+    document.add_paragraph("Figure 1. Different scientific caption.")
+    document.save(wrong_caption_docx)
+    with pytest.raises(ManuscriptRecordError, match="caption differs from immutable FigureRecord"):
+        _verify_docx_figure_bindings(
+            project, wrong_caption_docx, {record["figure_id"]}
+        )
 
 
 def test_figure_record_binds_script_exports_qc_and_claims(tmp_path: Path):
