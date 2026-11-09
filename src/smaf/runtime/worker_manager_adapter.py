@@ -22,6 +22,7 @@ ROLES = {"worker_a", "worker_b", "worker_c"}
 STRATEGIES = {"new", "reuse", "fork"}
 SHA256 = re.compile(r"^[a-f0-9]{64}$")
 SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+REQUEST_ID_PATTERN = re.compile(r"^CR-[A-Za-z0-9._-]+$")
 
 
 class DispatchPreviewError(ValueError):
@@ -774,7 +775,7 @@ def build_usage_report(
         raise NotADirectoryError(root)
     manager = WorkflowManager(root)
     if request_id is not None and (
-        not isinstance(request_id, str) or not SAFE_ID.fullmatch(request_id)
+        not isinstance(request_id, str) or not REQUEST_ID_PATTERN.fullmatch(request_id)
     ):
         raise ValueError(f"invalid Change Request ID: {request_id!r}")
     if worker_role is not None and worker_role not in ROLES:
@@ -784,12 +785,14 @@ def build_usage_report(
             raise ValueError("model_id filter must be a non-empty string")
         model_id = model_id.strip()
 
+    if manager.events_root.is_symlink():
+        raise DispatchPreviewError("workflow events root must not be a symbolic link")
     if request_id is not None:
         request_ids = [request_id]
-    elif manager.events_root.is_dir() and not manager.events_root.is_symlink():
+    elif manager.events_root.is_dir():
         request_ids = sorted(
             path.name for path in manager.events_root.iterdir()
-            if path.is_dir() and not path.is_symlink() and SAFE_ID.fullmatch(path.name)
+            if REQUEST_ID_PATTERN.fullmatch(path.name)
         )
     else:
         request_ids = []
@@ -805,8 +808,15 @@ def build_usage_report(
                 "issue": "workflow event directory is a symbolic link",
             })
             continue
-        with manager._locked(current_request_id):
-            request_events = manager._load_events_unlocked(current_request_id)
+        try:
+            with manager._locked(current_request_id):
+                request_events = manager._load_events_unlocked(current_request_id)
+        except (OSError, ValueError) as exc:
+            integrity_issues.append({
+                "request_id": current_request_id,
+                "issue": f"workflow event log cannot be read: {exc}",
+            })
+            continue
         for event in request_events:
             if event.get("event_type") != "worker_execution_recorded":
                 continue
