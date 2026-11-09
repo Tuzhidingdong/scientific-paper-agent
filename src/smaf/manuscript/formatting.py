@@ -304,6 +304,16 @@ def format_table(table: Any) -> Any:
     return table
 
 
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+
 def audit_document(path: str | Path) -> dict[str, Any]:
     """Mechanically audit a DOCX; visual and scientific review remain separate."""
     checks: list[dict[str, str]] = []
@@ -580,23 +590,25 @@ def insert_figure_after_first_citation(
         raise FileExistsError(f"Refusing to overwrite {target}. Choose a new output path.")
 
     report = json.loads(report_path.read_text(encoding="utf-8"))
-    if report.get("schema_version") != "1.0":
-        raise ValueError("Figure insertion blocked: unsupported or missing figure QC report schema_version.")
+    if not isinstance(report, dict) or report.get("schema_version") != "1.0":
+        raise ValueError("Figure insertion blocked: unsupported or malformed figure QC report.")
     if report.get("status") != "PASS_WITH_VISUAL_REVIEW":
         raise ValueError("Figure insertion blocked: the companion figure QC report is not PASS_WITH_VISUAL_REVIEW.")
-    summary = report.get("summary", {})
-    if summary.get("failed") != 0:
-        raise ValueError("Figure insertion blocked: the companion figure QC report contains failed checks.")
-    reported_files = report.get("files", {})
-    metadata = report.get("metadata", {})
+    summary = report.get("summary")
+    reported_files = report.get("files")
+    metadata = report.get("metadata")
+    if not isinstance(summary, dict) or summary.get("failed") != 0:
+        raise ValueError("Figure insertion blocked: the companion figure QC report contains failed or malformed checks.")
+    if not isinstance(reported_files, dict) or not isinstance(metadata, dict):
+        raise ValueError("Figure insertion blocked: the companion figure QC report has malformed file metadata.")
     matching_export = False
     for key in ("png", "tif"):
         value = reported_files.get(key)
-        record = metadata.get(key, {})
-        if value and Path(value).expanduser().resolve() == image:
-            if not isinstance(record.get("sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", record["sha256"]):
+        record = metadata.get(key)
+        if value and isinstance(value, str) and Path(value).expanduser().resolve() == image:
+            if not isinstance(record, dict) or not isinstance(record.get("sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", record["sha256"]):
                 raise ValueError(f"Figure insertion blocked: QC report has no valid SHA-256 for its {key.upper()} export.")
-            digest = hashlib.sha256(image.read_bytes()).hexdigest()
+            digest = _sha256_file(image)
             if digest != record["sha256"]:
                 raise ValueError(f"Figure insertion blocked: selected {key.upper()} export does not match the QC report SHA-256.")
             matching_export = True
