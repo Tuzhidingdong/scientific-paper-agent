@@ -518,12 +518,12 @@ def audit_document(path: str | Path) -> dict[str, Any]:
             table_errors.append(f"table {table_index}: missing immediately preceding table caption")
         else:
             caption = body_items[body_index - 1]
-            match = re.match(r"Table\\s+(\\d+)\\.", caption.text.strip(), re.IGNORECASE)
+            match = re.match(r"Table\s+(\d+)\.", caption.text.strip(), re.IGNORECASE)
             if caption.style.name != "SMAF Table Caption" or not match:
                 table_errors.append(f"table {table_index}: preceding paragraph must be a 'Table N.' caption using SMAF Table Caption")
             else:
                 number = int(match.group(1))
-                citation = re.compile(rf"\\b(?:Table|Tables)\\s*{number}\\b", re.IGNORECASE)
+                citation = re.compile(rf"\b(?:Table|Tables)\s*{number}\b", re.IGNORECASE)
                 earlier_paragraphs = [item for item in body_items[:body_index - 1] if isinstance(item, Paragraph)]
                 if not any(citation.search(item.text) for item in earlier_paragraphs):
                     table_errors.append(f"table {table_index}: Table {number} has no preceding in-text citation")
