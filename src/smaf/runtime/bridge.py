@@ -809,16 +809,16 @@ def _validate_manuscript_content_outputs(
                 raise PermissionError(
                     f"DOCX_TYPOGRAPHY_GATE: {item['relative_path']} failed the existing figure/table baseline: {details}"
                 )
-            formatting_report = audit_document(path, document_class, requested_components)
-            if formatting_report.get("status") == "FAIL":
-                details = "; ".join(
-                    f"{check['check']}: {check['detail']}"
-                    for check in formatting_report.get("checks", [])
-                    if check.get("status") == "FAIL"
-                )
-                raise PermissionError(
-                    f"DOCX_FORMAT_GATE: {item['relative_path']} failed its document-class layout QC: {details}"
-                )
+        formatting_report = audit_document(path, document_class, requested_components)
+        if formatting_report.get("status") != "PASS_WITH_VISUAL_REVIEW":
+            details = "; ".join(
+                f"{check['check']}: {check['detail']}"
+                for check in formatting_report.get("checks", [])
+                if check.get("status") == "FAIL"
+            )
+            raise PermissionError(
+                f"DOCX_FORMAT_GATE: {item['relative_path']} failed its document-class layout QC: {details}"
+            )
         verified.append(item["relative_path"])
     return verified
 
