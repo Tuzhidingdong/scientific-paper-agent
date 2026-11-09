@@ -242,6 +242,17 @@ Prepare the task contract with the appropriate target. For example:
 
 The default lane is model_worker. Antigravity passes the project-relative handoff path and concise instruction to the existing Worker Manager using its configured start/wait mechanism. Do not duplicate its job database or repeatedly poll status.
 
+For Worker Manager calls, use the explicit audit adapter described in [Worker Manager Dispatch and Execution Receipts](worker_manager_dispatch.md):
+
+1. Capture the active model list from opencode_go_inspect into the schema-validated, project-local model inventory.
+2. Run smaf-worker-manager-plan preview and show the project, task, Worker role, exact model, session strategy and handoff to the author. Preview never starts a job.
+3. Obtain explicit author approval and write the immutable authorization receipt with smaf-worker-manager-plan authorize.
+4. Let the existing host Worker Manager start and wait for the approved job; SMAF does not start or poll it.
+5. After wait_result returns, record the host-reported terminal metadata with smaf-worker-manager-plan record-result **before** smaf-bridge collect. This ordering preserves the active handoff binding.
+6. Collect the Bridge result normally. A completed host job must have a matching completed Bridge result. Failed/cancelled jobs may still receive an execution receipt with null Bridge-result references if the Worker terminated before writing a result.
+
+Never fabricate a token counter or replace the model/session approved in the immutable dispatch plan.
+
 For writing task types (`draft_section`, `revise_section`, `update_figure_table`, `update_claims` and `integrate_changes`), the bridge requires the newest manuscript blueprint to have explicit author approval. Each Blueprint record contains a byte-level ART snapshot: source ART IDs, relative paths, sizes, SHA-256 values, custody/source classes, author-selected status, and hashes of the ART registry JSON records. Approval, worker dispatch and result collection revalidate the actual source files and ART records; unchanged ART IDs alone are insufficient. Direct manuscript package integration and direct Figure/Passage/Reference registration apply the same gate. The packet pins the approved blueprint ID/version, and collection rejects a different or stale approval. A newer proposal suspends the old approval. Planning tasks of type `manuscript_blueprint` are not gated because they must create the proposal before any prose-writing task.
 
 Worker A reads the contract and returns:
