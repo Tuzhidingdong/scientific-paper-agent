@@ -273,9 +273,44 @@ components:
     owns: [figure_spec_contract_validation, verified_journal_constraint_intersection, immutable_effective_figure_policy_snapshots, selected_artifact_source_identity_checks]
     must_not: [invent_journal_requirements, accept_unverified_journal_overrides, choose_scientific_plot_semantics, render_or_compose_figure_artwork]
     note: >-
-      The resolver and immutable policy snapshot are implemented. The structured
-      Panel Renderer, Figure Composer and complete policy-ID propagation are not
-      yet implemented; the legacy Matplotlib route remains the supported route.
+      The resolver and immutable policy snapshot are implemented. A bounded
+      Panel Renderer, fixed-grid Figure Composer and append-only semantic colour
+      registry are now implemented and exposed through a runner that exports via
+      the audited QC path. End-to-end execution and policy/file registration
+      regression tests still require CI verification; unsupported plot families
+      remain explicitly outside the renderer contract.
+  - id: figure_panel_renderer
+    layer: deterministic_execution
+    type: deterministic_renderer_and_validator
+    sources: [src/smaf/figures/renderer.py, src/smaf/figures/semantics.py, schemas/figure_spec.schema.json, schemas/panel_spec.schema.json, tests/test_figure_renderer.py]
+    status: partial
+    owner: python
+    decision_authority: deterministic_code
+    owns: [registered_csv_tsv_numeric_field_binding, bounded_line_scatter_bar_errorbar_heatmap_contour_and_image_renderers, source_byte_revalidation, project_wide_entity_colour_assignment]
+    must_not: [execute_worker_plotting_code, invent_missing_data_or_aggregate_duplicate_categories, choose_scientific_plot_semantics, accept_agent_authored_coordinates_or_visual_style]
+    note: >-
+      The bounded renderer is implemented for the enumerated plot types. It
+      requires registered, author-selected ART sources and rejects unsupported
+      formats, missing fields, incomplete grids, duplicate bar categories and
+      exhausted semantic palettes.
+  - id: figure_composer
+    layer: deterministic_execution
+    type: deterministic_composer
+    sources: [src/smaf/figures/renderer.py, policies/figure_visual_baseline.yaml, schemas/figure_visual_baseline.schema.json, tests/test_figure_renderer.py]
+    status: partial
+    owner: python
+    decision_authority: deterministic_code
+    owns: [fixed_panel_grid_layout, physical_figure_dimensions, shared_legend_and_colourbar, panel_order_and_label_placement, effective_policy_geometry_enforcement]
+    must_not: [accept_agent_supplied_coordinates_or_spacing, shrink_fonts_to_fit, change_scientific_panel_order]
+  - id: figure_semantic_registry
+    layer: contracts_and_policies
+    type: policy_registry
+    sources: [src/smaf/figures/semantics.py, plans/figure_semantics]
+    status: partial
+    owner: python
+    decision_authority: deterministic_code
+    owns: [append_only_project_entity_colour_assignments, concurrent_assignment_serialisation, stable_cross_figure_colour_reuse]
+    must_not: [reassign_existing_entity_colours, silently_reuse_another_entity_colour, invent_new_palette_colours]
   - id: legacy_figure_export_qc
     layer: deterministic_execution
     type: deterministic_renderer_and_validator
