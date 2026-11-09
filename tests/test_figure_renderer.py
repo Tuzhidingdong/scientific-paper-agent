@@ -220,7 +220,7 @@ def test_panel_renderer_renders_grouped_bar_without_implicit_aggregation(tmp_pat
             "series_id": "value-a",
             "label": "Series A",
             "entity_id": "series:A",
-            "x_field": "condition",
+            "x_field": "bar_category",
             "y_field": "value_a",
             "filters": [],
         },
@@ -229,7 +229,7 @@ def test_panel_renderer_renders_grouped_bar_without_implicit_aggregation(tmp_pat
             "series_id": "value-b",
             "label": "Series B",
             "entity_id": "series:B",
-            "x_field": "condition",
+            "x_field": "bar_category",
             "y_field": "value_b",
             "filters": [],
         },
@@ -277,7 +277,6 @@ def test_panel_renderer_renders_heatmap_with_shared_colourbar(tmp_path: Path) ->
 def test_renderer_rejects_source_bytes_changed_after_blueprint_approval(tmp_path: Path) -> None:
     root, artifact, source_script = _project_with_render_data(tmp_path)
     spec_path, policy = _persist_spec_and_policy(root, _line_spec(artifact["artifact_id"]))
-    snapshot_record = policy  # the approval snapshot remains authoritative in the Blueprint record
     blueprint = BlueprintManager(root).latest()
     artifact_snapshot = next(
         item for item in blueprint["artifact_snapshot"]["artifacts"]
