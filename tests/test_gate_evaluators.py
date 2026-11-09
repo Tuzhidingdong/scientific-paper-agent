@@ -434,6 +434,15 @@ def test_author_review_must_reference_and_acknowledge_rendered_pages_when_render
         )
     report_path.write_bytes(original_report_bytes)
 
+    page_path = root / "manuscript" / "rendered" / "page-0001.png"
+    original_page_bytes = page_path.read_bytes()
+    page_path.write_bytes(original_page_bytes + b"tampered-after-preflight")
+    with pytest.raises(GateEvaluationError, match="rendered page hash/size mismatch"):
+        manager.gate_evaluators.evaluate_manual(
+            stage, evidence, context={"workflow_events": [render_event]}
+        )
+    page_path.write_bytes(original_page_bytes)
+
     not_scheduled = manager.gate_evaluators.evaluate_manual(
         stage,
         dict(evidence, basis="I reviewed the changed scientific content.", evidence_refs=[]),
