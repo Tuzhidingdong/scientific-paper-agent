@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/literature_reference.schema.json",
+  "title": "SMAF Literature Reference Verification Record",
+  "type": "object",
+  "required": [
+    "reference_id",
+    "recorded_at",
+    "supplied_reference",
+    "verification_status",
+    "metadata_sources",
+    "source_access_level",
+    "limitations"
+  ],
+  "properties": {
+    "reference_id": {
+      "type": "string",
+      "pattern": "^LREF-[A-Za-z0-9._-]+$"
+    },
+    "recorded_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "change_request_id": {
+      "type": "string",
+      "pattern": "^CR-[A-Za-z0-9._-]+$"
+    },
+    "supplied_reference": {
+      "type": "object"
+    },
+    "matched_metadata": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "verification_status": {
+      "enum": [
+        "DISCOVERED",
+        "METADATA_VERIFIED",
+        "METADATA_MISMATCH",
+        "FOUND_OPENALEX_ONLY",
+        "UNVERIFIED_NOT_FOUND",
+        "CANDIDATES_FOUND_REQUIRES_EXACT_MATCH",
+        "FULLTEXT_ACCESSED",
+        "PARTIALLY_VERIFIED",
+        "NOT_ACCESSIBLE",
+        "CONFLICTED",
+        "CORRECTED",
+        "RETRACTED"
+      ]
+    },
+    "metadata_sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "provider",
+          "record_id_or_url"
+        ],
+        "properties": {
+          "provider": {
+            "enum": [
+              "Crossref",
+              "OpenAlex",
+              "Publisher",
+              "Repository",
+              "Other"
+            ]
+          },
+          "record_id_or_url": {
+            "type": "string"
+          },
+          "retrieved_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "source_access_level": {
+      "enum": [
+        "full_text",
+        "abstract",
+        "metadata_only",
+        "search_snippet",
+        "author_supplied_copy",
+        "unavailable"
+      ]
+    },
+    "publication_status": {
+      "enum": [
+        "published",
+        "accepted",
+        "preprint",
+        "corrected",
+        "retracted",
+        "expression_of_concern",
+        "unknown"
+      ]
+    },
+    "source_locator": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": [
+            "string",
+            "integer"
+          ]
+        },
+        "section": {
+          "type": "string"
+        },
+        "paragraph_or_heading": {
+          "type": "string"
+        },
+        "figure": {
+          "type": "string"
+        },
+        "table": {
+          "type": "string"
+        },
+        "supporting_information_location": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "discrepancies": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "claim_support_checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "claim_id",
+          "support_type",
+          "assessment"
+        ],
+        "properties": {
+          "claim_id": {
+            "type": "string",
+            "pattern": "^CLM-[A-Za-z0-9._-]+$"
+          },
+          "support_type": {
+            "enum": [
+              "direct",
+              "indirect",
+              "contextual",
+              "contradictory",
+              "not_assessed"
+            ]
+          },
+          "assessment": {
+            "type": "string"
+          },
+          "source_locator": {
+            "type": "object"
+          },
+          "reviewed_by": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}
