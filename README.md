@@ -65,7 +65,7 @@ Study-design-specific requirements (ethics, consent, permits, clinical registrat
 
 ## Executable local commands
 
-Install with python -m pip install -e ".[dev,validation]":
+Install core validation and development tools with python -m pip install -e ".[dev,validation]". For DOCX and figure quality tools, install python -m pip install -e ".[dev,validation,manuscript]":
 
 - smaf-change create|show|list|transition|snapshot — project snapshots and scoped request lifecycle.
 - smaf-dependency add-node|add-edge|remove-edge|mark-current|status — explicit dependency graph.
@@ -73,7 +73,7 @@ Install with python -m pip install -e ".[dev,validation]":
 - smaf-register-data, smaf-data-status and smaf-data-decide — immutable data intake and decision history.
 - smaf-blueprint propose|show|list|status|approve|request-changes — source-linked paper outline, artifact/method/figure mapping and append-only author approval.
 - smaf-inventory — file inventory, SHA-256 and conservative format hints.
-- smaf-audit-submission — existing submission-package mechanical checks.
+- smaf-audit-submission — existing submission-package mechanical checks.\n- smaf-figure-qc figure.png figure.tif — PNG/TIFF integrity, resolution, column-width and hash audit. A pass still requires visual review.\n- smaf-docx-template [output.docx] — create the GENERAL_BASELINE Word template.\n- smaf-docx-qc manuscript.docx — mechanically audit Word formatting.\n- smaf-insert-figure — insert a QC-passed figure after its first in-text citation.
 - smaf-bridge prepare|inspect|complete|collect — low-overhead task/result protocol between Antigravity, OpenCode and Workers.
 
 See docs/project_state_and_dependencies.md for state/dependency operations and docs/runtime_bridge.md for the runtime communication policy.
@@ -98,7 +98,7 @@ External readers remain optional and are not installed automatically. The existe
 - integrations/ — third-party tool and file-format routing registries.
 - src/smaf/project/ — append-only data registry, project snapshots, Change Requests and dependency graph.
 - src/smaf/runtime/ — immutable task/result handoff protocol.
-- src/smaf/ingestion/ — deterministic inventory, SHA-256 cache and optional OpenReadout wrapper.
+- src/smaf/ingestion/ — deterministic inventory, SHA-256 cache and optional OpenReadout wrapper.\n- src/smaf/figures/ — deterministic figure export quality checks.\n- src/smaf/manuscript/ — Word template generation, formatting audit and figure insertion.
 - publisher_guides/ — curated official publisher guidance and journal profiles.
 - templates/ — project, task, data and academic-baseline templates.
 - tests/ — schema, data-registry, project-state, dependency-graph and runtime-bridge tests.
@@ -108,7 +108,7 @@ Research projects, private data and manuscript materials should live in separate
 
 ## Status
 
-SMAF v0.6 implements the append-only data registry, Change Request/snapshot manager, explicit dependency graph and a filesystem runtime handoff protocol with role-aware result validation. Three execution lanes separate deterministic local work, direct OpenCode agent work and Worker A/B/C jobs. The bridge does not launch processes or replace the existing Worker Manager. Manuscript blueprint proposals account for every registered artifact, record proposed methods/figure/story mappings and require an explicit author approval before Worker A writing handoffs. The bridge pins the approved blueprint and rejects dispatch/collection against a missing or changed approval. Scientific dependency inference, automatic recomputation/manuscript reconciliation, complete citation authenticity resolution and platform-specific process invocation remain future work. The framework is not yet a fully autonomous or production-validated end-to-end manuscript system.
+SMAF v0.7 development branch adds the first Evidence & Quality Assurance foundation: deterministic PNG/TIFF figure QC, a versioned general figure standard, registered DOCX/figure CLI entry points and regression coverage for the blueprint status gate. This is a partial upgrade, not a production-validated end-to-end release. SMAF v0.6 implements the append-only data registry, Change Request/snapshot manager, explicit dependency graph and a filesystem runtime handoff protocol with role-aware result validation. Three execution lanes separate deterministic local work, direct OpenCode agent work and Worker A/B/C jobs. The bridge does not launch processes or replace the existing Worker Manager. Manuscript blueprint proposals account for every registered artifact, record proposed methods/figure/story mappings and require an explicit author approval before Worker A writing handoffs. The bridge pins the approved blueprint and rejects dispatch/collection against a missing or changed approval. Scientific dependency inference, automatic recomputation/manuscript reconciliation, complete citation authenticity resolution and platform-specific process invocation remain future work. The framework is not yet a fully autonomous or production-validated end-to-end manuscript system.
 
 ## License
 
