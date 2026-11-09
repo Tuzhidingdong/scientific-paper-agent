@@ -596,7 +596,7 @@ def _bind_structured_figure_policy(project: Path, record: dict, *, tamper_policy
         "status": "RESOLVED",
         "resolution_outcomes": ["RESOLVED"],
         "figure_id": record["figure_id"],
-        "resolved_values": {"width_mm": 89.0},
+        "resolved_values": {"width_mm": 89.0, "categorical_palette": ["#000000"]},
         "source_verification_state": "NOT_REQUIRED",
         "canonical_input_hashes": {
             "baseline_sha256": baseline_hash,
@@ -628,9 +628,39 @@ def _bind_structured_figure_policy(project: Path, record: dict, *, tamper_policy
         "policy_id": policy_record["policy_id"],
         "record": policy_file,
     }
+    entity_id = "fixture:entity"
+    palette = policy_record["resolved_values"]["categorical_palette"]
+    palette_sha256 = hashlib.sha256(
+        json.dumps(palette, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    entity_hash = hashlib.sha256(entity_id.encode("utf-8")).hexdigest()
+    semantic_path = project / "plans" / "figure_semantics" / "entities" / f"{entity_hash}.json"
+    semantic_path.parent.mkdir(parents=True, exist_ok=True)
+    semantic_record = {
+        "schema_version": 1,
+        "entity_id": entity_id,
+        "colour_hex": palette[0],
+        "palette_sha256": palette_sha256,
+        "assigned_at": datetime.now(timezone.utc).isoformat(),
+        "assigned_by": "smaf.figure_semantic_registry",
+        "host": "test-host",
+    }
+    semantic_bytes = (json.dumps(semantic_record, ensure_ascii=False, sort_keys=True, indent=2) + "\\n").encode("utf-8")
+    semantic_path.write_bytes(semantic_bytes)
+    record["semantic_assignments"] = [{
+        "entity_id": entity_id,
+        "colour_hex": palette[0],
+        "palette_sha256": palette_sha256,
+        "relative_path": semantic_path.relative_to(project).as_posix(),
+        "sha256": hashlib.sha256(semantic_bytes).hexdigest(),
+        "size_bytes": len(semantic_bytes),
+    }]
     qc_path = project / record["outputs"]["qc_json"]["relative_path"]
     qc = json.loads(qc_path.read_text(encoding="utf-8"))
     qc["figure_spec"] = figure_spec
+    qc["figure_spec_path"] = spec_source["relative_path"]
+    qc["figure_spec_sha256"] = spec_source["sha256"]
+    qc["semantic_assignments"] = record["semantic_assignments"]
     qc["effective_policy_id"] = policy_record["policy_id"]
     qc["effective_policy_path"] = policy_file["relative_path"]
     qc["effective_policy_sha256"] = policy_file["sha256"]
