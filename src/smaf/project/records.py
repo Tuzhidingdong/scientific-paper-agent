@@ -1006,7 +1006,12 @@ def verify_registered_manuscript_records(
                         f"figure QC report output hash/size differs from immutable Figure record ({fmt}): {node_id}"
                     )
             if record.get("figure_spec", {}).get("schema_version") == "1.0":
-                from smaf.figures.policy import _validate, effective_figure_policy_digest, figure_policy_baseline_path
+                from smaf.figures.policy import (
+                    _validate,
+                    effective_figure_policy_digest,
+                    figure_policy_baseline_path,
+                    verify_effective_figure_policy_sources,
+                )
                 spec_source = record.get("figure_spec_source")
                 effective_policy = record.get("effective_policy")
                 if not isinstance(spec_source, dict) or not isinstance(effective_policy, dict):
@@ -1036,6 +1041,7 @@ def verify_registered_manuscript_records(
                         "effective_figure_policy.schema.json",
                         "effective figure policy",
                     )
+                    verify_effective_figure_policy_sources(root, policy_record)
                 except Exception as exc:
                     raise ManuscriptRecordError(f"structured Figure effective policy is invalid: {node_id}: {exc}") from exc
                 baseline_path = figure_policy_baseline_path()
