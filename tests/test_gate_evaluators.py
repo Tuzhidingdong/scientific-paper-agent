@@ -56,7 +56,7 @@ def _worker_evidence(gate_id: str, reference: dict, outcome: str = "EVIDENCE_REC
 def test_all_workflow_gates_have_one_exact_evaluator_mapping(tmp_path: Path) -> None:
     _, manager = _manager(tmp_path)
     manager.gate_evaluators.validate_workflow_registry(manager.registry["workflows"])
-    assert len(manager.gate_evaluators.registry["gates"]) == 43
+    assert len(manager.gate_evaluators.registry["gates"]) == 44
 
     figure_workflow = next(
         item for item in manager.registry["workflows"] if item["id"] == "figure_table_update"
@@ -270,3 +270,163 @@ def test_workflow_dispatches_machine_gate_to_local_registry_evaluator(tmp_path: 
     assert completed["gate_evaluation"]["evaluator_id"] == "evaluate_data_registry_integrity"
     assert completed["gate_evaluation"]["outcome"] == "PASS"
 
+
+
+
+def _render_review_fixture(root: Path) -> tuple[str, str, str, str]:
+    from smaf.manuscript.rendering import RENDER_GATE_ID
+
+    manuscript = root / "manuscript"
+    manuscript.mkdir(parents=True, exist_ok=True)
+    source = manuscript / "draft.docx"
+    pdf = manuscript / "rendered" / "draft.pdf"
+    page = manuscript / "rendered" / "page-0001.png"
+    report_path = manuscript / "rendered" / "render_review.json"
+    pdf.parent.mkdir(parents=True, exist_ok=True)
+
+    source.write_bytes(b"PK\x03\x04fixture-docx-bytes")
+    pdf.write_bytes(b"%PDF-1.4\nfixture-pdf")
+    page.write_bytes(b"\x89PNG\r\n\x1a\nfixture-page-image")
+    digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+    report = {
+        "schema_version": "1.0",
+        "status": "RENDERED_VISUAL_REVIEW_PENDING",
+        "created_at": "2026-11-09T04:00:00+00:00",
+        "source_document": {
+            "relative_path": "manuscript/draft.docx",
+            "size_bytes": source.stat().st_size,
+            "sha256": digest(source),
+        },
+        "pdf": {
+            "relative_path": "manuscript/rendered/draft.pdf",
+            "size_bytes": pdf.stat().st_size,
+            "sha256": digest(pdf),
+            "page_count": 1,
+        },
+        "rendered_pages": [{
+            "page_number": 1,
+            "relative_path": "manuscript/rendered/page-0001.png",
+            "size_bytes": page.stat().st_size,
+            "sha256": digest(page),
+        }],
+        "render_tools": {
+            "libreoffice": "LibreOffice 25",
+            "pdfinfo": "Poppler 25",
+            "pdftoppm": "Poppler 25",
+            "dpi": 120,
+        },
+        "visual_review": {
+            "status": "PENDING",
+            "automated_visual_verdict": False,
+            "instruction": "Inspect page images manually.",
+        },
+    }
+    report_path.write_text(json.dumps(report), encoding="utf-8")
+    return (
+        "manuscript/draft.docx",
+        "manuscript/rendered/render_review.json",
+        digest(source),
+        digest(report_path),
+    )
+
+
+def test_optional_render_stage_is_conditionally_registered_and_not_required(tmp_path: Path) -> None:
+    _, manager = _manager(tmp_path)
+    workflow = next(
+        item for item in manager.registry["workflows"] if item["id"] == "manuscript_writing"
+    )
+    stages = workflow["stages"]
+    render_index = next(
+        i for i, item in enumerate(stages) if item["id"] == "optional_rendered_page_preflight"
+    )
+    author_index = next(i for i, item in enumerate(stages) if item["id"] == "author_review")
+    stage = stages[render_index]
+    assert stage["required"] is False
+    assert stage["when"] == "rendered_page_review_is_requested_or_required_by_layout_risk"
+    assert stage["actor"] == "python"
+    assert stage["mode"] == "deterministic"
+    assert render_index < author_index
+
+
+def test_render_review_gate_binds_every_page_to_the_exact_composed_docx(tmp_path: Path) -> None:
+    root, manager = _manager(tmp_path)
+    from smaf.manuscript.rendering import RENDER_GATE_ID
+
+    docx_relative, report_relative, docx_hash, _ = _render_review_fixture(root)
+    stage = {"gate": RENDER_GATE_ID}
+    composition_event = {
+        "event_type": "stage_completed",
+        "stage_id": "deterministic_docx_composition",
+        "gate_evaluation": {
+            "verified_evidence_refs": [{"relative_path": docx_relative, "sha256": docx_hash}]
+        },
+    }
+    result = manager.gate_evaluators.evaluate_machine(
+        stage,
+        {"verified_render_review_reports": [report_relative]},
+        context={"workflow_events": [composition_event]},
+    )
+    assert result["accepted"] is True
+    assert result["machine_checks"]["page_count"] == 1
+    assert result["machine_checks"]["rendered_pages_visual_approval"] == "PENDING"
+
+
+def test_render_review_gate_rejects_tampered_page_image(tmp_path: Path) -> None:
+    root, manager = _manager(tmp_path)
+    from smaf.manuscript.rendering import RENDER_GATE_ID
+
+    docx_relative, report_relative, docx_hash, _ = _render_review_fixture(root)
+    (root / "manuscript" / "rendered" / "page-0001.png").write_bytes(b"tampered page")
+    composition_event = {
+        "event_type": "stage_completed",
+        "stage_id": "deterministic_docx_composition",
+        "gate_evaluation": {
+            "verified_evidence_refs": [{"relative_path": docx_relative, "sha256": docx_hash}]
+        },
+    }
+    with pytest.raises(GateEvaluationError, match="rendered page hash/size mismatch"):
+        manager.gate_evaluators.evaluate_machine(
+            {"gate": RENDER_GATE_ID},
+            {"verified_render_review_reports": [report_relative]},
+            context={"workflow_events": [composition_event]},
+        )
+
+
+def test_author_review_must_reference_and_acknowledge_rendered_pages_when_rendered(
+    tmp_path: Path,
+) -> None:
+    root, manager = _manager(tmp_path)
+    docx_relative, report_relative, docx_hash, report_hash = _render_review_fixture(root)
+    stage = {"gate": "author_has_reviewed_changed_content_before_final_acceptance"}
+    render_event = {
+        "event_type": "stage_completed",
+        "stage_id": "optional_rendered_page_preflight",
+        "gate_evaluation": {
+            "verified_evidence_refs": [
+                {"relative_path": report_relative, "sha256": report_hash}
+            ]
+        },
+    }
+    evidence = {
+        "gate_id": stage["gate"],
+        "kind": "author_decision",
+        "decision": "approve",
+        "basis": "I inspected the rendered pages and page images, including the table and figure breaks.",
+        "evidence_refs": [{"relative_path": report_relative, "sha256": report_hash}],
+    }
+    result = manager.gate_evaluators.evaluate_manual(
+        stage, evidence, context={"workflow_events": [render_event]}
+    )
+    assert result["accepted"] is True
+
+    without_report = dict(evidence, evidence_refs=[])
+    with pytest.raises(GateEvaluationError, match="must reference every rendered-page report"):
+        manager.gate_evaluators.evaluate_manual(
+            stage, without_report, context={"workflow_events": [render_event]}
+        )
+
+    without_visual_ack = dict(evidence, basis="I approved the changed manuscript content.")
+    with pytest.raises(GateEvaluationError, match="explicitly record inspection"):
+        manager.gate_evaluators.evaluate_manual(
+            stage, without_visual_ack, context={"workflow_events": [render_event]}
+        )
