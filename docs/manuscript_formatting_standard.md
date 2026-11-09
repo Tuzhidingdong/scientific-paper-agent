@@ -42,3 +42,10 @@ SMAF does not draw, plot, compose panels, crop, retouch, recolour, upscale, rege
 ## Journal override
 
 Use the current official author instructions or template for the selected journal and article type. Record the source URL and retrieval date, map deviations from the general profile, and do not silently blend journal-specific requirements into the fallback profile.
+
+
+## JSON format profiles
+
+The formatter accepts a JSON profile with smaf-docx-template --profile <profile.json> and smaf-docx-qc <document.docx> --profile <profile.json>. The general profile template is templates/general_manuscript_format_profile.json; its schema is schemas/manuscript_format_profile.schema.json.
+
+Profiles can set page width/height, four margins, font family, body/title/caption/reference/table/header-footer sizes, line spacing, one/two columns, line and page numbering, and per-style formatting overrides. A journal-specific profile should also record source_url, source_retrieved_at and article_type. Do not fill these fields from memory: derive the profile from the current official author guide or template, and retain the source/retrieval record. SMAF does not claim a generic profile is journal-compliant.
