@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -552,13 +553,25 @@ def insert_figure_after_first_citation(
         raise FileExistsError(f"Refusing to overwrite {target}. Choose a new output path.")
 
     report = json.loads(report_path.read_text(encoding="utf-8"))
+    if report.get("schema_version") != "1.0":
+        raise ValueError("Figure insertion blocked: unsupported or missing figure QC report schema_version.")
     if report.get("status") != "PASS_WITH_VISUAL_REVIEW":
         raise ValueError("Figure insertion blocked: the companion figure QC report is not PASS_WITH_VISUAL_REVIEW.")
+    summary = report.get("summary", {})
+    if summary.get("failed") != 0:
+        raise ValueError("Figure insertion blocked: the companion figure QC report contains failed checks.")
     reported_files = report.get("files", {})
+    metadata = report.get("metadata", {})
     matching_export = False
     for key in ("png", "tif"):
         value = reported_files.get(key)
+        record = metadata.get(key, {})
         if value and Path(value).expanduser().resolve() == image:
+            if not isinstance(record.get("sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", record["sha256"]):
+                raise ValueError(f"Figure insertion blocked: QC report has no valid SHA-256 for its {key.upper()} export.")
+            digest = hashlib.sha256(image.read_bytes()).hexdigest()
+            if digest != record["sha256"]:
+                raise ValueError(f"Figure insertion blocked: selected {key.upper()} export does not match the QC report SHA-256.")
             matching_export = True
     if not matching_export:
         raise ValueError("The selected image is not listed as a PNG/TIFF output in the supplied QC report.")
