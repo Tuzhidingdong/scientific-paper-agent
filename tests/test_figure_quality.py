@@ -307,6 +307,7 @@ def test_export_uses_raster_dpi_from_effective_policy(monkeypatch, tmp_path: Pat
     spec_path = tmp_path / "figure_spec.json"
     spec_path.write_text(json.dumps(spec), encoding="utf-8")
     spec_hash = quality._sha256_file(spec_path)
+    monkeypatch.chdir(tmp_path)
     fig, _ = plt.subplots(figsize=(40 / 25.4, 30 / 25.4), facecolor="white")
     stem = tmp_path / "Figure_policy_dpi"
     try:
