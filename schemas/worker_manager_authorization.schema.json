@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/worker_manager_authorization.schema.json",
+  "title": "SMAF Worker Manager author authorization receipt",
+  "description": "Append-only record that the author explicitly approved one exact Worker Manager dispatch plan. Recording this receipt does not start a job.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "authorization_id",
+    "authorized_at",
+    "decision",
+    "approved_by",
+    "basis",
+    "plan_id",
+    "plan_relative_path",
+    "plan_sha256"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "authorization_id": {
+      "type": "string",
+      "pattern": "^WDA-[A-Za-z0-9._-]+$"
+    },
+    "authorized_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "decision": {
+      "const": "approve"
+    },
+    "approved_by": {
+      "const": "author"
+    },
+    "basis": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "plan_id": {
+      "type": "string",
+      "pattern": "^WDP-[A-Za-z0-9._-]+$"
+    },
+    "plan_relative_path": {
+      "type": "string",
+      "pattern": "^tasks/worker_manager/dispatch_plans/WDP-[A-Za-z0-9._-]+\\.json$"
+    },
+    "plan_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    }
+  },
+  "additionalProperties": false
+}
