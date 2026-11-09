@@ -225,8 +225,6 @@ workflows:
       bound to completed Worker C compliance evidence. The route remains transitional
       until the new renderer, QC, Bridge and immutable Figure-record lifecycle pass
       the full supported CI matrix and author visual review.
-      and manuscript-wide visual semantic registry are not yet implemented. The
-      current exporter/QC route remains in force and is explicitly transitional.
   - id: scientific_review
     status: role_defined_runtime_dispatch_external
     purpose: Produce an independent scientific review report without editing the manuscript.
