@@ -420,7 +420,7 @@ def test_author_review_must_reference_and_acknowledge_rendered_pages_when_render
 
     report_path = root / report_relative
     original_report_bytes = report_path.read_bytes()
-    report_path.write_bytes(original_report_bytes + b"\\n")
+    report_path.write_bytes(original_report_bytes + b"\n")
     tampered_evidence = dict(
         evidence,
         evidence_refs=[{
