@@ -13,6 +13,7 @@ import re
 import sysconfig
 from typing import Any
 
+import jsonschema
 import yaml
 
 
@@ -1366,6 +1367,23 @@ class GateEvaluatorRegistry:
                 ) from exc
             if not isinstance(report, dict):
                 raise GateEvaluationError(f"rendered-page report is not an object: {report_relative}")
+            try:
+                from smaf.project.records import _schema_root
+
+                report_schema = json.loads(
+                    (_schema_root() / "rendered_page_review.schema.json").read_text(encoding="utf-8")
+                )
+                jsonschema.Draft202012Validator(
+                    report_schema,
+                    format_checker=jsonschema.FormatChecker(),
+                ).validate(report)
+            except jsonschema.ValidationError as exc:
+                location = ".".join(str(item) for item in exc.absolute_path) or "<root>"
+                raise GateEvaluationError(
+                    f"rendered-page report violates its canonical schema at {location}: {exc.message}"
+                ) from exc
+            except (OSError, ValueError) as exc:
+                raise GateEvaluationError(f"cannot load rendered-page report schema: {exc}") from exc
             if (
                 report.get("schema_version") != "1.0"
                 or report.get("status") != "RENDERED_VISUAL_REVIEW_PENDING"
