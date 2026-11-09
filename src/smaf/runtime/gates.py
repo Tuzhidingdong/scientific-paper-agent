@@ -310,6 +310,8 @@ class GateEvaluatorRegistry:
                 supplied_reports = {
                     item["relative_path"]: item["sha256"] for item in verified_refs
                 }
+                if len(expected_reports) != len(render_refs) or len(supplied_reports) != len(verified_refs):
+                    raise GateEvaluationError("author review evidence contains duplicate rendered-page report paths")
                 for relative_path, expected_hash in expected_reports.items():
                     if supplied_reports.get(relative_path) != expected_hash:
                         raise GateEvaluationError(
@@ -382,7 +384,7 @@ class GateEvaluatorRegistry:
                     severity = finding.get("severity")
                     finding_disposition = finding.get("disposition")
                     observation = finding.get("observation")
-                    if report_path not in pages_by_report:
+                    if not isinstance(report_path, str) or report_path not in pages_by_report:
                         raise GateEvaluationError(
                             f"rendered-page finding {index} references a report outside this preflight"
                         )
@@ -393,11 +395,11 @@ class GateEvaluatorRegistry:
                         raise GateEvaluationError(
                             f"rendered-page finding {index} has a page number outside its referenced report"
                         )
-                    if category not in allowed_categories:
+                    if not isinstance(category, str) or category not in allowed_categories:
                         raise GateEvaluationError(f"rendered-page finding {index} has an unsupported category")
-                    if severity not in allowed_severities:
+                    if not isinstance(severity, str) or severity not in allowed_severities:
                         raise GateEvaluationError(f"rendered-page finding {index} has an unsupported severity")
-                    if finding_disposition not in allowed_finding_dispositions:
+                    if not isinstance(finding_disposition, str) or finding_disposition not in allowed_finding_dispositions:
                         raise GateEvaluationError(f"rendered-page finding {index} has an unsupported disposition")
                     if not isinstance(observation, str) or not observation.strip():
                         raise GateEvaluationError(f"rendered-page finding {index} requires an observation")
