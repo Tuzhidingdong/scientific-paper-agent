@@ -92,6 +92,7 @@ def audit_figure(png_path: str | Path, tiff_path: str | Path, *,
             "Raster integrity and resolution only; not a visual-quality assessment.",
             "Font family, point size, colour, clipping, panel alignment and scientific correctness are not inferred from pixels.",
             "Review editable plotting source and inspect the rendered figure before publication.",
+            "Matplotlib source checks verify configured font properties; operating-system font substitution still requires visual review.",
         ],
     }
 
