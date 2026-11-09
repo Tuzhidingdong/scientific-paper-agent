@@ -124,10 +124,22 @@ def load_format_profile(profile_path: str | Path | None = None) -> dict[str, Any
         raise ValueError("profile_id must be a non-empty string")
     if not isinstance(profile["font_family"], str) or not profile["font_family"].strip():
         raise ValueError("font_family must be a non-empty string")
-    if profile["source_url"] is not None and (not isinstance(profile["source_url"], str) or not profile["source_url"].startswith(("https://", "http://"))):
+    if profile["source_url"] is not None and (
+        not isinstance(profile["source_url"], str)
+        or not re.match(r"^https?://[^/\\s]+", profile["source_url"])
+    ):
         raise ValueError("source_url must be an HTTP(S) official-guide URL")
-    if profile["source_retrieved_at"] is not None and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(profile["source_retrieved_at"])):
-        raise ValueError("source_retrieved_at must use YYYY-MM-DD")
+    if profile["source_retrieved_at"] is not None:
+        try:
+            from datetime import date
+            date.fromisoformat(str(profile["source_retrieved_at"]))
+        except ValueError as exc:
+            raise ValueError("source_retrieved_at must be a real YYYY-MM-DD date") from exc
+    if profile["profile_id"] != "GENERAL_BASELINE":
+        if not profile["source_url"] or not profile["source_retrieved_at"] or not profile["article_type"]:
+            raise ValueError(
+                "journal-specific profiles require source_url, source_retrieved_at and article_type"
+            )
     if profile["columns"] not in {1, 2}:
         raise ValueError("columns must be 1 or 2")
     if not isinstance(profile["line_numbering"], bool) or not isinstance(profile["page_numbering"], bool):
@@ -608,7 +620,7 @@ def audit_document(path: str | Path, profile_path: str | Path | None = None) -> 
             if size is not None and abs(size - expected_size) > 0.01:
                 content_errors.append(f"font size {size}: {run.text[:25]}")
         line = para.paragraph_format.line_spacing or para.style.paragraph_format.line_spacing
-        expected_line_spacing = SINGLE if name in SINGLE_SPACED_STYLES or name in {"SMAF Figure Image", "SMAF Table Text"} else DOUBLE
+        expected_line_spacing = STYLE_LINE_SPACING.get(name, DOUBLE)
         if line != expected_line_spacing:
             content_errors.append(f"line spacing {line}: {para.text[:30]} ({name})")
     add("All manuscript text is approved, black and correctly sized", not content_errors,
@@ -727,6 +739,7 @@ def _figure_citation_pattern(number: int) -> re.Pattern[str]:
     return re.compile(rf"\b(?:Figure|Figures|Fig\.?)\s*{number}[a-z]?\b", re.IGNORECASE)
 
 
+@_serialised_profile_operation
 def insert_figure_after_first_citation(
     document_path: str | Path,
     image_path: str | Path,
@@ -735,6 +748,7 @@ def insert_figure_after_first_citation(
     output_path: str | Path,
     *,
     width_inches: float | None = None,
+    profile_path: str | Path | None = None,
 ) -> Path:
     """Place an author-supplied image after its first in-text citation.
 
@@ -742,6 +756,7 @@ def insert_figure_after_first_citation(
     It never overwrites the input manuscript or image. Figure creation, plotting,
     panel composition and image editing are intentionally outside SMAF scope.
     """
+    _activate_format_profile(profile_path)
     source = Path(document_path).expanduser().resolve()
     image = Path(image_path).expanduser().resolve()
     target = Path(output_path).expanduser().resolve()
@@ -803,7 +818,7 @@ def insert_figure_after_first_citation(
     image_para.style = doc.styles["SMAF Figure Image"]
     image_para.paragraph_format.keep_with_next = True
     image_para.paragraph_format.keep_together = True
-    image_para.paragraph_format.line_spacing = SINGLE
+    image_para.paragraph_format.line_spacing = STYLE_LINE_SPACING.get("SMAF Figure Image", SINGLE)
     image_para.add_run().add_picture(str(image), width=Inches(requested_width))
 
     caption_p = OxmlElement("w:p")
@@ -812,7 +827,7 @@ def insert_figure_after_first_citation(
     caption_para.style = doc.styles["SMAF Figure Caption"]
     caption_para.paragraph_format.keep_together = True
     caption_para.paragraph_format.keep_with_next = False
-    caption_para.paragraph_format.line_spacing = SINGLE
+    caption_para.paragraph_format.line_spacing = STYLE_LINE_SPACING.get("SMAF Figure Caption", SINGLE)
     label = caption_para.add_run(f"Figure {figure_number}. ")
     label.bold = True
     caption_para.add_run(caption.strip())
@@ -834,11 +849,12 @@ def insert_figure_main() -> int:
     parser.add_argument("caption")
     parser.add_argument("--output", required=True, help="New DOCX path; source document is never overwritten.")
     parser.add_argument("--width-inches", type=float)
+    parser.add_argument("--profile", help="JSON format profile used by the target manuscript.")
     args = parser.parse_args()
     try:
         result = insert_figure_after_first_citation(
             args.document, args.image, args.figure_number, args.caption,
-            args.output, width_inches=args.width_inches,
+            args.output, width_inches=args.width_inches, profile_path=args.profile,
         )
         print(f"Created: {result}")
         return 0
