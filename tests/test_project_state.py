@@ -163,6 +163,7 @@ def test_snapshot_captures_literature_registry_fingerprint(tmp_path: Path) -> No
     initial = manager.create_snapshot()
     assert initial["literature_registry"]["searches"] == 0
     assert initial["literature_registry"]["references"] == 0
+    assert initial["literature_registry"]["claim_links"] == 0
 
     from smaf.literature.registry import LiteratureRegistry
 
@@ -200,3 +201,19 @@ def test_literature_registry_is_append_only_and_records_verification(tmp_path: P
     assert first["reference_audit_id"] != second["reference_audit_id"]
     assert (project / first["record_path"]).is_file()
     assert (project / second["record_path"]).is_file()
+
+
+def test_claim_reference_link_must_point_to_an_existing_audited_reference(tmp_path: Path) -> None:
+    from smaf.literature.registry import LiteratureRegistry
+
+    project = tmp_path / "paper"
+    project.mkdir()
+    registry = LiteratureRegistry(project)
+    with pytest.raises(ValueError, match="reference_id"):
+        registry.record_claim_reference_link(
+            claim_id="CLM-001",
+            reference_id="LREF-missing",
+            support_type="direct",
+            verification_status="CLAIM_VERIFIED",
+            assessment="This should not be accepted without an audited source record.",
+        )
