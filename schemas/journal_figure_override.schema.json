@@ -115,7 +115,8 @@
           "additionalProperties": false
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "minProperties": 1
     },
     "compliance_handoff_id": {
       "type": "string",
