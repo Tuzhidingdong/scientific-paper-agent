@@ -703,6 +703,7 @@ def test_complete_and_collect_verify_result_and_output_hashes(tmp_path: Path) ->
 
     assert collected["verification"]["ready_for_antigravity_integration"] is True
     assert collected["verification"]["output_files_verified"] == 1
+    assert collected["verification"]["worker_manager_execution_verified"] is False
     assert collected["worker"] == "opencode"
 
 
@@ -851,6 +852,7 @@ def test_opencode_direct_agent_lane_uses_one_direct_model_handoff_without_worker
     assert result["model_usage"]["input_tokens"] == 900
     assert result["model_usage"]["cache_read_tokens"] == 700
     assert result["model_usage"]["cache_write_tokens"] == 50
+    assert result["verification"]["worker_manager_execution_verified"] is False
 
 
 def test_invalid_lane_combinations_and_blocked_requests_are_rejected(tmp_path: Path) -> None:
