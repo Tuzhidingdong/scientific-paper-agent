@@ -336,6 +336,11 @@ def test_export_uses_raster_dpi_from_effective_policy(monkeypatch, tmp_path: Pat
         plt.close(fig)
 
     assert report["raster_dpi"] == 1200
+    assert set(report["output_hashes"]) == {"pdf", "tif"}
+    assert stem.with_suffix(".pdf").is_file()
+    assert stem.with_suffix(".tif").is_file()
+    assert not stem.with_suffix(".svg").exists()
+    assert not stem.with_suffix(".png").exists()
     with Image.open(stem.with_suffix(".tif")) as image_file:
         assert image_file.info["dpi"][0] >= 1190
 
