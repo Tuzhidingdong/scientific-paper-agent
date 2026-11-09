@@ -120,11 +120,11 @@ The adapter is a controlled audit boundary, not a replacement for the Worker Man
 
 ## Project event history and token-usage report
 
-A terminal execution receipt is also indexed into the request's append-only workflow event log as \`worker_execution_recorded\`. This is an audit event only: it does not complete, fail, skip or resume the active workflow stage. The event binds the exact dispatch plan, author-authorization receipt, Worker role, model, Job/Session IDs, terminal state, token counters, receipt path and receipt SHA-256.
+A terminal execution receipt is also indexed into the request's append-only workflow event log as `worker_execution_recorded`. This is an audit event only: it does not complete, fail, skip or resume the active workflow stage. The event binds the exact dispatch plan, author-authorization receipt, Worker role, model, Job/Session IDs, terminal state, token counters, receipt path and receipt SHA-256.
 
-The receipt is written before its workflow event while holding the request's workflow lock. If the process is interrupted after the receipt is written but before the event is appended, retrying the same \`record-result\` command with the exact same host-reported values repairs the missing event. A retry with different values is rejected; an existing receipt is never overwritten. A repeated exact call returns \`idempotent_replay=true\` and does not create a duplicate usage record.
+The receipt is written before its workflow event while holding the request's workflow lock. If the process is interrupted after the receipt is written but before the event is appended, retrying the same `record-result` command with the exact same host-reported values repairs the missing event. A retry with different values is rejected; an existing receipt is never overwritten. A repeated exact call returns `idempotent_replay=true` and does not create a duplicate usage record.
 
-The current request status now contains a \`worker_execution_summary\` with execution count, terminal-state counts and per-counter totals. For a project-level report, run:
+The current request status now contains a `worker_execution_summary` with execution count, terminal-state counts and per-counter totals. For a project-level report, run:
 
 ~~~powershell
 smaf-worker-manager-plan usage --project-root "E:/Research/Paper1"
@@ -138,5 +138,5 @@ smaf-worker-manager-plan usage --project-root "E:/Research/Paper1" --worker-role
 smaf-worker-manager-plan usage --project-root "E:/Research/Paper1" --model-id "opencode-go/..."
 ~~~
 
-The report reads workflow events and includes a job only when the referenced immutable receipt exists, its SHA-256 matches the event, and its identity/token fields correlate. Invalid or tampered receipts are excluded from totals and listed under \`integrity_issues\`. Totals are grouped by Worker role and exact model ID. Input/output totals are computed only from host-reported input and output values; cache-read and cache-write counters remain separate. Missing counters remain null and are accompanied by per-counter reported-job counts. The report also includes elapsed seconds and weighted output tokens per second for executions with known output-token counts and non-zero duration. The report is read-only, conforms to `schemas/worker_manager_usage_report.schema.json`, and makes no cost estimate.
+The report reads workflow events under the request lock and includes a job only when the event schema, immutable receipt hash, dispatch-plan hash, author-authorization hash, and optional Bridge-result hash all verify and their request/plan/handoff/Worker/model/Job/Session/token fields correlate. Invalid or tampered records are excluded from totals and listed under `integrity_issues`. Totals are grouped by Worker role and exact model ID. Input/output totals are computed only from host-reported input and output values; cache-read and cache-write counters remain separate. Missing counters remain null and are accompanied by per-counter reported-job counts. The report also includes elapsed seconds and weighted output tokens per second for executions with known output-token counts and non-zero duration. The report is read-only, conforms to `schemas/worker_manager_usage_report.schema.json`, and makes no cost estimate.
 
