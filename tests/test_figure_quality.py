@@ -54,7 +54,8 @@ def test_matplotlib_export_creates_matching_single_column_pair_and_report(tmp_pa
     import matplotlib.pyplot as plt
     from smaf.figures.quality import export_figure
 
-    figure, axis = plt.subplots(figsize=(6, 4))
+    with plt.rc_context({"font.family": "Arial", "font.size": 7, "xtick.labelsize": 7, "ytick.labelsize": 7}):
+        figure, axis = plt.subplots(figsize=(6, 4))
     axis.plot([0, 1, 2], [0, 1, 4])
     original_size = tuple(figure.get_size_inches())
 
@@ -81,4 +82,20 @@ def test_matplotlib_export_refuses_overwrite_without_force(tmp_path: Path) -> No
     export_figure(figure, tmp_path / "Figure_1", width_mm=89, dpi=300)
     with pytest.raises(FileExistsError):
         export_figure(figure, tmp_path / "Figure_1", width_mm=89, dpi=300)
+    plt.close(figure)
+
+
+
+def test_matplotlib_export_fails_nonstandard_source_typography(tmp_path: Path) -> None:
+    pytest.importorskip("matplotlib")
+    import matplotlib.pyplot as plt
+    from smaf.figures.quality import export_figure
+
+    figure, axis = plt.subplots(figsize=(6, 4))
+    axis.plot([0, 1], [0, 1])
+    report = export_figure(figure, tmp_path / "Figure_bad", width_mm=89, dpi=300)
+    typography = next(item for item in report["checks"]
+                      if item["check"] == "Matplotlib source typography (Arial, 7 pt)")
+    assert typography["status"] == "FAIL"
+    assert report["status"] == "FAIL"
     plt.close(figure)
