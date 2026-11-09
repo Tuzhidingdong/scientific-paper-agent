@@ -117,3 +117,26 @@ If a job is still running, do not record a terminal receipt and do not abandon t
 - SMAF verifies structure, hashes and identity correlations. It does not cryptographically authenticate the person who typed the author confirmation or independently prove that the host-reported token counters are truthful.
 
 The adapter is a controlled audit boundary, not a replacement for the Worker Manager. See src/smaf/runtime/worker_manager_adapter.py and the four worker_manager schema contracts for exact fields.
+
+## Project event history and token-usage report
+
+A terminal execution receipt is also indexed into the request's append-only workflow event log as \`worker_execution_recorded\`. This is an audit event only: it does not complete, fail, skip or resume the active workflow stage. The event binds the exact dispatch plan, author-authorization receipt, Worker role, model, Job/Session IDs, terminal state, token counters, receipt path and receipt SHA-256.
+
+The receipt is written before its workflow event while holding the request's workflow lock. If the process is interrupted after the receipt is written but before the event is appended, retrying the same \`record-result\` command with the exact same host-reported values repairs the missing event. A retry with different values is rejected; an existing receipt is never overwritten. A repeated exact call returns \`idempotent_replay=true\` and does not create a duplicate usage record.
+
+The current request status now contains a \`worker_execution_summary\` with execution count, terminal-state counts and per-counter totals. For a project-level report, run:
+
+~~~powershell
+smaf-worker-manager-plan usage --project-root "E:/Research/Paper1"
+~~~
+
+Optional filters:
+
+~~~powershell
+smaf-worker-manager-plan usage --project-root "E:/Research/Paper1" --request-id CR-...
+smaf-worker-manager-plan usage --project-root "E:/Research/Paper1" --worker-role worker_a
+smaf-worker-manager-plan usage --project-root "E:/Research/Paper1" --model-id "opencode-go/..."
+~~~
+
+The report reads workflow events and includes a job only when the referenced immutable receipt exists, its SHA-256 matches the event, and its identity/token fields correlate. Invalid or tampered receipts are excluded from totals and listed under \`integrity_issues\`. Totals are grouped by Worker role and exact model ID. Input/output totals are computed only from host-reported input and output values; cache-read and cache-write counters remain separate. Missing counters remain null and are accompanied by per-counter reported-job counts. The report is read-only and makes no cost estimate.
+
