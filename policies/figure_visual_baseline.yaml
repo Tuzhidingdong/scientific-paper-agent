@@ -28,7 +28,14 @@ typography:
   background_colour: "#FFFFFF"
   allow_overall_title: false
 line:
+  default_width_pt: 1.0
   minimum_width_pt: 0.25
+  marker_size_pt: 4.0
+  errorbar_cap_size_pt: 2.0
+  bar_group_width_fraction: 0.8
+  bar_edge_width_pt: 0.25
+  contour_levels: 12
+  image_interpolation: nearest
 palette:
   name: wong
   colours:
