@@ -1,4 +1,4 @@
-registry_version: "1.2"
+registry_version: "1.3"
 authority: design_time_static
 change_policy: human_maintained_only
 agent_can_create_or_skip_stages: false
@@ -160,6 +160,12 @@ workflows:
         mode: deterministic
         required: true
         gate: template_conformance_and_docx_qc_pass
+      - id: optional_rendered_page_preflight
+        actor: python
+        mode: deterministic
+        required: false
+        when: rendered_page_review_is_requested_or_required_by_layout_risk
+        gate: rendered_pages_are_generated_and_bound_to_exact_docx
       - id: author_review
         actor: author
         mode: author
