@@ -96,6 +96,26 @@
       "items": {
         "type": "string"
       }
+    },
+    "figure_spec_source": {
+      "$ref": "#/$defs/file"
+    },
+    "effective_policy": {
+      "type": "object",
+      "required": [
+        "policy_id",
+        "record"
+      ],
+      "properties": {
+        "policy_id": {
+          "type": "string",
+          "pattern": "^FPOL-[a-f0-9]{16}$"
+        },
+        "record": {
+          "$ref": "#/$defs/file"
+        }
+      },
+      "additionalProperties": false
     }
   },
   "$defs": {
@@ -123,5 +143,32 @@
       "additionalProperties": false
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "figure_spec": {
+            "properties": {
+              "schema_version": {
+                "const": "1.0"
+              }
+            },
+            "required": [
+              "schema_version"
+            ]
+          }
+        },
+        "required": [
+          "figure_spec"
+        ]
+      },
+      "then": {
+        "required": [
+          "figure_spec_source",
+          "effective_policy"
+        ]
+      }
+    }
+  ]
 }
