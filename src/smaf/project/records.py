@@ -1061,7 +1061,12 @@ def verify_registered_manuscript_records(
                 except Exception as exc:
                     raise ManuscriptRecordError(f"structured Figure effective policy is invalid: {node_id}: {exc}") from exc
                 baseline_path = figure_policy_baseline_path()
-                policy_formats = policy_record.get("resolved_values", {}).get("output_formats")
+                resolved_policy_values = policy_record.get("resolved_values")
+                policy_formats = (
+                    resolved_policy_values.get("output_formats")
+                    if isinstance(resolved_policy_values, dict)
+                    else None
+                )
                 if (
                     not isinstance(policy_formats, list)
                     or any(not isinstance(item, str) for item in policy_formats)
