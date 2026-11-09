@@ -11,7 +11,9 @@ from smaf.runtime.bridge import SMAFBridge
 from smaf.runtime.workflow import WorkflowManager
 from smaf.runtime.worker_manager_adapter import (
     DispatchPreviewError,
+    authorize_dispatch,
     build_dispatch_preview,
+    record_execution,
 )
 
 
@@ -174,3 +176,189 @@ def test_dispatch_preview_validates_session_strategy(
                 model_inventory_relative_path=inventory_relative,
                 **kwargs,
             )
+
+
+def _preview_for_authorization(root: Path, handoff_id: str) -> tuple[dict, str]:
+    inventory_relative = _write_model_inventory(
+        root,
+        ["opencode-go/model-fixture-alpha", "opencode-go/model-fixture-beta"],
+    )
+    preview = build_dispatch_preview(
+        root,
+        handoff_id,
+        selected_model_id="opencode-go/model-fixture-beta",
+        model_inventory_relative_path=inventory_relative,
+        session_strategy="new",
+    )
+    return preview, inventory_relative
+
+
+def test_dispatch_authorization_requires_confirmation_and_never_starts_worker(
+    tmp_path: Path,
+) -> None:
+    root, _, handoff_id = _prepared_worker_c_handoff(tmp_path)
+    preview, _ = _preview_for_authorization(root, handoff_id)
+
+    with pytest.raises(DispatchPreviewError, match="author confirmation is required"):
+        authorize_dispatch(
+            root,
+            preview["plan_id"],
+            basis="The displayed worker dispatch is approved.",
+            confirmed_by_author=False,
+        )
+
+    approved = authorize_dispatch(
+        root,
+        preview["plan_id"],
+        basis="I reviewed the project, Worker C role, selected model and new-session strategy.",
+        confirmed_by_author=True,
+    )
+    assert approved["status"] == "AUTHOR_APPROVED_HOST_MAY_START_EXISTING_WORKER_MANAGER"
+    assert approved["worker_manager_started"] is False
+    assert (root / approved["authorization_relative_path"]).is_file()
+
+    schema_root = Path(__file__).resolve().parents[1] / "schemas"
+    authorization = json.loads(
+        (root / approved["authorization_relative_path"]).read_text(encoding="utf-8")
+    )
+    jsonschema.validate(
+        authorization,
+        json.loads((schema_root / "worker_manager_authorization.schema.json").read_text(encoding="utf-8")),
+    )
+    assert authorization["plan_id"] == preview["plan_id"]
+    assert authorization["plan_sha256"] == preview["plan_sha256"]
+
+
+def test_dispatch_authorization_rejects_changed_model_inventory(tmp_path: Path) -> None:
+    root, _, handoff_id = _prepared_worker_c_handoff(tmp_path)
+    preview, inventory_relative = _preview_for_authorization(root, handoff_id)
+    inventory_path = root / inventory_relative
+    inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
+    inventory["active_models"] = [{"model_id": "opencode-go/model-fixture-alpha"}]
+    inventory_path.write_text(json.dumps(inventory), encoding="utf-8")
+
+    with pytest.raises(DispatchPreviewError, match="model inventory changed after dispatch preview"):
+        authorize_dispatch(
+            root,
+            preview["plan_id"],
+            basis="The original inventory changed and must not be used.",
+            confirmed_by_author=True,
+        )
+    assert not (root / "tasks" / "worker_manager" / "authorizations" / f"{preview['plan_id']}.json").exists()
+
+
+def test_record_execution_binds_actual_host_receipt_to_bridge_result_bytes(
+    tmp_path: Path,
+) -> None:
+    root, request_id, handoff_id = _prepared_worker_c_handoff(tmp_path)
+    preview, _ = _preview_for_authorization(root, handoff_id)
+    authorization = authorize_dispatch(
+        root,
+        preview["plan_id"],
+        basis="I approve this exact Worker C dispatch.",
+        confirmed_by_author=True,
+    )
+
+    result_path = root / "tasks" / "handoffs" / "results" / f"{handoff_id}.json"
+    result_path.parent.mkdir(parents=True, exist_ok=True)
+    result = {
+        "protocol_version": "1.2",
+        "handoff_id": handoff_id,
+        "request_id": request_id,
+        "worker": "worker_c",
+        "execution_lane": "model_worker",
+        "status": "completed",
+        "summary": "The official journal requirements were audited.",
+        "output_files": [],
+        "model_usage": {
+            "input_tokens": 1234,
+            "output_tokens": 456,
+            "cache_read_tokens": 789,
+            "cache_write_tokens": 12,
+        },
+    }
+    result_path.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+    result_bytes = result_path.read_bytes()
+
+    receipt = record_execution(
+        root,
+        preview["plan_id"],
+        job_id="job-fixture-001",
+        session_id="ses-fixture-001",
+        model_id="opencode-go/model-fixture-beta",
+        state="completed",
+        started_at="2026-11-09T10:10:00+08:00",
+        finished_at="2026-11-09T10:11:30+08:00",
+        result_summary="Worker C completed the journal-compliance audit.",
+        input_tokens=1234,
+        output_tokens=456,
+        cache_read_tokens=789,
+        cache_write_tokens=12,
+    )
+
+    receipt_path = root / receipt["receipt_relative_path"]
+    stored = json.loads(receipt_path.read_text(encoding="utf-8"))
+    schema_root = Path(__file__).resolve().parents[1] / "schemas"
+    jsonschema.validate(
+        stored,
+        json.loads((schema_root / "worker_manager_execution_receipt.schema.json").read_text(encoding="utf-8")),
+    )
+    assert receipt["state"] == "completed"
+    assert receipt["job_id"] == "job-fixture-001"
+    assert receipt["model_id"] == "opencode-go/model-fixture-beta"
+    assert stored["authorization_id"] == authorization["authorization_id"]
+    assert stored["handoff_result_relative_path"] == result_path.relative_to(root).as_posix()
+    assert stored["handoff_result_sha256"] == __import__("hashlib").sha256(result_bytes).hexdigest()
+    assert stored["token_usage"] == {
+        "input_tokens": 1234,
+        "output_tokens": 456,
+        "cache_read_tokens": 789,
+        "cache_write_tokens": 12,
+    }
+    assert WorkflowManager(root).status(request_id)["current_stage"]["status"] == "in_progress"
+
+
+def test_record_execution_rejects_model_or_bridge_result_mismatch(tmp_path: Path) -> None:
+    root, request_id, handoff_id = _prepared_worker_c_handoff(tmp_path)
+    preview, _ = _preview_for_authorization(root, handoff_id)
+    authorize_dispatch(
+        root,
+        preview["plan_id"],
+        basis="I approve this exact Worker C dispatch.",
+        confirmed_by_author=True,
+    )
+
+    result_path = root / "tasks" / "handoffs" / "results" / f"{handoff_id}.json"
+    result_path.parent.mkdir(parents=True, exist_ok=True)
+    result_path.write_text(json.dumps({
+        "handoff_id": handoff_id,
+        "request_id": request_id,
+        "worker": "worker_a",
+        "execution_lane": "model_worker",
+        "status": "completed",
+        "summary": "Wrong worker role.",
+        "output_files": [],
+    }), encoding="utf-8")
+
+    kwargs = {
+        "job_id": "job-fixture-002",
+        "session_id": "ses-fixture-002",
+        "model_id": "opencode-go/model-fixture-beta",
+        "state": "completed",
+        "started_at": "2026-11-09T10:10:00+08:00",
+        "finished_at": "2026-11-09T10:11:30+08:00",
+        "result_summary": "The host reported completion.",
+    }
+    with pytest.raises(DispatchPreviewError, match="differs from the approved dispatch plan"):
+        record_execution(root, preview["plan_id"], **kwargs)
+
+    result = json.loads(result_path.read_text(encoding="utf-8"))
+    result["worker"] = "worker_c"
+    result_path.write_text(json.dumps(result), encoding="utf-8")
+    with pytest.raises(DispatchPreviewError, match="execution model_id differs"):
+        record_execution(
+            root,
+            preview["plan_id"],
+            **{**kwargs, "model_id": "opencode-go/model-fixture-alpha"},
+        )
+    assert not (root / "tasks" / "worker_manager" / "execution_receipts" / f"{preview['plan_id']}.json").exists()
