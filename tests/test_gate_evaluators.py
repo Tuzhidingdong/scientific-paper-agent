@@ -359,6 +359,48 @@ def test_optional_render_condition_survives_registry_and_run_schemas(tmp_path: P
     assert render_stage["when"] == "rendered_page_review_is_requested_or_required_by_layout_risk"
 
 
+def test_rendered_page_review_schema_accepts_structured_author_review(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    schema = json.loads(
+        (root / "schemas" / "gate_evidence.schema.json").read_text(encoding="utf-8")
+    )
+    evidence = {
+        "gate_id": "author_has_reviewed_changed_content_before_final_acceptance",
+        "kind": "author_decision",
+        "decision": "approve",
+        "basis": "The changed scientific content and rendered layout were reviewed.",
+        "evidence_refs": [{
+            "relative_path": "manuscript/rendered/render_review.json",
+            "sha256": "a" * 64,
+        }],
+        "rendered_page_review": {
+            "reviewed": True,
+            "report_refs": [{
+                "relative_path": "manuscript/rendered/render_review.json",
+                "sha256": "a" * 64,
+            }],
+            "disposition": "acceptable_with_limitations",
+            "findings": [{
+                "report_relative_path": "manuscript/rendered/render_review.json",
+                "page_number": 2,
+                "category": "caption",
+                "severity": "minor",
+                "disposition": "accepted",
+                "observation": "Caption wraps to one additional line but remains readable.",
+            }],
+            "reviewer_note": "One minor caption-wrap issue was accepted.",
+        },
+    }
+    jsonschema.validate(evidence, schema)
+
+    invalid = dict(
+        evidence,
+        rendered_page_review=dict(evidence["rendered_page_review"], reviewed=False),
+    )
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(invalid, schema)
+
+
 def test_optional_render_stage_is_conditionally_registered_and_not_required(tmp_path: Path) -> None:
     _, manager = _manager(tmp_path)
     workflow = next(
@@ -555,3 +597,27 @@ def test_author_review_must_reference_and_acknowledge_rendered_pages_when_render
         manager.gate_evaluators.evaluate_manual(
             stage, unsafe_review, context=render_context
         )
+
+    accepted_minor = {
+        "report_relative_path": report_relative,
+        "page_number": 1,
+        "category": "caption",
+        "severity": "minor",
+        "disposition": "accepted",
+        "observation": "The caption wraps to one additional line but remains readable.",
+    }
+    limited_review = dict(
+        evidence,
+        rendered_page_review=dict(
+            evidence["rendered_page_review"],
+            disposition="acceptable_with_limitations",
+            findings=[accepted_minor],
+            reviewer_note="One minor caption-wrap issue was accepted.",
+        ),
+    )
+    limited_result = manager.gate_evaluators.evaluate_manual(
+        stage, limited_review, context=render_context
+    )
+    assert limited_result["accepted"] is True
+    assert limited_result["rendered_page_review"]["disposition"] == "acceptable_with_limitations"
+    assert limited_result["rendered_page_review"]["accepted_findings"] == 1
