@@ -1,12 +1,13 @@
 {
-  "registry_version": "1.0.0",
-  "audit_date": "2026-11-07",
+  "registry_version": "1.1.0",
+  "audit_date": "2026-11-09",
   "selection_policy": [
     "Prefer mature local deterministic tools over LLM extraction.",
     "Reuse or wrap a suitable existing project before writing a new parser.",
     "Do not install optional integrations automatically.",
     "Pin exact versions only after representative user files pass validation.",
-    "Preserve original inputs and record tool version, parser version, assurance and known gaps."
+    "Preserve original inputs and record tool version, parser version, assurance and known gaps.",
+    "Use Tavily for discovery only; Crossref/OpenAlex and publisher records for bibliographic cross-checks; inspect original source content for claim support."
   ],
   "tools": [
     {
@@ -331,6 +332,127 @@
         "beamline-specific schemas and metadata require dedicated inspection"
       ],
       "integration_notes": "Use for HDF5 group/dataset/attribute inspection; add a modality-specific reader only after NXentry/NXdata and beamline metadata are understood."
+    },
+    {
+      "tool_id": "tavily",
+      "name": "Tavily Search and Extract API",
+      "homepage": "https://tavily.com/",
+      "documentation": "https://docs.tavily.com/documentation/api-reference/endpoint/search",
+      "version_snapshot": "REST API (versioned documentation; request schema checked 2026-11-09)",
+      "version_snapshot_date": "2026-11-09",
+      "license": "Proprietary hosted API service",
+      "interfaces": [
+        "rest_api"
+      ],
+      "platforms": [
+        "web",
+        "Windows",
+        "Linux",
+        "macOS"
+      ],
+      "decision": "WRAP",
+      "priority": "primary",
+      "installation_required": false,
+      "use_cases": [
+        "scholarly_web_discovery",
+        "publisher_page_discovery",
+        "candidate_source_extraction"
+      ],
+      "known_scope": [
+        "web_search",
+        "url_content_extraction"
+      ],
+      "validation_policy": "Treat results as discovery candidates only. Preserve query, request ID, result URL, retrieval time and extraction outcome. Verify scholarly identity with DOI/metadata registries and inspect original source content before using claims.",
+      "known_limitations": [
+        "requires TAVILY_API_KEY",
+        "search snippets and generated answers are not scholarly evidence",
+        "extraction can fail or return partial content",
+        "does not establish peer-review status, DOI authenticity or claim support"
+      ],
+      "integration_notes": "Use POST /search for discovery and POST /extract for selected candidate URLs. Keep API keys in environment variables; never commit, echo or write them to project records. Batch no more than 20 URLs per Extract call."
+    },
+    {
+      "tool_id": "crossref",
+      "name": "Crossref REST API",
+      "homepage": "https://www.crossref.org/",
+      "documentation": "https://www.crossref.org/documentation/retrieve-metadata/rest-api",
+      "version_snapshot": "Public REST API (live metadata; checked 2026-11-09)",
+      "version_snapshot_date": "2026-11-09",
+      "license": "Public metadata service; metadata reuse subject to Crossref/member policies",
+      "interfaces": [
+        "rest_api"
+      ],
+      "platforms": [
+        "web",
+        "Windows",
+        "Linux",
+        "macOS"
+      ],
+      "decision": "WRAP",
+      "priority": "primary",
+      "installation_required": false,
+      "use_cases": [
+        "doi_metadata_verification",
+        "bibliography_metadata_comparison",
+        "publication_update_lookup",
+        "bibliographic_title_search"
+      ],
+      "known_scope": [
+        "Crossref-registered scholarly works",
+        "member-deposited metadata",
+        "publication updates including Retraction Watch records where present"
+      ],
+      "validation_policy": "Compare DOI, title, first author, source, year and available volume/issue/page/article-number fields. Preserve mismatches. Inspect update-to records and publisher notices for consequential citations.",
+      "known_limitations": [
+        "only covers Crossref-registered DOI metadata",
+        "deposited metadata may be incomplete or contain member-supplied errors",
+        "absence of a record does not prove a DOI is invalid or an article does not exist",
+        "metadata match does not prove source text supports a claim"
+      ],
+      "integration_notes": "Use /works/{doi} for exact lookup and /works?query.bibliographic=... for candidates. CROSSREF_MAILTO is optional for the polite pool."
+    },
+    {
+      "tool_id": "openalex",
+      "name": "OpenAlex API",
+      "homepage": "https://openalex.org/",
+      "documentation": "https://help.openalex.org/api/",
+      "version_snapshot": "REST API (live metadata; checked 2026-11-09)",
+      "version_snapshot_date": "2026-11-09",
+      "license": "OpenAlex data is CC0; comply with current API terms and rate limits",
+      "interfaces": [
+        "rest_api"
+      ],
+      "platforms": [
+        "web",
+        "Windows",
+        "Linux",
+        "macOS"
+      ],
+      "decision": "WRAP",
+      "priority": "primary",
+      "installation_required": false,
+      "use_cases": [
+        "scholarly_work_discovery",
+        "doi_metadata_cross_check",
+        "citation_graph_expansion",
+        "open_access_location_discovery"
+      ],
+      "known_scope": [
+        "works",
+        "authors",
+        "sources",
+        "institutions",
+        "topics",
+        "citation relationships"
+      ],
+      "validation_policy": "Use as a complementary scholarly index. Preserve record IDs and indexed locations; compare DOI-resolved records with Crossref and publisher records. Do not equate OpenAlex presence or citation count with peer-review or quality.",
+      "known_limitations": [
+        "indexed metadata can lag or be incomplete",
+        "OpenAlex records are not publisher-of-record evidence",
+        "open-access location does not guarantee full text availability or licensing for every use",
+        "metadata match does not prove claim support"
+      ],
+      "integration_notes": "Use GET /works?search=... for discovery and /works/https://doi.org/{doi} for DOI lookup. OPENALEX_API_KEY is optional; observe current documented rate limits."
     }
   ]
 }
