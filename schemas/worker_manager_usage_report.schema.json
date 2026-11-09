@@ -11,7 +11,8 @@
     "filters",
     "source",
     "jobs",
-    "states",
+    "host_execution_states",
+    "bridge_result_outcomes",
     "token_usage",
     "performance",
     "group_by_worker_model",
@@ -69,9 +70,6 @@
       "type": "integer",
       "minimum": 0
     },
-    "states": {
-      "$ref": "#/$defs/state_counts"
-    },
     "token_usage": {
       "$ref": "#/$defs/aggregate_token_usage"
     },
@@ -86,7 +84,9 @@
           "worker_role",
           "model_id",
           "jobs",
-          "states",
+          "host_execution_states",
+          "bridge_result_outcomes",
+          "bridge_result_not_written",
           "token_usage",
           "performance"
         ],
@@ -106,14 +106,21 @@
             "type": "integer",
             "minimum": 1
           },
-          "states": {
-            "$ref": "#/$defs/state_counts"
-          },
           "token_usage": {
             "$ref": "#/$defs/aggregate_token_usage"
           },
           "performance": {
             "$ref": "#/$defs/performance"
+          },
+          "host_execution_states": {
+            "$ref": "#/$defs/state_counts"
+          },
+          "bridge_result_outcomes": {
+            "$ref": "#/$defs/bridge_result_outcomes"
+          },
+          "bridge_result_not_written": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "additionalProperties": false
@@ -132,7 +139,8 @@
           "model_id",
           "job_id",
           "session_id",
-          "state",
+          "host_execution_state",
+          "bridge_result_status",
           "started_at",
           "finished_at",
           "duration_seconds",
@@ -173,13 +181,6 @@
             "type": "string",
             "minLength": 1
           },
-          "state": {
-            "enum": [
-              "completed",
-              "failed",
-              "cancelled"
-            ]
-          },
           "started_at": {
             "type": "string",
             "format": "date-time"
@@ -205,6 +206,21 @@
           "receipt_sha256": {
             "type": "string",
             "pattern": "^[a-f0-9]{64}$"
+          },
+          "host_execution_state": {
+            "enum": [
+              "completed",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "bridge_result_status": {
+            "enum": [
+              "completed",
+              "blocked",
+              "failed",
+              null
+            ]
           }
         },
         "additionalProperties": false
@@ -232,6 +248,12 @@
         },
         "additionalProperties": false
       }
+    },
+    "host_execution_states": {
+      "$ref": "#/$defs/state_counts"
+    },
+    "bridge_result_outcomes": {
+      "$ref": "#/$defs/bridge_result_counts"
     }
   },
   "$defs": {
@@ -414,6 +436,34 @@
           "minimum": 0
         },
         "throughput_reported_jobs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "bridge_result_counts": {
+      "type": "object",
+      "required": [
+        "completed",
+        "blocked",
+        "failed",
+        "not_written"
+      ],
+      "properties": {
+        "completed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "blocked": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "not_written": {
           "type": "integer",
           "minimum": 0
         }
