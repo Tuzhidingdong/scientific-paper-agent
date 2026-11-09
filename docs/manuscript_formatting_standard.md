@@ -118,7 +118,7 @@ Use Word's semantic paragraph styles, not manual visual formatting:
 - Manuscript-embedded tables must remain editable Word tables. Their source CSV/XLSX and provenance remain in the project package.
 - Each manuscript table must have an immediately preceding editable `SMAF Table Caption` beginning `Table N.`; the caption is kept with the table. Use fixed table layout with explicit positive grid/column widths whose total (including indentation) does not exceed the printable page width.
 - Mark the first row as a repeating header and prevent individual rows from splitting across pages. Set explicit top/bottom/inside cell margins to 40–240 twips (approximately 0.03–0.17 in). `configure_editable_table` in `smaf.manuscript.table_quality` applies these structural defaults; `smaf-manuscript-qc` rejects missing or inconsistent settings.
-- Structural table QC does not replace rendered-page inspection. Check actual row height, clipping, wrapping, repeated headers, blank pages and cross-page flow in Word or LibreOffice before release.
+- Structural table QC does not replace rendered-page inspection when layout risk justifies it. Schedule PDF/page-image review for requested final-layout checks, substantial table/figure/layout changes or unresolved pagination risks; do not render every routine wording revision. See [Optional Rendered-Page Review](rendered_page_review.md) for the trigger policy and evidence contract.
 - Figure artwork continues to follow \`docs/scientific_figure_standard.md\`: Arial 7 pt black labels (8 pt panel labels), not Times New Roman. Do not apply the manuscript prose font requirement to artwork.
 - Do not insert figures through coloured Word picture frames or theme effects. Keep the figure itself unchanged; layout and wrapping may follow the selected journal template.
 
@@ -160,7 +160,7 @@ smaf-manuscript-qc Manuscript_MainText_v01.docx --json manuscript_formatting_qc.
 
 A QC failure is a hard failure for \`GENERAL_BASELINE\` formatting approval. Do not call a manuscript format-compliant merely because it was drafted from this document or because a template file exists. Repair the DOCX, rerun QC, and report the exact failing paragraph/style. Never overwrite a user file without explicit \`--force\`.
 
-Mechanical QC does not establish visual quality, scientific correctness, reference correctness or complete journal compliance. A human must still inspect page breaks, awkward line wraps, blank pages, caption placement, equation rendering, table splits and overall readability in Word/LibreOffice. A target journal's official template is audited against its own dated journal profile rather than incorrectly forced through GENERAL_BASELINE values.
+PDF conversion and page-image inspection are an optional, risk-scheduled L2/L3 capability; they are not implicit requirements of this L1 DOCX structural gate. Mechanical QC does not establish visual quality, scientific correctness, reference correctness or complete journal compliance. A human must still inspect page breaks, awkward line wraps, blank pages, caption placement, equation rendering, table splits and overall readability in Word/LibreOffice. A target journal's official template is audited against its own dated journal profile rather than incorrectly forced through GENERAL_BASELINE values.
 
 ## 5. Revision/change control
 
