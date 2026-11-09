@@ -377,6 +377,41 @@ def test_figure_record_accepts_pdf_tiff_policy_limited_exports(tmp_path: Path):
     assert result["figure_record_ids_verified"] == ["FIG-figure-001"]
 
 
+def test_manuscript_record_cli_verifies_a_registered_figure(tmp_path: Path, monkeypatch):
+    import sys
+
+    from smaf.project.records import main as record_main
+
+    project, graph, record, _ = _figure_record_fixture(tmp_path)
+    nodes = {item["node_id"]: item for item in graph.list_nodes()}
+    graph.add_edge(
+        record["source_artifact_ids"][0],
+        record["figure_id"],
+        edge_type="derived_from",
+        change_request_id=ProjectState(project).list_change_requests()[0]["request_id"],
+    )
+    graph.add_edge(
+        record["claim_ids"][0],
+        record["figure_id"],
+        edge_type="illustrates",
+        change_request_id=ProjectState(project).list_change_requests()[0]["request_id"],
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "smaf-manuscript-record",
+            "--project-root",
+            str(project),
+            "verify",
+            "--node-id",
+            record["figure_id"],
+        ],
+    )
+
+    assert record_main() == 0
+
+
 def test_figure_record_detects_export_tampering(tmp_path: Path):
     project, graph, record, _ = _figure_record_fixture(tmp_path)
     (project / record["outputs"]["png"]["relative_path"]).write_text("tampered", encoding="utf-8")
