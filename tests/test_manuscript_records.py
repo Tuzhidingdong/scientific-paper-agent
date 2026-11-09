@@ -331,6 +331,8 @@ def test_figure_record_binds_script_exports_qc_and_claims(tmp_path: Path):
 
 
 def test_figure_record_accepts_pdf_tiff_policy_limited_exports(tmp_path: Path):
+    import hashlib
+
     project, graph, record, _ = _figure_record_fixture(tmp_path)
     record_path = project / "data/registry/manuscript_records/figures/FIG-figure-001.json"
     qc_path = project / record["outputs"]["qc_json"]["relative_path"]
@@ -732,6 +734,8 @@ def test_structured_figure_record_binds_spec_policy_qc_and_baseline(tmp_path: Pa
 
 
 def test_structured_figure_record_accepts_policy_limited_pdf_tiff_exports(tmp_path: Path):
+    import hashlib
+
     project, graph, record, _ = _figure_record_fixture(tmp_path)
     record_path = project / "data/registry/manuscript_records/figures/FIG-figure-001.json"
     qc_path = project / record["outputs"]["qc_json"]["relative_path"]
