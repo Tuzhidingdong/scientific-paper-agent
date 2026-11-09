@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 import re
@@ -26,6 +27,7 @@ except ImportError as exc:  # pragma: no cover
     ) from exc
 
 FONT = "Times New Roman"
+DEFAULT_STYLES: dict[str, tuple[Any, ...]] = {}
 BLACK = RGBColor(0, 0, 0)
 DOUBLE = 2.0
 SINGLE = 1.0
@@ -54,6 +56,7 @@ STYLES: dict[str, tuple[Any, ...]] = {
     "SMAF Declarations": (12, False, False, WD_ALIGN_PARAGRAPH.LEFT, 0, 0, 0.5, 0),
 }
 ALLOWED = set(STYLES) | {"Header", "Footer", "Heading 1", "Heading 2", "Heading 3"}
+DEFAULT_STYLES = copy.deepcopy(STYLES)
 
 
 def _set_font(style: Any, size: int, bold: bool, italic: bool) -> None:
@@ -69,6 +72,119 @@ def _set_font(style: Any, size: int, bold: bool, italic: bool) -> None:
         r_pr.insert(0, fonts)
     for key in ("ascii", "hAnsi", "eastAsia", "cs"):
         fonts.set(qn(f"w:{key}"), FONT)
+
+
+DEFAULT_FORMAT_PROFILE = {
+    "profile_version": "1.0",
+    "profile_id": "GENERAL_BASELINE",
+    "font_family": "Times New Roman",
+    "page_size_mm": {"width": 210.0, "height": 297.0},
+    "margins_inches": {"top": 1.0, "bottom": 1.0, "left": 1.0, "right": 1.0},
+    "font_sizes_pt": {"body": 12, "title": 14, "caption": 12, "references": 12, "table": 10, "header_footer": 10},
+    "line_spacing": {"body": 2.0, "caption": 1.0, "references": 1.0, "table": 1.0, "figure_image": 1.0, "header_footer": 1.0},
+    "style_overrides": {},
+}
+PROFILE_ID = "GENERAL_BASELINE"
+FONT_SIZES = DEFAULT_FORMAT_PROFILE["font_sizes_pt"].copy()
+MARGINS_IN = DEFAULT_FORMAT_PROFILE["margins_inches"].copy()
+PAGE_WIDTH_MM, PAGE_HEIGHT_MM = 210.0, 297.0
+STYLE_LINE_SPACING = {}
+
+
+def load_format_profile(profile_path: str | Path | None = None) -> dict[str, Any]:
+    """Load and validate a JSON format profile layered on GENERAL_BASELINE."""
+    profile = copy.deepcopy(DEFAULT_FORMAT_PROFILE)
+    if profile_path is None:
+        return profile
+    supplied = json.loads(Path(profile_path).expanduser().read_text(encoding="utf-8"))
+    if not isinstance(supplied, dict):
+        raise ValueError("format profile must be a JSON object")
+    for key, value in supplied.items():
+        if key not in profile:
+            raise ValueError(f"unknown format profile key: {key}")
+        if key in {"page_size_mm", "margins_inches", "font_sizes_pt", "line_spacing", "style_overrides"}:
+            if not isinstance(value, dict):
+                raise ValueError(f"{key} must be an object")
+            profile[key].update(value)
+        else:
+            profile[key] = value
+    if not isinstance(profile["profile_id"], str) or not profile["profile_id"].strip():
+        raise ValueError("profile_id must be a non-empty string")
+    if not isinstance(profile["font_family"], str) or not profile["font_family"].strip():
+        raise ValueError("font_family must be a non-empty string")
+    page = profile["page_size_mm"]
+    if set(page) != {"width", "height"} or any(not isinstance(v, (int, float)) or v <= 0 for v in page.values()):
+        raise ValueError("page_size_mm requires positive width and height")
+    margins = profile["margins_inches"]
+    if set(margins) != {"top", "bottom", "left", "right"} or any(not isinstance(v, (int, float)) or v < 0 for v in margins.values()):
+        raise ValueError("margins_inches requires non-negative top/bottom/left/right values")
+    if margins["left"] + margins["right"] >= page["width"] / 25.4 or margins["top"] + margins["bottom"] >= page["height"] / 25.4:
+        raise ValueError("page margins must be smaller than the selected page dimensions")
+    size_keys = {"body", "title", "caption", "references", "table", "header_footer"}
+    for key, value in profile["font_sizes_pt"].items():
+        if key not in size_keys or not isinstance(value, (int, float)) or not 1 <= value <= 72:
+            raise ValueError(f"invalid font size setting: {key}")
+    spacing_keys = {"body", "caption", "references", "table", "figure_image", "header_footer"}
+    for key, value in profile["line_spacing"].items():
+        if key not in spacing_keys or not isinstance(value, (int, float)) or not 0.8 <= value <= 4:
+            raise ValueError(f"invalid line spacing setting: {key}")
+    return profile
+
+
+def _activate_format_profile(profile_path: str | Path | None = None) -> dict[str, Any]:
+    """Activate a profile for one formatter operation (CLI processes are single-task)."""
+    global FONT, STYLES, A4_WIDTH, A4_HEIGHT, MARGIN_IN
+    global PROFILE_ID, FONT_SIZES, MARGINS_IN, PAGE_WIDTH_MM, PAGE_HEIGHT_MM, STYLE_LINE_SPACING
+    profile = load_format_profile(profile_path)
+    FONT = profile["font_family"]
+    PROFILE_ID = profile["profile_id"]
+    FONT_SIZES = profile["font_sizes_pt"]
+    MARGINS_IN = profile["margins_inches"]
+    PAGE_WIDTH_MM = profile["page_size_mm"]["width"]
+    PAGE_HEIGHT_MM = profile["page_size_mm"]["height"]
+    A4_WIDTH, A4_HEIGHT = PAGE_WIDTH_MM, PAGE_HEIGHT_MM
+    MARGIN_IN = MARGINS_IN["left"]
+    styles = {name: list(values) for name, values in DEFAULT_STYLES.items()}
+    for name, values in styles.items():
+        category = (
+            "title" if name == "Title"
+            else "caption" if name in {"SMAF Figure Caption", "SMAF Table Caption"}
+            else "references" if name == "SMAF References"
+            else "table" if name == "SMAF Table Text"
+            else "body"
+        )
+        values[0] = FONT_SIZES[category]
+    alignments = {
+        "LEFT": WD_ALIGN_PARAGRAPH.LEFT,
+        "CENTER": WD_ALIGN_PARAGRAPH.CENTER,
+        "RIGHT": WD_ALIGN_PARAGRAPH.RIGHT,
+        "JUSTIFY": WD_ALIGN_PARAGRAPH.JUSTIFY,
+    }
+    allowed_override = {"size_pt", "bold", "italic", "alignment", "space_before_pt", "space_after_pt", "first_line_indent_in", "hanging_indent_in"}
+    indexes = {"size_pt": 0, "bold": 1, "italic": 2, "alignment": 3, "space_before_pt": 4, "space_after_pt": 5, "first_line_indent_in": 6, "hanging_indent_in": 7}
+    for name, overrides in profile.get("style_overrides", {}).items():
+        if name not in styles or not isinstance(overrides, dict) or set(overrides) - allowed_override:
+            raise ValueError(f"invalid style override for {name}")
+        for key, value in overrides.items():
+            if key == "alignment":
+                if value not in alignments:
+                    raise ValueError(f"invalid alignment in style override: {name}")
+                value = alignments[value]
+            styles[name][indexes[key]] = value
+    STYLES = {name: tuple(values) for name, values in styles.items()}
+    STYLE_LINE_SPACING = {}
+    for name in STYLES:
+        category = (
+            "caption" if name in {"SMAF Figure Caption", "SMAF Table Caption"}
+            else "references" if name == "SMAF References"
+            else "table" if name == "SMAF Table Text"
+            else "figure_image" if name == "SMAF Figure Image"
+            else "body"
+        )
+        STYLE_LINE_SPACING[name] = profile["line_spacing"][category]
+    STYLE_LINE_SPACING["Header"] = profile["line_spacing"]["header_footer"]
+    STYLE_LINE_SPACING["Footer"] = profile["line_spacing"]["header_footer"]
+    return profile
 
 
 def _clear_theme_decoration(document: Any) -> None:
@@ -91,7 +207,7 @@ def _configure_styles(document: Any) -> None:
         size, bold, italic, align, before, after, first, hanging = values
         _set_font(style, size, bold, italic)
         fmt = style.paragraph_format
-        fmt.line_spacing = SINGLE if name in SINGLE_SPACED_STYLES or name in {"SMAF Figure Image", "SMAF Table Text"} else DOUBLE
+        fmt.line_spacing = STYLE_LINE_SPACING.get(name, DOUBLE)
         fmt.space_before, fmt.space_after = Pt(before), Pt(after)
         fmt.alignment = align
         fmt.left_indent = Inches(hanging) if hanging else Inches(0)
@@ -108,8 +224,8 @@ def _configure_styles(document: Any) -> None:
         fmt.widow_control = True
     for name in ("Header", "Footer"):
         style = document.styles[name]
-        _set_font(style, 10, False, False)
-        style.paragraph_format.line_spacing = DOUBLE
+        _set_font(style, int(FONT_SIZES["header_footer"]), False, False)
+        style.paragraph_format.line_spacing = STYLE_LINE_SPACING.get(name, DOUBLE)
         style.paragraph_format.space_before = Pt(0)
         style.paragraph_format.space_after = Pt(0)
     # Neutralise Word theme colours/decorations in built-in styles as well,
@@ -165,9 +281,11 @@ def _instruction(value: str) -> Any:
 
 
 def _configure_section(section: Any) -> None:
-    section.page_width, section.page_height = Mm(A4_WIDTH), Mm(A4_HEIGHT)
-    section.top_margin = section.bottom_margin = Inches(MARGIN_IN)
-    section.left_margin = section.right_margin = Inches(MARGIN_IN)
+    section.page_width, section.page_height = Mm(PAGE_WIDTH_MM), Mm(PAGE_HEIGHT_MM)
+    section.top_margin = Inches(MARGINS_IN["top"])
+    section.bottom_margin = Inches(MARGINS_IN["bottom"])
+    section.left_margin = Inches(MARGINS_IN["left"])
+    section.right_margin = Inches(MARGINS_IN["right"])
     sect_pr = section._sectPr
     numbering = sect_pr.find(qn("w:lnNumType"))
     if numbering is None:
@@ -189,8 +307,9 @@ def _configure_section(section: Any) -> None:
     _field(footer, "PAGE")
 
 
-def create_template(output: str | Path, force: bool = False) -> Path:
-    """Create a clean, editable DOCX using the strict GENERAL_BASELINE profile."""
+def create_template(output: str | Path, force: bool = False, profile_path: str | Path | None = None) -> Path:
+    """Create an editable DOCX using the selected JSON format profile."""
+    _activate_format_profile(profile_path)
     target = Path(output).expanduser().resolve()
     if target.exists() and not force:
         raise FileExistsError(f"Refusing to overwrite {target}; use --force to replace it.")
@@ -199,8 +318,8 @@ def create_template(output: str | Path, force: bool = False) -> Path:
     _configure_styles(doc)
     for section in doc.sections:
         _configure_section(section)
-    doc.core_properties.title = "SMAF General-Baseline Manuscript Template"
-    doc.core_properties.subject = "Editable GENERAL_BASELINE manuscript template"
+    doc.core_properties.title = f"SMAF {PROFILE_ID} Manuscript Template"
+    doc.core_properties.subject = f"Editable {PROFILE_ID} manuscript template"
 
     doc.add_paragraph("[MANUSCRIPT TITLE]", style="Title")
     doc.add_paragraph("[Author names in author-confirmed order]", style="SMAF Author")
@@ -271,8 +390,9 @@ def _paragraphs(doc: Any):
 
 
 
-def format_table(table: Any) -> Any:
-    """Apply the neutral GENERAL_BASELINE table layout without changing cell values."""
+def format_table(table: Any, profile_path: str | Path | None = None) -> Any:
+    """Apply a neutral table layout without changing cell values."""
+    _activate_format_profile(profile_path)
     table.style = "Table Grid"
     for row_index, row in enumerate(table.rows):
         for cell in row.cells:
@@ -282,7 +402,7 @@ def format_table(table: Any) -> Any:
                 for run in paragraph.runs:
                     run.bold = run.bold or row_index == 0
                     run.font.name = FONT
-                    run.font.size = Pt(10)
+                    run.font.size = Pt(FONT_SIZES["table"])
                     run.font.color.rgb = BLACK
                     r_pr = run._element.get_or_add_rPr()
                     fonts = r_pr.rFonts
@@ -314,8 +434,9 @@ def _sha256_file(path: Path) -> str:
 
 
 
-def audit_document(path: str | Path) -> dict[str, Any]:
-    """Mechanically audit a DOCX; visual and scientific review remain separate."""
+def audit_document(path: str | Path, profile_path: str | Path | None = None) -> dict[str, Any]:
+    """Mechanically audit a DOCX against the selected profile."""
+    _activate_format_profile(profile_path)
     checks: list[dict[str, str]] = []
 
     def add(name: str, passed: bool, detail: str) -> None:
@@ -332,9 +453,9 @@ def audit_document(path: str | Path) -> dict[str, Any]:
     geometry_errors: list[str] = []
     for index, sec in enumerate(doc.sections, 1):
         expected = {
-            "page_width": Mm(A4_WIDTH).emu, "page_height": Mm(A4_HEIGHT).emu,
-            "top_margin": Inches(MARGIN_IN).emu, "bottom_margin": Inches(MARGIN_IN).emu,
-            "left_margin": Inches(MARGIN_IN).emu, "right_margin": Inches(MARGIN_IN).emu,
+            "page_width": Mm(PAGE_WIDTH_MM).emu, "page_height": Mm(PAGE_HEIGHT_MM).emu,
+            "top_margin": Inches(MARGINS_IN["top"]).emu, "bottom_margin": Inches(MARGINS_IN["bottom"]).emu,
+            "left_margin": Inches(MARGINS_IN["left"]).emu, "right_margin": Inches(MARGINS_IN["right"]).emu,
         }
         for key, value in expected.items():
             if abs(getattr(sec, key).emu - value) > 1000:
@@ -344,7 +465,7 @@ def audit_document(path: str | Path) -> dict[str, Any]:
         if cols is not None and cols.get(qn("w:num")) not in (None, "1"):
             geometry = False
             geometry_errors.append(f"section {index}: not one-column")
-    add("A4 page, 1-inch margins, single column", geometry,
+    add(f"Page geometry for {PROFILE_ID}, single column", geometry,
         "; ".join(geometry_errors) or "All sections match the baseline.")
 
     line_ok, line_errors = True, []
@@ -375,7 +496,7 @@ def audit_document(path: str | Path) -> dict[str, Any]:
         if (font, actual_size, colour) != (FONT, size, "000000"):
             style_ok = False
             style_errors.append(f"{name}: expected {FONT}/{size} pt/black")
-        expected_line_spacing = SINGLE if name in SINGLE_SPACED_STYLES or name in {"SMAF Figure Image", "SMAF Table Text"} else DOUBLE
+        expected_line_spacing = STYLE_LINE_SPACING.get(name, DOUBLE)
         if fmt.line_spacing != expected_line_spacing or fmt.alignment != align:
             style_ok = False
             style_errors.append(f"{name}: incorrect line spacing or alignment")
@@ -437,7 +558,7 @@ def audit_document(path: str | Path) -> dict[str, Any]:
                 content_errors.append(f"colour {colour}: {run.text[:25]}")
             if run.font.highlight_color is not None:
                 content_errors.append(f"highlight: {run.text[:25]}")
-            expected_size = 14 if name == "Title" else 10 if name in {"Header", "Footer", "SMAF Table Text"} else 12
+            expected_size = FONT_SIZES["title"] if name == "Title" else FONT_SIZES["header_footer"] if name in {"Header", "Footer"} else FONT_SIZES["table"] if name == "SMAF Table Text" else FONT_SIZES["caption"] if name in {"SMAF Figure Caption", "SMAF Table Caption"} else FONT_SIZES["references"] if name == "SMAF References" else FONT_SIZES["body"]
             if size is not None and abs(size - expected_size) > 0.01:
                 content_errors.append(f"font size {size}: {run.text[:25]}")
         line = para.paragraph_format.line_spacing or para.style.paragraph_format.line_spacing
@@ -538,7 +659,7 @@ def audit_document(path: str | Path) -> dict[str, Any]:
                 if not any(citation.search(item.text) for item in earlier_paragraphs):
                     table_errors.append(f"table {table_index}: Table {number} has no preceding in-text citation")
     add("Tables use neutral grid, repeatable header and compact cell style", not table_errors,
-        "; ".join(table_errors[:20]) or "All tables match the GENERAL_BASELINE table profile.")
+        "; ".join(table_errors[:20]) or f"All tables match the {PROFILE_ID} table profile.")
 
     failures = sum(item["status"] == "FAIL" for item in checks)
     return {
@@ -683,9 +804,10 @@ def template_main() -> int:
     parser = argparse.ArgumentParser(description="Generate the SMAF GENERAL_BASELINE DOCX template.")
     parser.add_argument("output", nargs="?", default="Manuscript_General_Baseline.docx")
     parser.add_argument("--force", action="store_true", help="Allow overwriting an existing file.")
+    parser.add_argument("--profile", help="JSON format profile; defaults to GENERAL_BASELINE.")
     args = parser.parse_args()
     try:
-        print(f"Created: {create_template(args.output, args.force)}")
+        print(f"Created: {create_template(args.output, args.force, args.profile)}")
         return 0
     except (OSError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
@@ -696,8 +818,9 @@ def qc_main() -> int:
     parser = argparse.ArgumentParser(description="Audit a DOCX against the SMAF formatting baseline.")
     parser.add_argument("document")
     parser.add_argument("--json", dest="json_path")
+    parser.add_argument("--profile", help="JSON format profile; defaults to GENERAL_BASELINE.")
     args = parser.parse_args()
-    report = audit_document(args.document)
+    report = audit_document(args.document, args.profile)
     rendered = json.dumps(report, ensure_ascii=False, indent=2)
     print(rendered)
     if args.json_path:
