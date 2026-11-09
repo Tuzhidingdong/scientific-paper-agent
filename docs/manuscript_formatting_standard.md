@@ -116,6 +116,9 @@ Use Word's semantic paragraph styles, not manual visual formatting:
 - Figure and table captions use Times New Roman 12 pt, black, **single-spaced**; no coloured labels or styles.
 - Figure and table numbers/labels may be bold, but remain black. Keep captions as editable manuscript paragraphs, not embedded as text inside the image.
 - Manuscript-embedded tables must remain editable Word tables. Their source CSV/XLSX and provenance remain in the project package.
+- Each manuscript table must have an immediately preceding editable `SMAF Table Caption` beginning `Table N.`; the caption is kept with the table. Use fixed table layout with explicit positive grid/column widths whose total (including indentation) does not exceed the printable page width.
+- Mark the first row as a repeating header and prevent individual rows from splitting across pages. Set explicit top/bottom/inside cell margins to 40–240 twips (approximately 0.03–0.17 in). `configure_editable_table` in `smaf.manuscript.table_quality` applies these structural defaults; `smaf-manuscript-qc` rejects missing or inconsistent settings.
+- Structural table QC does not replace rendered-page inspection. Check actual row height, clipping, wrapping, repeated headers, blank pages and cross-page flow in Word or LibreOffice before release.
 - Figure artwork continues to follow \`docs/scientific_figure_standard.md\`: Arial 7 pt black labels (8 pt panel labels), not Times New Roman. Do not apply the manuscript prose font requirement to artwork.
 - Do not insert figures through coloured Word picture frames or theme effects. Keep the figure itself unchanged; layout and wrapping may follow the selected journal template.
 
