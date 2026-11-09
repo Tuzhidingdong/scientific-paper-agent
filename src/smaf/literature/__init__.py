@@ -3,6 +3,7 @@
 from .providers import (
     CrossrefClient,
     LiteratureAPIError,
+    LiteratureRegistry,
     OpenAlexClient,
     ReferenceVerifier,
     TavilyClient,
@@ -11,6 +12,7 @@ from .providers import (
 __all__ = [
     "CrossrefClient",
     "LiteratureAPIError",
+    "LiteratureRegistry",
     "OpenAlexClient",
     "ReferenceVerifier",
     "TavilyClient",
