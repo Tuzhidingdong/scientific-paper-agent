@@ -535,6 +535,7 @@ def search_main() -> int:
     parser.add_argument("--limit", type=int, default=10)
     parser.add_argument("--json", dest="json_path")
     parser.add_argument("--project-root", help="Persist the search record in this manuscript project.")
+    parser.add_argument("--request-id", help="Associate the search with a Change Request.")
     args = parser.parse_args()
     try:
         if args.provider == "tavily":
@@ -548,7 +549,7 @@ def search_main() -> int:
             from smaf.literature.registry import LiteratureRegistry
             record = LiteratureRegistry(args.project_root).record_search(
                 provider={"tavily": "Tavily", "crossref": "Crossref", "openalex": "OpenAlex"}[args.provider],
-                query=args.query, results=results,
+                query=args.query, results=results, request_id=args.request_id,
                 parameters={"limit": args.limit},
             )
         rendered = json.dumps({"provider": args.provider, "query": args.query, "results": results, "project_record": record}, ensure_ascii=False, indent=2)
@@ -602,6 +603,7 @@ def verify_main() -> int:
     parser.add_argument("--journal")
     parser.add_argument("--first-author")
     parser.add_argument("--project-root", help="Persist the verification result in this manuscript project.")
+    parser.add_argument("--request-id", help="Associate the audit with a Change Request.")
     args = parser.parse_args()
     reference: _JSON = {}
     for key in ("doi", "title", "year", "journal"):
@@ -615,7 +617,7 @@ def verify_main() -> int:
         record = None
         if args.project_root:
             from smaf.literature.registry import LiteratureRegistry
-            record = LiteratureRegistry(args.project_root).record_reference_audit(verification=report)
+            record = LiteratureRegistry(args.project_root).record_reference_audit(verification=report, request_id=args.request_id)
         print(json.dumps({"verification": report, "project_record": record}, ensure_ascii=False, indent=2))
         return 0 if report["verification_status"] == "METADATA_VERIFIED" else 1
     except (ValueError, LiteratureAPIError, OSError) as exc:
