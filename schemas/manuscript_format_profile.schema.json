@@ -1,0 +1,220 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/manuscript_format_profile.schema.json",
+  "title": "SMAF Manuscript DOCX Format Profile",
+  "type": "object",
+  "required": [
+    "profile_version",
+    "profile_id",
+    "font_family",
+    "page_size_mm",
+    "margins_inches",
+    "font_sizes_pt",
+    "line_spacing",
+    "columns",
+    "line_numbering",
+    "page_numbering"
+  ],
+  "properties": {
+    "profile_version": {
+      "type": "string"
+    },
+    "profile_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_url": {
+      "type": "string",
+      "format": "uri"
+    },
+    "source_retrieved_at": {
+      "type": "string",
+      "format": "date"
+    },
+    "article_type": {
+      "type": "string"
+    },
+    "font_family": {
+      "type": "string",
+      "minLength": 1
+    },
+    "page_size_mm": {
+      "type": "object",
+      "required": [
+        "width",
+        "height"
+      ],
+      "properties": {
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "margins_inches": {
+      "type": "object",
+      "required": [
+        "top",
+        "bottom",
+        "left",
+        "right"
+      ],
+      "properties": {
+        "top": {
+          "type": "number",
+          "minimum": 0
+        },
+        "bottom": {
+          "type": "number",
+          "minimum": 0
+        },
+        "left": {
+          "type": "number",
+          "minimum": 0
+        },
+        "right": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "font_sizes_pt": {
+      "type": "object",
+      "properties": {
+        "body": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 72
+        },
+        "title": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 72
+        },
+        "caption": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 72
+        },
+        "references": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 72
+        },
+        "table": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 72
+        },
+        "header_footer": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 72
+        }
+      },
+      "additionalProperties": false
+    },
+    "line_spacing": {
+      "type": "object",
+      "properties": {
+        "body": {
+          "type": "number",
+          "minimum": 0.8,
+          "maximum": 4
+        },
+        "caption": {
+          "type": "number",
+          "minimum": 0.8,
+          "maximum": 4
+        },
+        "references": {
+          "type": "number",
+          "minimum": 0.8,
+          "maximum": 4
+        },
+        "table": {
+          "type": "number",
+          "minimum": 0.8,
+          "maximum": 4
+        },
+        "figure_image": {
+          "type": "number",
+          "minimum": 0.8,
+          "maximum": 4
+        },
+        "header_footer": {
+          "type": "number",
+          "minimum": 0.8,
+          "maximum": 4
+        }
+      },
+      "additionalProperties": false
+    },
+    "columns": {
+      "type": "integer",
+      "enum": [
+        1,
+        2
+      ]
+    },
+    "line_numbering": {
+      "type": "boolean"
+    },
+    "page_numbering": {
+      "type": "boolean"
+    },
+    "style_overrides": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "size_pt": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 72
+          },
+          "bold": {
+            "type": "boolean"
+          },
+          "italic": {
+            "type": "boolean"
+          },
+          "alignment": {
+            "enum": [
+              "LEFT",
+              "CENTER",
+              "RIGHT",
+              "JUSTIFY"
+            ]
+          },
+          "space_before_pt": {
+            "type": "number",
+            "minimum": 0
+          },
+          "space_after_pt": {
+            "type": "number",
+            "minimum": 0
+          },
+          "first_line_indent_in": {
+            "type": "number",
+            "minimum": -2,
+            "maximum": 2
+          },
+          "hanging_indent_in": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}
