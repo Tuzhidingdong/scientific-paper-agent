@@ -501,7 +501,11 @@ def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]
         stale_deliverables = [
             stem.with_suffix(f".{extension}").as_posix()
             for extension in sorted(excluded_formats)
-            if stem.with_suffix(f".{extension}").as_posix() in output_paths
+            if (
+                stem.with_suffix(f".{extension}").as_posix() in output_paths
+                or (project_root / stem.with_suffix(f".{extension}")).exists()
+                or (project_root / stem.with_suffix(f".{extension}")).is_symlink()
+            )
         ]
         if stale_deliverables:
             raise PermissionError(
