@@ -135,6 +135,9 @@ def test_custom_format_profile_controls_template_and_quality_audit(tmp_path: Pat
     profile = {
         "profile_version": "1.0",
         "profile_id": "TEST_JOURNAL_PROFILE",
+        "source_url": "https://journal.example/author-guidelines",
+        "source_retrieved_at": "2026-11-09",
+        "article_type": "Research Article",
         "font_family": "Arial",
         "page_size_mm": {"width": 215.9, "height": 279.4},
         "margins_inches": {"top": 0.8, "bottom": 0.8, "left": 0.9, "right": 0.9},
@@ -174,3 +177,52 @@ def test_invalid_format_profile_is_rejected(tmp_path: Path) -> None:
     }), encoding="utf-8")
     with pytest.raises(ValueError, match="unknown format profile key"):
         create_template(tmp_path / "broken.docx", profile_path=profile_path)
+
+
+def test_author_figure_insertion_honours_selected_profile(tmp_path: Path) -> None:
+    import json
+
+    profile = {
+        "profile_id": "FIGURE_TEST_PROFILE",
+        "source_url": "https://journal.example/author-guidelines",
+        "source_retrieved_at": "2026-11-09",
+        "article_type": "Research Article",
+        "font_family": "Arial",
+        "page_size_mm": {"width": 210, "height": 297},
+        "margins_inches": {"top": 1, "bottom": 1, "left": 1, "right": 1},
+        "font_sizes_pt": {"body": 11, "title": 14, "caption": 9, "references": 9, "table": 8, "header_footer": 9},
+        "line_spacing": {"body": 1.5, "caption": 1, "references": 1, "table": 1, "figure_image": 1, "header_footer": 1},
+        "columns": 1,
+        "line_numbering": False,
+        "page_numbering": False,
+        "style_overrides": {},
+    }
+    profile_path = tmp_path / "journal.json"
+    profile_path.write_text(json.dumps(profile), encoding="utf-8")
+    source = create_template(tmp_path / "source.docx", profile_path=profile_path)
+    document = Document(source)
+    document.add_paragraph("See Figure 2 for the measured result.")
+    document.save(source)
+    image_path = tmp_path / "author-figure.png"
+    _image(image_path)
+    output = tmp_path / "with-figure.docx"
+
+    insert_figure_after_first_citation(
+        source, image_path, 2, "Author supplied caption.",
+        output, profile_path=profile_path,
+    )
+    report = audit_document(output, profile_path=profile_path)
+    assert report["status"] == "PASS_WITH_VISUAL_REVIEW"
+    assert report["profile_id"] == "FIGURE_TEST_PROFILE"
+
+
+def test_journal_profile_requires_official_source_provenance(tmp_path: Path) -> None:
+    import json
+
+    profile = {
+        "profile_id": "JOURNAL_PROFILE_WITHOUT_SOURCE",
+    }
+    path = tmp_path / "missing-provenance.json"
+    path.write_text(json.dumps(profile), encoding="utf-8")
+    with pytest.raises(ValueError, match="require source_url"):
+        create_template(tmp_path / "invalid.docx", profile_path=path)
