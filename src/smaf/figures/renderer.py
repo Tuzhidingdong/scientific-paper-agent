@@ -381,7 +381,7 @@ def _axis_label(axis: dict[str, Any]) -> str:
     return f"{axis['label']} ({unit})" if unit else axis["label"]
 
 
-def _configure_axis(ax: Any, panel: dict[str, Any]) -> None:
+def _configure_axis(ax: Any, panel: dict[str, Any], values: dict[str, Any]) -> None:
     for name, setter in (("x_axis", ax.set_xlabel), ("y_axis", ax.set_ylabel)):
         axis = panel.get(name)
         if axis is None:
@@ -392,11 +392,11 @@ def _configure_axis(ax: Any, panel: dict[str, Any]) -> None:
         minimum, maximum = axis.get("minimum"), axis.get("maximum")
         if minimum is not None and maximum is not None:
             (ax.set_xlim if name == "x_axis" else ax.set_ylim)(minimum, maximum)
-    ax.tick_params(axis="both", which="both", colors="black", labelsize=7)
+    ax.tick_params(axis="both", which="both", colors=values["text_colour"], labelsize=float(values["text_pt"]))
     ax.set_axisbelow(True)
 
 
-def _render_bar(ax: Any, panel: dict[str, Any], series: list[dict[str, Any]], colours: dict[str, str]) -> None:
+def _render_bar(ax: Any, panel: dict[str, Any], series: list[dict[str, Any]], colours: dict[str, str], defaults: dict[str, Any]) -> None:
     categories: list[Any] = []
     for item in series:
         for value in item["x"]:
@@ -405,9 +405,13 @@ def _render_bar(ax: Any, panel: dict[str, Any], series: list[dict[str, Any]], co
     if not categories:
         raise FigureRenderError(f"bar panel {panel['panel_id']} has no categories")
     positions = list(range(len(categories)))
-    group_width = 0.8
+    group_width = float(defaults["bar_group_width_fraction"])
     individual_width = group_width / max(1, len(series))
     for series_index, item in enumerate(series):
+        if len(item["x"]) != len(set(item["x"])):
+            raise FigureRenderError(
+                f"bar series {item['series_id']} contains duplicate category values; aggregation must be explicit"
+            )
         lookup = dict(zip(item["x"], item["y"], strict=True))
         offset = (series_index - (len(series) - 1) / 2) * individual_width
         values = [lookup.get(category, float("nan")) for category in categories]
@@ -422,7 +426,7 @@ def _render_bar(ax: Any, panel: dict[str, Any], series: list[dict[str, Any]], co
             label=item["label"],
             color=colours[item["entity_id"]],
             edgecolor="black",
-            linewidth=0.25,
+            linewidth=float(defaults["bar_edge_width_pt"]),
         )
     ax.set_xticks(positions, [str(value) for value in categories])
 
@@ -434,6 +438,8 @@ def _render_panel(
     *,
     norm: Any,
     cmap: str,
+    plot_defaults: dict[str, Any],
+    policy_values: dict[str, Any],
 ) -> Any | None:
     panel = prepared["panel"]
     kind = panel["plot_type"]
@@ -445,19 +451,19 @@ def _render_panel(
             source_image.load()
             image = source_image.convert("RGB")
         try:
-            ax.imshow(image, aspect="equal", interpolation="nearest")
+            ax.imshow(image, aspect="equal", interpolation=plot_defaults["image_interpolation"])
         finally:
             image.close()
         ax.set_axis_off()
     elif kind in {"bar", "grouped_bar"}:
-        _render_bar(ax, panel, prepared["series"], colours)
+        _render_bar(ax, panel, prepared["series"], colours, plot_defaults)
     elif kind == "line":
         for item in prepared["series"]:
             ax.plot(
                 item["x"],
                 item["y"],
                 color=colours[item["entity_id"]],
-                linewidth=1.0,
+                linewidth=float(plot_defaults["default_width_pt"]),
                 label=item["label"],
             )
     elif kind == "scatter":
@@ -466,7 +472,7 @@ def _render_panel(
                 item["x"],
                 item["y"],
                 color=colours[item["entity_id"]],
-                s=16,
+                s=float(plot_defaults["marker_size_pt"]) ** 2,
                 label=item["label"],
                 edgecolors="none",
             )
@@ -477,9 +483,9 @@ def _render_panel(
                 item["y"],
                 yerr=item["error"],
                 color=colours[item["entity_id"]],
-                linewidth=1.0,
-                capsize=2,
-                markersize=3,
+                linewidth=float(plot_defaults["default_width_pt"]),
+                capsize=float(plot_defaults["errorbar_cap_size_pt"]),
+                markersize=float(plot_defaults["marker_size_pt"]),
                 marker="o",
                 label=item["label"],
             )
@@ -497,14 +503,14 @@ def _render_panel(
             prepared["x_grid"],
             prepared["y_grid"],
             prepared["matrix"],
-            levels=12,
+            levels=int(plot_defaults["contour_levels"]),
             cmap=cmap,
             norm=norm,
         )
     else:
         raise FigureRenderError(f"no deterministic renderer registered for plot type {kind!r}")
 
-    _configure_axis(ax, panel)
+    _configure_axis(ax, panel, policy_values)
     ax.text(
         0.02,
         0.98,
@@ -512,9 +518,9 @@ def _render_panel(
         transform=ax.transAxes,
         ha="left",
         va="top",
-        fontsize=8,
+        fontsize=float(policy_values["panel_label_pt"]),
         fontweight="bold",
-        color="black",
+        color=policy_values["text_colour"],
         clip_on=False,
     )
     return mappable
@@ -523,17 +529,24 @@ def _render_panel(
 class PanelRenderer:
     """Render one validated PanelSpec into a Python-owned Matplotlib Axes."""
 
-    def __init__(self, palette: list[str], continuous_colormaps: list[str]):
-        self.palette = palette
-        self.continuous_colormaps = continuous_colormaps
+    def __init__(self, policy_values: dict[str, Any]):
+        self.policy_values = policy_values
+        self.palette = list(policy_values["categorical_palette"])
+        self.continuous_colormaps = list(policy_values["continuous_colormaps"])
+        self.plot_defaults = dict(policy_values["plot_defaults"])
         if not self.continuous_colormaps:
             raise FigureRenderError("effective figure policy contains no allowed continuous colormap")
 
     def render(self, ax: Any, prepared_panel: dict[str, Any], colours: dict[str, str], *, norm: Any) -> Any | None:
-        import matplotlib.pyplot as plt
-
-        cmap = self.continuous_colormaps[0]
-        return _render_panel(ax, prepared_panel, colours, norm=norm, cmap=cmap)
+        return _render_panel(
+            ax,
+            prepared_panel,
+            colours,
+            norm=norm,
+            cmap=self.continuous_colormaps[0],
+            plot_defaults=self.plot_defaults,
+            policy_values=self.policy_values,
+        )
 
 
 class FigureComposer:
@@ -633,10 +646,7 @@ class FigureComposer:
                     z_min, z_max = z_min - delta, z_max + delta
                 norm = Normalize(vmin=z_min, vmax=z_max)
 
-            renderer = PanelRenderer(
-                palette=palette,
-                continuous_colormaps=list(values["continuous_colormaps"]),
-            )
+            renderer = PanelRenderer(values)
             active_axes: list[Any] = []
             mappables: list[Any] = []
             legend_handles: dict[str, Any] = {}
