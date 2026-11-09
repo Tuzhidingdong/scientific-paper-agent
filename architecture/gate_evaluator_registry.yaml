@@ -1,10 +1,11 @@
-registry_version: "1.6"
+registry_version: "1.7"
 authority: design_time_static
 change_policy: human_maintained_only
 purpose: >-
   Every workflow gate maps to exactly one deterministic evaluator contract.
   Worker evidence recording is not a scientific-validity verdict. Only
-  registered Python/Bridge evaluators may emit machine PASS.
+  registered Python/Bridge evaluators may emit machine PASS. Manuscript visual
+  review evidence is structured and bound to the exact rendered-page bundle.
 profiles:
   worker_evidence:
     kind: structured_worker_evidence
