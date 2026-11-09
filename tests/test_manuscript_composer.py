@@ -158,6 +158,80 @@ def test_bridge_rejects_bad_typography_even_when_docx_matches_registered_templat
         )
 
 
+def test_compose_cli_blocks_publication_when_full_format_qc_fails(
+    tmp_path: Path, monkeypatch, capsys
+):
+    import sys
+
+    from docx.shared import Pt
+    from smaf.manuscript.composer import compose_main
+
+    template = create_structured_template(tmp_path / "template.docx")
+    template_doc = Document(template)
+    template_doc.styles["Normal"].font.size = Pt(15)
+    template_doc.save(template)
+
+    package = tmp_path / "draft.manuscript.json"
+    _package(package)
+    output = tmp_path / "draft.docx"
+    qc_report = tmp_path / "draft.qc.json"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "smaf-manuscript-compose",
+            str(package),
+            "--template",
+            str(template),
+            "--output",
+            str(output),
+            "--qc-json",
+            str(qc_report),
+        ],
+    )
+
+    assert compose_main() == 2
+    assert not output.exists()
+    assert not qc_report.exists()
+    assert "Normal: expected Times New Roman/12 pt/black" in capsys.readouterr().err
+
+
+def test_compose_cli_writes_combined_content_layout_and_template_qc(
+    tmp_path: Path, monkeypatch
+):
+    import sys
+
+    from smaf.manuscript.composer import compose_main
+
+    template = create_structured_template(tmp_path / "template.docx")
+    package = tmp_path / "draft.manuscript.json"
+    _package(package)
+    output = tmp_path / "draft.docx"
+    qc_report = tmp_path / "draft.qc.json"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "smaf-manuscript-compose",
+            str(package),
+            "--template",
+            str(template),
+            "--output",
+            str(output),
+            "--qc-json",
+            str(qc_report),
+        ],
+    )
+
+    assert compose_main() == 0
+    assert output.is_file()
+    report = json.loads(qc_report.read_text(encoding="utf-8"))
+    assert report["status"] == "PASS_WITH_VISUAL_REVIEW"
+    assert report["content_audit"]["status"] == "PASS"
+    assert report["formatting_audit"]["status"] == "PASS_WITH_VISUAL_REVIEW"
+    assert report["template_conformance"]["status"] == "PASS"
+
+
 def test_composer_inherits_styles_from_the_supplied_template(tmp_path: Path):
     from docx.shared import Pt
 
