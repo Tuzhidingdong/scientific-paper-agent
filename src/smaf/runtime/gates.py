@@ -266,10 +266,15 @@ class GateEvaluatorRegistry:
         )
         verified_refs = [self._verify_reference(ref) for ref in fields["refs"]]
         rendered_page_review_recorded = False
+        rendered_review_summary: dict[str, Any] | None = None
         manuscript_author_review_gate = (
             kind == "author_decision"
             and gate_id == "author_has_reviewed_changed_content_before_final_acceptance"
         )
+        if not manuscript_author_review_gate and "rendered_page_review" in evidence:
+            raise GateEvaluationError(
+                "rendered_page_review is allowed only on the manuscript author-review gate"
+            )
         if manuscript_author_review_gate:
             events = context.get("workflow_events", []) if isinstance(context, dict) else []
             render_events = [
@@ -311,17 +316,131 @@ class GateEvaluatorRegistry:
                             "author review must reference every rendered-page report with "
                             f"the exact hash recorded by preflight: {relative_path}"
                         )
-                # Re-verify the exact PDF/page bundle at author-review time as well:
-                # a page image changed after preflight must not inherit the earlier pass.
-                self._evaluate_docx_render_review(
+
+                review_record = evidence.get("rendered_page_review")
+                if not isinstance(review_record, dict):
+                    raise GateEvaluationError(
+                        "author review requires a structured rendered_page_review record when page rendering was scheduled"
+                    )
+                required_review_fields = {
+                    "reviewed", "report_refs", "disposition", "findings", "reviewer_note"
+                }
+                if set(review_record) != required_review_fields:
+                    raise GateEvaluationError(
+                        "rendered_page_review must contain reviewed, report_refs, disposition, findings and reviewer_note only"
+                    )
+                if review_record.get("reviewed") is not True:
+                    raise GateEvaluationError("rendered_page_review.reviewed must be true")
+                reviewer_note = review_record.get("reviewer_note")
+                if not isinstance(reviewer_note, str) or not reviewer_note.strip():
+                    raise GateEvaluationError("rendered-page review requires a non-empty reviewer_note")
+
+                nested_refs = review_record.get("report_refs")
+                if not isinstance(nested_refs, list) or not nested_refs:
+                    raise GateEvaluationError("rendered-page review must identify every inspected report")
+                verified_nested_refs = [self._verify_reference(item) for item in nested_refs]
+                nested_report_map = {
+                    item["relative_path"]: item["sha256"] for item in verified_nested_refs
+                }
+                if len(nested_report_map) != len(verified_nested_refs) or nested_report_map != expected_reports:
+                    raise GateEvaluationError(
+                        "rendered_page_review.report_refs must match every preflight report path and SHA-256 exactly"
+                    )
+
+                # Re-verify the exact PDF and every page image at author-review time:
+                # a bundle modified after preflight must not inherit the earlier pass.
+                bundle_checks = self._evaluate_docx_render_review(
                     {"verified_render_review_reports": list(expected_reports)},
                     context,
                 )
-                if not re.search(r"\b(rendered page|page image|page-level)\b", fields["basis"], re.IGNORECASE):
+                pages_by_report = bundle_checks["pages_by_report"]
+
+                findings = review_record.get("findings")
+                if not isinstance(findings, list) or len(findings) > 1000:
+                    raise GateEvaluationError("rendered-page review findings must be an array of at most 1000 items")
+                allowed_categories = {
+                    "clipping", "overflow", "pagination", "figure_table_placement",
+                    "caption", "equation", "blank_page", "typography", "readability", "other",
+                }
+                allowed_severities = {"blocker", "major", "minor", "informational"}
+                allowed_finding_dispositions = {"accepted", "needs_revision"}
+                accepted_findings = 0
+                revision_findings = 0
+                finding_keys: set[tuple[str, int, str, str]] = set()
+                for index, finding in enumerate(findings):
+                    required_finding_fields = {
+                        "report_relative_path", "page_number", "category",
+                        "severity", "disposition", "observation",
+                    }
+                    if not isinstance(finding, dict) or set(finding) != required_finding_fields:
+                        raise GateEvaluationError(
+                            f"rendered-page finding {index} has missing or unsupported fields"
+                        )
+                    report_path = finding.get("report_relative_path")
+                    page_number = finding.get("page_number")
+                    category = finding.get("category")
+                    severity = finding.get("severity")
+                    finding_disposition = finding.get("disposition")
+                    observation = finding.get("observation")
+                    if report_path not in pages_by_report:
+                        raise GateEvaluationError(
+                            f"rendered-page finding {index} references a report outside this preflight"
+                        )
+                    if (
+                        type(page_number) is not int
+                        or not 1 <= page_number <= pages_by_report[report_path]
+                    ):
+                        raise GateEvaluationError(
+                            f"rendered-page finding {index} has a page number outside its referenced report"
+                        )
+                    if category not in allowed_categories:
+                        raise GateEvaluationError(f"rendered-page finding {index} has an unsupported category")
+                    if severity not in allowed_severities:
+                        raise GateEvaluationError(f"rendered-page finding {index} has an unsupported severity")
+                    if finding_disposition not in allowed_finding_dispositions:
+                        raise GateEvaluationError(f"rendered-page finding {index} has an unsupported disposition")
+                    if not isinstance(observation, str) or not observation.strip():
+                        raise GateEvaluationError(f"rendered-page finding {index} requires an observation")
+                    finding_key = (report_path, page_number, category, observation.strip())
+                    if finding_key in finding_keys:
+                        raise GateEvaluationError(f"rendered-page finding {index} duplicates an earlier finding")
+                    finding_keys.add(finding_key)
+                    if severity in {"blocker", "major"} and finding_disposition == "accepted":
+                        raise GateEvaluationError(
+                            f"{severity} rendered-page finding cannot be accepted without revision: page {page_number}"
+                        )
+                    if finding_disposition == "accepted":
+                        accepted_findings += 1
+                    else:
+                        revision_findings += 1
+
+                expected_disposition = (
+                    "needs_revision" if revision_findings
+                    else "acceptable_with_limitations" if accepted_findings
+                    else "acceptable"
+                )
+                if review_record.get("disposition") != expected_disposition:
                     raise GateEvaluationError(
-                        "author review basis must explicitly record inspection of the rendered pages/page images"
+                        f"rendered-page review disposition must be {expected_disposition!r} for its findings"
+                    )
+                if revision_findings:
+                    raise GateEvaluationError(
+                        "rendered-page review found unresolved layout issues; revise the DOCX and create a new render preflight before approval"
                     )
                 rendered_page_review_recorded = True
+                rendered_review_summary = {
+                    "disposition": expected_disposition,
+                    "finding_count": len(findings),
+                    "accepted_findings": accepted_findings,
+                    "unresolved_findings": revision_findings,
+                    "report_paths": sorted(expected_reports),
+                    "reviewer_note": reviewer_note.strip(),
+                    "bundle_revalidated_at_author_review": True,
+                }
+            elif "rendered_page_review" in evidence:
+                raise GateEvaluationError(
+                    "rendered_page_review cannot be supplied when the optional rendered-page stage was not completed"
+                )
         if profile["implementation"] == "evaluate_dependency_reconciliation":
             return self._evaluate_dependency_reconciliation(
                 stage, evidence, fields, verified_refs, context
@@ -354,6 +473,7 @@ class GateEvaluatorRegistry:
                 "VISUAL_REVIEW_RECORDED" if rendered_page_review_recorded
                 else "NOT_SCHEDULED" if manuscript_author_review_gate else None
             ),
+            "rendered_page_review": rendered_review_summary,
             "limitations": fields["limitations"],
             "author_questions": fields["questions"],
             "scientific_validity_assessed": False,
