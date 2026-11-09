@@ -8,6 +8,8 @@ import hashlib
 import json
 import re
 import sys
+from functools import wraps
+from threading import RLock
 from pathlib import Path
 from typing import Any
 
@@ -91,6 +93,7 @@ DEFAULT_FORMAT_PROFILE = {
     "style_overrides": {},
 }
 PROFILE_ID = "GENERAL_BASELINE"
+_PROFILE_LOCK = RLock()
 PROFILE_COLUMNS = 1
 PROFILE_PAGE_NUMBERING = True
 PROFILE_LINE_NUMBERING = True
@@ -123,7 +126,7 @@ def load_format_profile(profile_path: str | Path | None = None) -> dict[str, Any
         raise ValueError("font_family must be a non-empty string")
     if profile["source_url"] is not None and (not isinstance(profile["source_url"], str) or not profile["source_url"].startswith(("https://", "http://"))):
         raise ValueError("source_url must be an HTTP(S) official-guide URL")
-    if profile["source_retrieved_at"] is not None and not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", str(profile["source_retrieved_at"])):
+    if profile["source_retrieved_at"] is not None and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(profile["source_retrieved_at"])):
         raise ValueError("source_retrieved_at must use YYYY-MM-DD")
     if profile["columns"] not in {1, 2}:
         raise ValueError("columns must be 1 or 2")
@@ -146,6 +149,15 @@ def load_format_profile(profile_path: str | Path | None = None) -> dict[str, Any
         if key not in spacing_keys or not isinstance(value, (int, float)) or not 0.8 <= value <= 4:
             raise ValueError(f"invalid line spacing setting: {key}")
     return profile
+
+
+def _serialised_profile_operation(function: Any) -> Any:
+    """Serialise operations because python-docx formatting profiles use module state."""
+    @wraps(function)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        with _PROFILE_LOCK:
+            return function(*args, **kwargs)
+    return wrapper
 
 
 def _activate_format_profile(profile_path: str | Path | None = None) -> dict[str, Any]:
@@ -334,6 +346,7 @@ def _configure_section(section: Any) -> None:
         footer.clear()
 
 
+@_serialised_profile_operation
 def create_template(output: str | Path, force: bool = False, profile_path: str | Path | None = None) -> Path:
     """Create an editable DOCX using the selected JSON format profile."""
     _activate_format_profile(profile_path)
@@ -417,6 +430,7 @@ def _paragraphs(doc: Any):
 
 
 
+@_serialised_profile_operation
 def format_table(table: Any, profile_path: str | Path | None = None) -> Any:
     """Apply a neutral table layout without changing cell values."""
     _activate_format_profile(profile_path)
@@ -461,6 +475,7 @@ def _sha256_file(path: Path) -> str:
 
 
 
+@_serialised_profile_operation
 def audit_document(path: str | Path, profile_path: str | Path | None = None) -> dict[str, Any]:
     """Mechanically audit a DOCX against the selected profile."""
     _activate_format_profile(profile_path)
