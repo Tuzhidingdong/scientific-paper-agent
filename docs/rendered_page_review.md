@@ -84,13 +84,30 @@ The report status is RENDERED_VISUAL_REVIEW_PENDING. The machine gate re-opens a
 
 ## Author review binding
 
-When the optional render stage completes, the subsequent author-review evidence must:
+When the optional render stage completes, the subsequent author-review gate requires a structured `rendered_page_review` object inside the author gate-evidence JSON. It must reference every rendered-page report with the exact SHA-256, attest that review was performed, and record a disposition plus any page-specific findings.
 
-- Reference every rendered-page report generated for the Change Request, using its exact SHA-256.
-- Explicitly record that the rendered pages/page images were inspected.
-- Record any layout findings and whether they were corrected, accepted or remain unresolved.
+Example for a clean bundle:
 
-The author gate additionally re-hashes the report, PDF and every page image against the preflight evidence at the time of author review; changing any bundle byte after preflight blocks the review. The runtime checks report binding and the explicit review attestation. It does not authenticate the person who typed the decision or independently judge visual quality.
+~~~json
+{
+  "rendered_page_review": {
+    "reviewed": true,
+    "report_refs": [
+      {
+        "relative_path": "manuscript/rendered_page_review/MainText/render_review.json",
+        "sha256": "<64-character SHA-256>"
+      }
+    ],
+    "disposition": "acceptable",
+    "findings": [],
+    "reviewer_note": "All pages were inspected; no layout defects were found."
+  }
+}
+~~~
+
+Each finding identifies its report, page number, category, severity, disposition (`accepted` or `needs_revision`) and observation. Minor/informational findings may be accepted with the overall disposition `acceptable_with_limitations`. Blocker/major findings cannot be accepted. Any finding marked `needs_revision` prevents approval; revise the DOCX through a new bounded revision cycle, rerun structural QC and render the new exact DOCX before approving.
+
+The author gate re-hashes the report, PDF and every page image against the preflight evidence at the time of author review; changing any bundle byte after preflight blocks the review. The runtime validates the structured record and its hash bindings. It does not authenticate the person who typed the decision or independently judge visual quality.
 
 When the optional stage is skipped, the existing author-review gate continues to cover the changed scientific content; it does not demand a PDF or page images.
 
