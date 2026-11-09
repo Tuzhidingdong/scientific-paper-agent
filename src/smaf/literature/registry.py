@@ -87,22 +87,91 @@ class LiteratureRegistry:
         verification: dict[str, Any],
         request_id: str | None = None,
     ) -> dict[str, Any]:
+        """Persist a flat literature-reference record matching its JSON Schema."""
         if not isinstance(verification, dict) or not verification.get("verification_status"):
             raise ValueError("verification must contain a verification_status")
         reference_id = _record_id("LREF")
+        metadata = verification.get("matched_metadata") or {}
+        provider = verification.get("metadata_source")
+        metadata_sources = []
+        if provider and (metadata.get("url") or metadata.get("doi")):
+            metadata_sources.append({
+                "provider": provider if provider in {"Crossref", "OpenAlex", "Publisher", "Repository", "Other"} else "Other",
+                "record_id_or_url": metadata.get("url") or f"https://doi.org/{metadata['doi']}",
+                "retrieved_at": _now(),
+            })
+        update_signal = verification.get("publication_update_signal", "NOT_CHECKED")
+        inferred_status = (
+            "retracted" if "RETRACTION" in str(update_signal).upper()
+            else "corrected" if "CORRECTION" in str(update_signal).upper()
+            else "unknown"
+        )
         record = {
             "reference_id": reference_id,
-            "reference_audit_id": reference_id,
-            "record_type": "reference_metadata_audit",
             "recorded_at": _now(),
-            "request_id": request_id,
-            "verification": verification,
+            "change_request_id": request_id,
+            "supplied_reference": verification.get("supplied_reference") or {},
+            "matched_metadata": metadata or None,
+            "verification_status": verification["verification_status"],
+            "metadata_sources": metadata_sources,
+            "source_access_level": verification.get("source_access_level", "metadata_only"),
+            "publication_status": verification.get("publication_status", inferred_status),
+            "source_locator": verification.get("source_locator") or {},
+            "limitations": verification.get("limitations") or [],
+            "discrepancies": verification.get("discrepancies") or [],
+            "claim_support_checks": verification.get("claim_support_checks") or [],
         }
-        path = self.reference_root / f"{record['reference_audit_id']}.json"
+        path = self.reference_root / f"{reference_id}.json"
         _write_new(path, record)
         return {
-            "reference_audit_id": record["reference_audit_id"],
+            "reference_id": reference_id,
+            "reference_audit_id": reference_id,
             "record_path": path.relative_to(self.project_root).as_posix(),
             "sha256": _sha256(path),
             "verification_status": verification["verification_status"],
+        }
+
+    def record_claim_reference_link(
+        self,
+        *,
+        claim_id: str,
+        reference_id: str,
+        support_type: str,
+        verification_status: str,
+        assessment: str,
+        source_locator: dict[str, Any] | None = None,
+        reviewed_by: str | None = None,
+        request_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Append an explicit claim-to-source assessment; never infer support from metadata."""
+        if not claim_id.startswith("CLM-"):
+            raise ValueError("claim_id must use the CLM- prefix")
+        if not reference_id.startswith("LREF-"):
+            raise ValueError("reference_id must use an LREF- prefix")
+        if support_type not in {"direct", "indirect", "contextual", "contradictory", "not_assessed"}:
+            raise ValueError("unsupported claim/reference support_type")
+        if verification_status not in {"CLAIM_VERIFIED", "PARTIALLY_VERIFIED", "NOT_ACCESSIBLE", "CONFLICTED", "NOT_CHECKED"}:
+            raise ValueError("unsupported claim/reference verification_status")
+        if not assessment.strip():
+            raise ValueError("assessment must explain the source/claim relationship")
+        link_id = _record_id("CREF")
+        record = {
+            "link_id": link_id,
+            "claim_id": claim_id,
+            "reference_id": reference_id,
+            "support_type": support_type,
+            "verification_status": verification_status,
+            "source_locator": source_locator or {},
+            "assessment": assessment.strip(),
+            "reviewed_by": reviewed_by,
+            "reviewed_at": _now(),
+        }
+        path = self.project_root / "literature" / "claim_links" / f"{link_id}.json"
+        _write_new(path, record)
+        return {
+            "link_id": link_id,
+            "record_path": path.relative_to(self.project_root).as_posix(),
+            "sha256": _sha256(path),
+            "verification_status": verification_status,
+            "change_request_id": request_id,
         }
