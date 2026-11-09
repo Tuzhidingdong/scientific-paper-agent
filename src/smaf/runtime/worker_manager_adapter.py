@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import sys
+import sysconfig
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -31,9 +32,24 @@ def _hash(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _schema_path(schema_name: str) -> Path:
+    """Locate source-checkout or wheel-installed SMAF data-file schemas."""
+    source_path = Path(__file__).resolve().parents[3] / "schemas" / schema_name
+    if source_path.is_file():
+        return source_path
+    installed_path = (
+        Path(sysconfig.get_path("data")) / "share" / "smaf" / "schemas" / schema_name
+    )
+    if installed_path.is_file():
+        return installed_path
+    raise FileNotFoundError(
+        f"SMAF schema {schema_name!r} is unavailable; install the complete distribution "
+        "or run from a source checkout containing schemas/."
+    )
+
+
 def _schema() -> dict[str, Any]:
-    path = Path(__file__).resolve().parents[3] / "schemas" / "worker_manager_dispatch_plan.schema.json"
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(_schema_path("worker_manager_dispatch_plan.schema.json").read_text(encoding="utf-8"))
 
 
 def _validate(plan: dict[str, Any]) -> None:
@@ -84,7 +100,7 @@ def build_dispatch_preview(
         inventory = json.loads(inventory_bytes)
     except json.JSONDecodeError as exc:
         raise DispatchPreviewError("model inventory is not valid JSON") from exc
-    inventory_schema_path = Path(__file__).resolve().parents[3] / "schemas" / "worker_manager_model_inventory.schema.json"
+    inventory_schema_path = _schema_path("worker_manager_model_inventory.schema.json")
     try:
         inventory_schema = json.loads(inventory_schema_path.read_text(encoding="utf-8"))
         jsonschema.Draft202012Validator(
@@ -284,7 +300,7 @@ def _load_inventory_from_plan(root: Path, plan: dict[str, Any]) -> tuple[dict[st
         inventory = json.loads(raw)
     except json.JSONDecodeError as exc:
         raise DispatchPreviewError("model inventory is no longer valid JSON") from exc
-    schema_path = Path(__file__).resolve().parents[3] / "schemas" / "worker_manager_model_inventory.schema.json"
+    schema_path = _schema_path("worker_manager_model_inventory.schema.json")
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
     jsonschema.Draft202012Validator(
         schema, format_checker=jsonschema.FormatChecker()
@@ -325,7 +341,7 @@ def _assert_plan_handoff_current(root: Path, plan: dict[str, Any]) -> None:
 
 
 def _validate_with_schema(root: Path, schema_name: str, record: dict[str, Any]) -> None:
-    schema_path = Path(__file__).resolve().parents[3] / "schemas" / schema_name
+    schema_path = _schema_path(schema_name)
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
     jsonschema.Draft202012Validator(
         schema, format_checker=jsonschema.FormatChecker()
