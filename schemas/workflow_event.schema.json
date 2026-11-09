@@ -36,7 +36,8 @@
         "stage_skipped",
         "stage_blocked",
         "stage_failed",
-        "stage_resumed"
+        "stage_resumed",
+        "worker_execution_recorded"
       ]
     },
     "actor": {
@@ -153,6 +154,68 @@
     },
     "gate_evaluation": {
       "type": "object"
+    },
+    "plan_id": {
+      "type": "string",
+      "pattern": "^WDP-[A-Za-z0-9._-]+$"
+    },
+    "plan_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "authorization_id": {
+      "type": "string",
+      "pattern": "^WDA-[A-Za-z0-9._-]+$"
+    },
+    "authorization_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "receipt_id": {
+      "type": "string",
+      "pattern": "^WDX-[A-Za-z0-9._-]+$"
+    },
+    "worker_execution_receipt_relative_path": {
+      "type": "string",
+      "pattern": "^tasks/worker_manager/execution_receipts/WDP-[A-Za-z0-9._-]+\\.json$"
+    },
+    "worker_execution_receipt_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "worker_role": {
+      "enum": ["worker_a", "worker_b", "worker_c"]
+    },
+    "model_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "job_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "session_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "execution_state": {
+      "enum": ["completed", "failed", "cancelled"]
+    },
+    "token_usage": {
+      "type": "object",
+      "required": [
+        "input_tokens",
+        "output_tokens",
+        "cache_read_tokens",
+        "cache_write_tokens"
+      ],
+      "properties": {
+        "input_tokens": {"type": ["integer", "null"], "minimum": 0},
+        "output_tokens": {"type": ["integer", "null"], "minimum": 0},
+        "cache_read_tokens": {"type": ["integer", "null"], "minimum": 0},
+        "cache_write_tokens": {"type": ["integer", "null"], "minimum": 0}
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": true
