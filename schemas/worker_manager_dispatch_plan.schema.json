@@ -1,0 +1,284 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/smaf/schemas/worker_manager_dispatch_plan.schema.json",
+  "title": "SMAF Worker Manager dispatch preview",
+  "description": "Immutable no-start preview for an existing host Worker Manager. It is not a job start request and never authorizes unattended execution.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "plan_id",
+    "created_at",
+    "status",
+    "start_authorized",
+    "automatic_start_permitted",
+    "project_root",
+    "request_id",
+    "workflow_run_id",
+    "workflow_id",
+    "stage_id",
+    "handoff_id",
+    "handoff_relative_path",
+    "handoff_sha256",
+    "worker_role",
+    "execution_lane",
+    "scheduler_owner",
+    "model_selection",
+    "session",
+    "author_confirmation",
+    "execution_metadata"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "plan_id": {
+      "type": "string",
+      "pattern": "^WDP-[A-Za-z0-9._-]+$"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "status": {
+      "const": "AWAITING_EXPLICIT_AUTHOR_CONFIRMATION"
+    },
+    "start_authorized": {
+      "const": false
+    },
+    "automatic_start_permitted": {
+      "const": false
+    },
+    "project_root": {
+      "type": "string",
+      "minLength": 1
+    },
+    "request_id": {
+      "type": "string",
+      "pattern": "^CR-[A-Za-z0-9._-]+$"
+    },
+    "workflow_run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "workflow_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "stage_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "handoff_id": {
+      "type": "string",
+      "pattern": "^HND-[A-Za-z0-9._-]+$"
+    },
+    "handoff_relative_path": {
+      "type": "string",
+      "pattern": "^tasks/handoffs/requests/HND-[A-Za-z0-9._-]+\\.json$"
+    },
+    "handoff_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "worker_role": {
+      "enum": [
+        "worker_a",
+        "worker_b",
+        "worker_c"
+      ]
+    },
+    "execution_lane": {
+      "const": "model_worker"
+    },
+    "scheduler_owner": {
+      "const": "existing_worker_manager"
+    },
+    "model_selection": {
+      "type": "object",
+      "required": [
+        "selected_model_id",
+        "inventory_source",
+        "inventory_inspected_at",
+        "inventory_sha256",
+        "active_model_ids"
+      ],
+      "properties": {
+        "selected_model_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "inventory_source": {
+          "const": "opencode_go_inspect"
+        },
+        "inventory_inspected_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "inventory_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "active_model_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "session": {
+      "type": "object",
+      "required": [
+        "strategy",
+        "session_id",
+        "parent_session_id"
+      ],
+      "properties": {
+        "strategy": {
+          "enum": [
+            "new",
+            "reuse",
+            "fork"
+          ]
+        },
+        "session_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "parent_session_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "strategy": {
+                "const": "new"
+              }
+            },
+            "required": [
+              "strategy"
+            ]
+          },
+          "then": {
+            "properties": {
+              "session_id": {
+                "type": "null"
+              },
+              "parent_session_id": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "strategy": {
+                "const": "reuse"
+              }
+            },
+            "required": [
+              "strategy"
+            ]
+          },
+          "then": {
+            "properties": {
+              "session_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "parent_session_id": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "strategy": {
+                "const": "fork"
+              }
+            },
+            "required": [
+              "strategy"
+            ]
+          },
+          "then": {
+            "properties": {
+              "session_id": {
+                "type": "null"
+              },
+              "parent_session_id": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "author_confirmation": {
+      "type": "object",
+      "required": [
+        "required",
+        "decision",
+        "instruction"
+      ],
+      "properties": {
+        "required": {
+          "const": true
+        },
+        "decision": {
+          "const": "pending"
+        },
+        "instruction": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "execution_metadata": {
+      "type": "object",
+      "required": [
+        "job_id",
+        "session_id",
+        "model_id",
+        "state",
+        "token_usage"
+      ],
+      "properties": {
+        "job_id": {
+          "type": "null"
+        },
+        "session_id": {
+          "type": "null"
+        },
+        "model_id": {
+          "type": "null"
+        },
+        "state": {
+          "const": "NOT_STARTED"
+        },
+        "token_usage": {
+          "type": "null"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
