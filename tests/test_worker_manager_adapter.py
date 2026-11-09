@@ -539,6 +539,10 @@ def test_execution_receipt_is_indexed_and_usage_report_verifies_its_hash(
     assert status["current_stage"]["status"] == "in_progress"
 
     report = build_usage_report(root, request_id=request_id)
+    jsonschema.validate(
+        report,
+        json.loads((schema_root / "worker_manager_usage_report.schema.json").read_text(encoding="utf-8")),
+    )
     assert report["jobs"] == 1
     assert report["token_usage"]["input_tokens"] == 1500
     assert report["token_usage"]["output_tokens"] == 450
