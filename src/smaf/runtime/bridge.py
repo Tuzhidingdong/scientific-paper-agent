@@ -248,8 +248,104 @@ def _validate_figure_qc_outputs(project_root: Path, outputs: list[dict[str, Any]
                 or policy_id != f"FPOL-{effective_figure_policy_digest(policy_record)[:16]}"
             ):
                 raise ValueError(f"FIGURE_QC_GATE: effective policy record identity/integrity is invalid in {qc_relative}")
-            if policy_record.get("canonical_input_hashes", {}).get("figure_spec_sha256") is None:
-                raise ValueError(f"FIGURE_QC_GATE: effective policy has no FigureSpec source hash in {qc_relative}")
+            policy_spec_hash = policy_record.get("canonical_input_hashes", {}).get("figure_spec_sha256")
+            spec_path_value = report.get("figure_spec_path")
+            spec_hash_value = report.get("figure_spec_sha256")
+            if (
+                not isinstance(policy_spec_hash, str)
+                or not isinstance(spec_path_value, str)
+                or not isinstance(spec_hash_value, str)
+                or not re.fullmatch(r"[a-fA-F0-9]{64}", spec_hash_value)
+                or policy_spec_hash.lower() != spec_hash_value.lower()
+            ):
+                raise ValueError(f"FIGURE_QC_GATE: effective policy does not bind the declared FigureSpec in {qc_relative}")
+            spec_path = _safe_report_path(project_root, spec_path_value)
+            spec_relative = spec_path.relative_to(project_root).as_posix()
+            spec_output = next(
+                (item for item in outputs if item["relative_path"] == spec_relative),
+                None,
+            )
+            if (
+                spec_output is None
+                or spec_path.stat().st_size != spec_output.get("size_bytes")
+                or _sha256(spec_path).lower() != spec_hash_value.lower()
+                or spec_output.get("sha256", "").lower() != spec_hash_value.lower()
+            ):
+                raise PermissionError(
+                    f"FIGURE_QC_GATE: immutable FigureSpec source {spec_relative} must be included and hash-bound in the worker result."
+                )
+            try:
+                spec_payload = json.loads(spec_path.read_text(encoding="utf-8"))
+                from smaf.figures.policy import _validate
+                _validate(spec_payload, "figure_spec.schema.json", "FigureSpec")
+            except Exception as exc:
+                raise ValueError(f"FIGURE_QC_GATE: FigureSpec source is invalid: {exc}") from exc
+            if spec_payload != report["figure_spec"]:
+                raise ValueError(f"FIGURE_QC_GATE: FigureSpec object differs from its source file in {qc_relative}")
+
+            semantic_assignments = report.get("semantic_assignments")
+            if not isinstance(semantic_assignments, list):
+                raise ValueError(f"FIGURE_QC_GATE: semantic assignment record list is missing in {qc_relative}")
+            expected_entities = {
+                series.get("entity_id") or f"{series['source_artifact_id']}:{series['series_id']}"
+                for panel in spec_payload["panels"]
+                for series in panel.get("series", [])
+            }
+            seen_entities: set[str] = set()
+            expected_palette_hash = hashlib.sha256(
+                json.dumps(
+                    policy_record["resolved_values"]["categorical_palette"],
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                ).encode("utf-8")
+            ).hexdigest()
+            for assignment in semantic_assignments:
+                if not isinstance(assignment, dict):
+                    raise ValueError(f"FIGURE_QC_GATE: malformed semantic assignment entry in {qc_relative}")
+                entity_id = assignment.get("entity_id")
+                relative_value = assignment.get("relative_path")
+                if (
+                    not isinstance(entity_id, str)
+                    or entity_id in seen_entities
+                    or not isinstance(relative_value, str)
+                    or not re.fullmatch(
+                        r"plans/figure_semantics/entities/[a-f0-9]{64}\.json",
+                        relative_value,
+                    )
+                    or Path(relative_value).stem != hashlib.sha256(entity_id.encode("utf-8")).hexdigest()
+                ):
+                    raise ValueError(f"FIGURE_QC_GATE: invalid semantic assignment identity/path in {qc_relative}")
+                assignment_path = _safe_report_path(project_root, relative_value)
+                assignment_output = next(
+                    (item for item in outputs if item["relative_path"] == relative_value),
+                    None,
+                )
+                if (
+                    assignment_output is None
+                    or assignment_path.stat().st_size != assignment.get("size_bytes")
+                    or assignment_output.get("size_bytes") != assignment.get("size_bytes")
+                    or _sha256(assignment_path).lower() != str(assignment.get("sha256", "")).lower()
+                    or assignment_output.get("sha256", "").lower() != str(assignment.get("sha256", "")).lower()
+                ):
+                    raise PermissionError(
+                        f"FIGURE_QC_GATE: semantic assignment {relative_value} must be included and hash-bound in the worker result."
+                    )
+                try:
+                    assignment_record = json.loads(assignment_path.read_text(encoding="utf-8"))
+                    from smaf.figures.semantics import _validate_assignment
+                    _validate_assignment(assignment_record)
+                except Exception as exc:
+                    raise ValueError(f"FIGURE_QC_GATE: semantic assignment is invalid: {exc}") from exc
+                if (
+                    assignment_record.get("entity_id") != entity_id
+                    or assignment_record.get("colour_hex") != assignment.get("colour_hex")
+                    or assignment_record.get("palette_sha256") != expected_palette_hash
+                    or assignment.get("palette_sha256") != expected_palette_hash
+                ):
+                    raise ValueError(f"FIGURE_QC_GATE: semantic assignment record does not match QC metadata: {entity_id}")
+                seen_entities.add(entity_id)
+            if seen_entities != expected_entities:
+                raise ValueError(f"FIGURE_QC_GATE: semantic assignments do not cover every and only FigureSpec series entity in {qc_relative}")
 
         source_script_value = report.get("source_script")
         if not isinstance(source_script_value, str) or not source_script_value.strip():
