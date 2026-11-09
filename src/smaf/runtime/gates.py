@@ -363,8 +363,10 @@ class GateEvaluatorRegistry:
         if not isinstance(relative_path, str) or not relative_path:
             raise GateEvaluationError(f"{label} must be a non-empty project-relative path")
         supplied = Path(relative_path)
-        if supplied.is_absolute() or ".." in supplied.parts:
-            raise GateEvaluationError(f"{label} must not be absolute or traverse outside the project")
+        if supplied.is_absolute() or ".." in supplied.parts or "\\" in relative_path:
+            raise GateEvaluationError(
+                f"{label} must use a safe project-relative path without traversal or platform-specific separators"
+            )
         candidate = self.project_root / supplied
         try:
             resolved = candidate.resolve(strict=True)
