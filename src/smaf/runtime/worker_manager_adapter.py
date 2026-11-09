@@ -728,6 +728,39 @@ def _aggregate_token_usage(rows: list[dict[str, Any]]) -> dict[str, Any]:
     return totals
 
 
+def _aggregate_execution_performance(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    durations = [float(row["duration_seconds"]) for row in rows]
+    ordered = sorted(durations)
+    if ordered:
+        middle = len(ordered) // 2
+        median = (
+            ordered[middle]
+            if len(ordered) % 2
+            else (ordered[middle - 1] + ordered[middle]) / 2
+        )
+    else:
+        median = None
+    throughput_rows = [
+        row for row in rows
+        if row["token_usage"].get("output_tokens") is not None
+        and row["duration_seconds"] > 0
+    ]
+    throughput_seconds = sum(row["duration_seconds"] for row in throughput_rows)
+    output_tokens = sum(
+        row["token_usage"]["output_tokens"] for row in throughput_rows
+    )
+    return {
+        "total_duration_seconds": round(sum(durations), 3) if durations else None,
+        "mean_duration_seconds": round(sum(durations) / len(durations), 3) if durations else None,
+        "median_duration_seconds": round(median, 3) if median is not None else None,
+        "output_tokens_per_second": (
+            round(output_tokens / throughput_seconds, 3)
+            if throughput_seconds > 0 else None
+        ),
+        "throughput_reported_jobs": len(throughput_rows),
+    }
+
+
 def build_usage_report(
     project_root: str | Path,
     *,
@@ -869,6 +902,9 @@ def build_usage_report(
                 })
                 continue
 
+            started = datetime.fromisoformat(receipt["started_at"].replace("Z", "+00:00"))
+            finished = datetime.fromisoformat(receipt["finished_at"].replace("Z", "+00:00"))
+            duration_seconds = round((finished - started).total_seconds(), 3)
             jobs.append({
                 "request_id": current_request_id,
                 "receipt_id": receipt_id,
@@ -881,6 +917,7 @@ def build_usage_report(
                 "state": receipt["state"],
                 "started_at": receipt["started_at"],
                 "finished_at": receipt["finished_at"],
+                "duration_seconds": duration_seconds,
                 "result_summary": receipt["result_summary"],
                 "token_usage": receipt["token_usage"],
                 "receipt_relative_path": relative,
@@ -905,6 +942,7 @@ def build_usage_report(
                 for state in ("completed", "failed", "cancelled")
             },
             "token_usage": _aggregate_token_usage(rows),
+            "performance": _aggregate_execution_performance(rows),
         }
         for (role, selected_model), rows in sorted(grouped.items())
     ]
@@ -921,6 +959,7 @@ def build_usage_report(
         "jobs": len(jobs),
         "states": state_counts,
         "token_usage": _aggregate_token_usage(jobs),
+        "performance": _aggregate_execution_performance(jobs),
         "group_by_worker_model": group_rows,
         "execution_records": jobs,
         "integrity_issues": integrity_issues,
