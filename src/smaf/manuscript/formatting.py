@@ -406,6 +406,12 @@ def _add_inline_runs(paragraph: Any, text: str) -> None:
         run = paragraph.add_run(token[2:-2] if token.startswith("**") else token[1:-1])
         run.bold = token.startswith("**")
         run.italic = token.startswith("*") and not token.startswith("**")
+        if token.lower().startswith("<sub>"):
+            run.text = token[5:-6]
+            run.font.subscript = True
+        elif token.lower().startswith("<sup>"):
+            run.text = token[5:-6]
+            run.font.superscript = True
         pos = match.end()
     if pos < len(text):
         paragraph.add_run(text[pos:])
@@ -571,9 +577,26 @@ def build_manuscript_docx(
             style = "SMAF Declarations"
         else:
             style = "Normal"
-        p = doc.add_paragraph(style=style)
-        _add_inline_runs(p, line)
+        paragraph_text = line
+        can_join = style not in {"SMAF Figure Caption", "SMAF Table Caption"}
         i += 1
+        while can_join and i < len(lines):
+            next_line = lines[i].strip()
+            if (
+                not next_line
+                or re.match(r"^#{1,3}\\s+", next_line)
+                or re.fullmatch(r"\\[\\[FIGURE:[A-Za-z0-9_.-]+\\]\\]", next_line)
+                or next_line.startswith("|")
+                or re.match(r"^([-*+]|\\d+[.)])\\s+", next_line)
+                or re.match(r"^\\[\\d+\\]", next_line)
+                or re.match(r"^(?:Figure|Table)\\s+\\d+\\.", next_line, re.I)
+                or next_line in {"---", "***", "___"}
+            ):
+                break
+            paragraph_text += " " + next_line
+            i += 1
+        p = doc.add_paragraph(style=style)
+        _add_inline_runs(p, paragraph_text)
 
     if not title_seen:
         first = next((p for p in doc.paragraphs if p.style.name.startswith("Heading ") and p.text), None)
