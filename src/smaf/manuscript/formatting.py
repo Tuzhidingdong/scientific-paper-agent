@@ -522,7 +522,7 @@ def build_manuscript_docx(
             continue
 
         if line.startswith("|") and i + 1 < len(lines) and re.match(
-            r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$", lines[i + 1]
+            r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$", lines[i + 1]
         ):
             preceding = next((p for p in reversed(doc.paragraphs) if p.text.strip()), None)
             if preceding is None or not re.match(r"^Table\s+\d+\.", preceding.text, re.I):
