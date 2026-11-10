@@ -129,7 +129,11 @@ def load_format_profile(profile_path: str | Path | None = None) -> dict[str, Any
         if not isinstance(profile["source_url"], str):
             raise ValueError("source_url must be an HTTP(S) official-guide URL")
         parsed_source_url = urlsplit(profile["source_url"])
-        if parsed_source_url.scheme not in {"http", "https"} or not parsed_source_url.netloc:
+        if (
+            parsed_source_url.scheme not in {"http", "https"}
+            or not parsed_source_url.netloc
+            or any(character.isspace() for character in profile["source_url"])
+        ):
             raise ValueError("source_url must be an HTTP(S) official-guide URL")
     if profile["source_retrieved_at"] is not None:
         try:
@@ -196,7 +200,9 @@ def load_format_profile(profile_path: str | Path | None = None) -> dict[str, Any
             if key in {"bold", "italic"}:
                 valid = isinstance(value, bool)
             elif key == "alignment":
-                valid = value in {"LEFT", "CENTER", "RIGHT", "JUSTIFY"}
+                valid = isinstance(value, str) and value in {
+                    "LEFT", "CENTER", "RIGHT", "JUSTIFY"
+                }
             else:
                 valid = (
                     not isinstance(value, bool)
