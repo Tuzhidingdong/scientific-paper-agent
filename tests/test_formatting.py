@@ -404,35 +404,68 @@ def test_full_docx_builder_joins_wrapped_paragraphs_and_preserves_sub_super_scri
 
 
 
-def test_figure_only_docx_contains_only_figure_and_justified_caption(tmp_path: Path) -> None:
+
+@pytest.mark.parametrize("figure_number", [3, 4])
+def test_figure_only_docx_is_number_agnostic_and_contains_only_figure_and_caption(
+    tmp_path: Path, figure_number: int
+) -> None:
     import json
 
-    markdown = tmp_path / "figure_only.md"
-    markdown.write_text("[[FIGURE:fig4]]\n", encoding="utf-8")
-    image = tmp_path / "figure4.png"
+    figure_id = f"fig{figure_number}"
+    markdown = tmp_path / f"figure{figure_number}_only.md"
+    markdown.write_text(f"[[FIGURE:{figure_id}]]\\n", encoding="utf-8")
+    image = tmp_path / f"figure{figure_number}.png"
     source_hash = _image(image)
-    manifest = tmp_path / "figures.json"
-    caption = "Figure 4. Machine learning interatomic potential validation and atomistic metadynamics simulations."
+    manifest = tmp_path / f"figures{figure_number}.json"
+    caption = f"Figure {figure_number}. Machine learning interatomic potential validation."
     manifest.write_text(json.dumps({
         "figures": [{
-            "id": "fig4", "number": 4, "path": str(image), "caption": caption
+            "id": figure_id, "number": figure_number, "path": str(image), "caption": caption
         }]
     }), encoding="utf-8")
-    output = tmp_path / "Figure_4_with_caption.docx"
+    output = tmp_path / f"Figure_{figure_number}_with_caption.docx"
 
     result = build_manuscript_docx(
         markdown, output, figures_manifest=manifest, figure_only=True
     )
 
     document = Document(output)
-    nonempty_text = [paragraph.text for paragraph in document.paragraphs if paragraph.text.strip()]
-    assert nonempty_text == [caption]
+    visible_body_paragraphs = [
+        p for p in document.paragraphs
+        if p.text.strip() or p._p.xpath(".//w:drawing")
+    ]
+    assert len(visible_body_paragraphs) == 2
+    assert visible_body_paragraphs[0]._p.xpath(".//w:drawing")
+    assert visible_body_paragraphs[1].text == caption
     assert len(document.inline_shapes) == 1
-    caption_paragraph = next(p for p in document.paragraphs if p.text.startswith("Figure 4."))
-    assert caption_paragraph.alignment == WD_ALIGN_PARAGRAPH.JUSTIFY
+    assert visible_body_paragraphs[1].alignment == WD_ALIGN_PARAGRAPH.JUSTIFY
     assert result["figures_inserted"] == 1
     assert result["qc"]["summary"]["failed"] == 0
     assert hashlib.sha256(image.read_bytes()).hexdigest() == source_hash
+    assert not any(
+        "PAGE" in (node.text or "")
+        for section in document.sections
+        for paragraph in section.footer.paragraphs
+        for node in paragraph._p.iter()
+    )
+
+
+def test_figure_only_docx_requires_exactly_one_figure(tmp_path: Path) -> None:
+    import json
+
+    markdown = tmp_path / "two_figures.md"
+    markdown.write_text("[[FIGURE:fig3]]\\n[[FIGURE:fig4]]\\n", encoding="utf-8")
+    manifest = tmp_path / "two_figures.json"
+    manifest.write_text(json.dumps({"figures": [
+        {"id": "fig3", "number": 3, "path": "not-read.png", "caption": "Figure 3. Caption."},
+        {"id": "fig4", "number": 4, "path": "not-read.png", "caption": "Figure 4. Caption."},
+    ]}), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="exactly one figure manifest entry"):
+        build_manuscript_docx(
+            markdown, tmp_path / "two_figures.docx",
+            figures_manifest=manifest, figure_only=True
+        )
 
 
 def test_figure_only_docx_rejects_manuscript_template_scaffolding(tmp_path: Path) -> None:
@@ -440,15 +473,15 @@ def test_figure_only_docx_rejects_manuscript_template_scaffolding(tmp_path: Path
 
     markdown = tmp_path / "bad_figure_only.md"
     markdown.write_text(
-        "# Abstract\n\n[Write the abstract here.]\n\n[[FIGURE:fig4]]\n",
+        "# Abstract\\n\\n[Write the abstract here.]\\n\\n[[FIGURE:fig3]]\\n",
         encoding="utf-8",
     )
-    image = tmp_path / "figure4.png"
+    image = tmp_path / "figure3.png"
     _image(image)
     manifest = tmp_path / "figures.json"
     manifest.write_text(json.dumps({
         "figures": [{
-            "id": "fig4", "number": 4, "path": str(image), "caption": "Figure 4. Caption."
+            "id": "fig3", "number": 3, "path": str(image), "caption": "Figure 3. Caption."
         }]
     }), encoding="utf-8")
 
