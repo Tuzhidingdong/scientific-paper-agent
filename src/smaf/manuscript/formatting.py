@@ -383,7 +383,7 @@ def _instruction(value: str) -> Any:
     return element
 
 
-def _configure_section(section: Any) -> None:
+def _configure_section(section: Any, *, standalone_figure: bool = False) -> None:
     section.page_width, section.page_height = Mm(PAGE_WIDTH_MM), Mm(PAGE_HEIGHT_MM)
     section.top_margin = Inches(MARGINS_IN["top"])
     section.bottom_margin = Inches(MARGINS_IN["bottom"])
@@ -391,7 +391,7 @@ def _configure_section(section: Any) -> None:
     section.right_margin = Inches(MARGINS_IN["right"])
     sect_pr = section._sectPr
     numbering = sect_pr.find(qn("w:lnNumType"))
-    if PROFILE_LINE_NUMBERING:
+    if PROFILE_LINE_NUMBERING and not standalone_figure:
         if numbering is None:
             numbering = OxmlElement("w:lnNumType")
             sect_pr.append(numbering)
@@ -409,7 +409,7 @@ def _configure_section(section: Any) -> None:
     footer = section.footer.paragraphs[0]
     footer.alignment = WD_ALIGN_PARAGRAPH.CENTER
     footer.style = "Footer"
-    if PROFILE_PAGE_NUMBERING:
+    if PROFILE_PAGE_NUMBERING and not standalone_figure:
         footer.add_run("Page ")
         _field(footer, "PAGE")
     else:
@@ -502,6 +502,8 @@ def build_manuscript_docx(
         figure_entries = raw.get("figures", []) if isinstance(raw, dict) else raw
         if not isinstance(figure_entries, list):
             raise ValueError("figure manifest must be an array or an object with a figures array")
+    if figure_only and len(figure_entries) != 1:
+        raise ValueError("figure_only mode requires exactly one figure manifest entry")
     figures: dict[str, dict[str, Any]] = {}
     numbers: set[int] = set()
     for item in figure_entries:
@@ -525,7 +527,7 @@ def build_manuscript_docx(
     doc = Document()
     _configure_styles(doc)
     for section in doc.sections:
-        _configure_section(section)
+        _configure_section(section, standalone_figure=figure_only)
     doc.core_properties.title = f"SMAF figure deliverable - {source.stem}" if figure_only else f"SMAF manuscript - {source.stem}"
     doc.core_properties.subject = f"Standalone figure and caption ({profile['profile_id']})" if figure_only else f"Editable manuscript ({profile['profile_id']})"
     lines = source.read_text(encoding="utf-8-sig").splitlines()
@@ -826,6 +828,7 @@ def audit_document(path: str | Path, profile_path: str | Path | None = None) -> 
             {"check": "DOCX readable", "status": "FAIL", "detail": str(exc)}
         ]}
 
+    standalone_figure_doc = (doc.core_properties.subject or "").startswith("Standalone figure and caption")
     geometry = True
     geometry_errors: list[str] = []
     for index, sec in enumerate(doc.sections, 1):
@@ -849,10 +852,11 @@ def audit_document(path: str | Path, profile_path: str | Path | None = None) -> 
     line_ok, line_errors = True, []
     for index, sec in enumerate(doc.sections, 1):
         node = sec._sectPr.find(qn("w:lnNumType"))
-        if PROFILE_LINE_NUMBERING and (node is None or node.get(qn("w:restart")) != "continuous" or node.get(qn("w:countBy")) != "1"):
+        expected_line_numbering = PROFILE_LINE_NUMBERING and not standalone_figure_doc
+        if expected_line_numbering and (node is None or node.get(qn("w:restart")) != "continuous" or node.get(qn("w:countBy")) != "1"):
             line_ok = False
             line_errors.append(f"section {index}: line numbers missing or not continuous")
-        if not PROFILE_LINE_NUMBERING and node is not None:
+        if not expected_line_numbering and node is not None:
             line_ok = False
             line_errors.append(f"section {index}: line numbering is enabled but profile disables it")
     add("Line numbering matches selected profile", line_ok,
@@ -862,7 +866,8 @@ def audit_document(path: str | Path, profile_path: str | Path | None = None) -> 
         for sec in doc.sections for para in sec.footer.paragraphs
         for node in para._p.iter(qn("w:instrText"))
     )
-    add("Page numbering matches selected profile", page_number == PROFILE_PAGE_NUMBERING, "PAGE field presence must match the selected profile.")
+    expected_page_numbering = PROFILE_PAGE_NUMBERING and not standalone_figure_doc
+    add("Page numbering matches selected profile", page_number == expected_page_numbering, "PAGE field presence must match the selected profile, with numbering omitted for standalone figure deliverables.")
 
     style_ok, style_errors = True, []
     for name, values in STYLES.items():
@@ -982,7 +987,6 @@ def audit_document(path: str | Path, profile_path: str | Path | None = None) -> 
     # Every embedded figure must immediately precede its caption; the image
     # paragraph must be kept with that caption for Word pagination.
     figure_layout_errors = []
-    standalone_figure_doc = (doc.core_properties.subject or "").startswith("Standalone figure and caption")
     body_paragraphs = list(doc.paragraphs)
     for index, para in enumerate(body_paragraphs):
         if not para._p.xpath(".//w:drawing"):
@@ -1010,6 +1014,32 @@ def audit_document(path: str | Path, profile_path: str | Path | None = None) -> 
                     figure_layout_errors.append(f"Figure {n} is not positioned directly after its first citation paragraph")
     add("Embedded figures are placed after first citation and kept with captions", not figure_layout_errors,
         "; ".join(figure_layout_errors[:20]) or "Embedded figure blocks are structurally placed and page-paired.")
+
+    if standalone_figure_doc:
+        standalone_errors = []
+        visible_body_items = [
+            para for para in body_paragraphs
+            if para.text.strip() or para._p.xpath(".//w:drawing")
+        ]
+        if len(visible_body_items) != 2:
+            standalone_errors.append(
+                f"expected exactly an image paragraph and a caption paragraph, found {len(visible_body_items)} visible body paragraphs"
+            )
+        if len(doc.inline_shapes) != 1:
+            standalone_errors.append(f"expected exactly one embedded image, found {len(doc.inline_shapes)}")
+        if doc.tables:
+            standalone_errors.append(f"expected no tables, found {len(doc.tables)}")
+        if len(visible_body_items) >= 2:
+            image_para, caption_para = visible_body_items[:2]
+            if not image_para._p.xpath(".//w:drawing"):
+                standalone_errors.append("the first body item is not the figure image")
+            if caption_para.style.name != "SMAF Figure Caption" or not re.match(
+                r"^Figure\\s+\\d+\\.", caption_para.text.strip(), re.I
+            ):
+                standalone_errors.append("the second body item is not a numbered Figure caption")
+        add("Standalone figure deliverable contains only one image and its caption",
+            not standalone_errors,
+            "; ".join(standalone_errors) or "Exactly one original image and one caption; no additional body content.")
 
     table_errors = []
     body_items = []
