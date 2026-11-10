@@ -1236,7 +1236,7 @@ def build_standalone_figure_docx(
     if not isinstance(caption, str) or not caption.strip():
         raise ValueError("caption must not be empty.")
     caption_text = caption.strip()
-    supplied_label = re.match(r"^Figure\\s+(\\d+)\\.\\s*", caption_text, re.I)
+    supplied_label = re.match(r"^Figure\s+(\d+)\.\s*", caption_text, re.I)
     if supplied_label:
         if int(supplied_label.group(1)) != figure_number:
             raise ValueError(
