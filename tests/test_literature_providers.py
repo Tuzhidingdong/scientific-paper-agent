@@ -316,3 +316,33 @@ def test_metadata_verified_does_not_mean_claim_verified() -> None:
     }).to_dict()
     assert report["verification_status"] == "METADATA_VERIFIED"
     assert "claim support" in report["limitations"][0].lower()
+
+
+def test_claim_reference_link_api_records_inspected_support(tmp_path: Path) -> None:
+    import json
+    from smaf.literature import LiteratureRegistry
+
+    project = tmp_path / "paper"
+    project.mkdir()
+    registry = LiteratureRegistry(project)
+    reference = registry.record_reference_audit(verification={
+        "verification_status": "METADATA_VERIFIED",
+        "supplied_reference": {"doi": "10.1000/example.1"},
+        "matched_metadata": {"doi": "10.1000/example.1", "url": "https://doi.org/10.1000/example.1"},
+        "metadata_source": "Crossref",
+        "limitations": ["Metadata does not verify claim support."],
+    })
+    link = registry.record_claim_reference_link(
+        claim_id="CLM-001",
+        reference_id=reference["reference_id"],
+        support_type="direct",
+        verification_status="CLAIM_VERIFIED",
+        assessment="The inspected Results paragraph directly supports this statement.",
+        source_locator={"section": "Results", "page": 4},
+        reviewed_by="worker_a",
+        request_id="CR-001",
+    )
+    link_json = json.loads((project / link["record_path"]).read_text(encoding="utf-8"))
+    assert link_json["claim_id"] == "CLM-001"
+    assert link_json["reference_id"] == reference["reference_id"]
+    assert link_json["source_locator"]["page"] == 4
