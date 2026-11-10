@@ -1205,6 +1205,133 @@ def insert_figure_after_first_citation(
     return target
 
 
+
+@_serialised_profile_operation
+def build_standalone_figure_docx(
+    image_path: str | Path,
+    figure_number: int,
+    caption: str,
+    output_path: str | Path,
+    *,
+    profile_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Create a new DOCX containing exactly one author image and its caption.
+
+    Unlike the manuscript builder, this entry point never reads or copies a
+    manuscript, template, Markdown file, or figure manifest.
+    """
+    profile = _activate_format_profile(profile_path)
+    image = Path(image_path).expanduser().resolve()
+    target = Path(output_path).expanduser().resolve()
+    if not image.is_file():
+        raise FileNotFoundError(image)
+    if image.suffix.lower() not in {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}:
+        raise ValueError("Use an author-supplied PNG, JPEG, TIFF or BMP figure file.")
+    if target == image:
+        raise ValueError("DOCX output must not overwrite the original figure.")
+    if target.exists():
+        raise FileExistsError(f"Refusing to overwrite {target}; choose a new output path.")
+    if isinstance(figure_number, bool) or not isinstance(figure_number, int) or figure_number < 1:
+        raise ValueError("figure_number must be a positive integer.")
+    if not isinstance(caption, str) or not caption.strip():
+        raise ValueError("caption must not be empty.")
+    caption_text = caption.strip()
+    supplied_label = re.match(r"^Figure\\s+(\\d+)\\.\\s*", caption_text, re.I)
+    if supplied_label:
+        if int(supplied_label.group(1)) != figure_number:
+            raise ValueError(
+                f"Caption identifies Figure {supplied_label.group(1)}, not Figure {figure_number}."
+            )
+        caption_text = caption_text[supplied_label.end():].strip()
+    if not caption_text:
+        raise ValueError("caption must contain descriptive text after its Figure label.")
+
+    image_hash = _sha256_file(image)
+    doc = Document()
+    _configure_styles(doc)
+    for section in doc.sections:
+        _configure_section(section, standalone_figure=True)
+    doc.core_properties.title = f"Figure {figure_number} with caption"
+    doc.core_properties.subject = f"Standalone figure and caption ({profile['profile_id']})"
+
+    section = doc.sections[0]
+    available_width = (
+        section.page_width - section.left_margin - section.right_margin
+    ) / 914400
+    available_height = (
+        section.page_height - section.top_margin - section.bottom_margin
+    ) / 914400 - 2.2
+    if available_width <= 0 or available_height <= 0:
+        raise ValueError("Selected page profile leaves no usable area for a figure and caption.")
+
+    image_paragraph = doc.add_paragraph(style="SMAF Figure Image")
+    image_paragraph.paragraph_format.keep_with_next = True
+    image_paragraph.paragraph_format.keep_together = True
+    picture = image_paragraph.add_run().add_picture(str(image), width=Inches(available_width))
+    image_height = picture.height / 914400
+    if image_height > available_height:
+        original_width, original_height = picture.width, picture.height
+        picture.height = Inches(available_height)
+        picture.width = int(original_width * picture.height / original_height)
+
+    caption_paragraph = doc.add_paragraph(style="SMAF Figure Caption")
+    caption_paragraph.paragraph_format.keep_together = True
+    caption_paragraph.paragraph_format.keep_with_next = False
+    caption_paragraph.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    label = caption_paragraph.add_run(f"Figure {figure_number}. ")
+    label.bold = True
+    caption_paragraph.add_run(caption_text)
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    doc.save(target)
+    if _sha256_file(image) != image_hash:
+        raise IOError("Author-supplied figure source bytes changed during DOCX generation.")
+
+    qc = audit_document(target, profile_path)
+    return {
+        "file": str(target),
+        "figure_number": figure_number,
+        "image_sha256": image_hash,
+        "profile_id": profile["profile_id"],
+        "qc": qc,
+    }
+
+
+def figure_docx_main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Create a standalone DOCX containing only one author-supplied figure and caption."
+    )
+    parser.add_argument("image", help="Path to the original author-supplied figure image.")
+    parser.add_argument("figure_number", type=int)
+    caption_group = parser.add_mutually_exclusive_group(required=True)
+    caption_group.add_argument("--caption", help="Complete caption text, with or without the Figure N. prefix.")
+    caption_group.add_argument("--caption-file", help="UTF-8 text file containing only the caption.")
+    parser.add_argument("--output", required=True, help="New DOCX output path.")
+    parser.add_argument("--profile", help="Optional JSON manuscript format profile.")
+    args = parser.parse_args()
+    try:
+        caption = args.caption
+        if args.caption_file:
+            caption = Path(args.caption_file).expanduser().read_text(encoding="utf-8-sig")
+        result = build_standalone_figure_docx(
+            args.image, args.figure_number, caption, args.output, profile_path=args.profile
+        )
+        qc = result["qc"]
+        failed = [item for item in qc["checks"] if item["status"] == "FAIL"]
+        if failed:
+            print(f"Created {result['file']}, but QC found {len(failed)} failure(s):")
+            for item in failed[:5]:
+                print(f"- {item['check']}: {item['detail']}")
+            return 1
+        print(
+            f"Created {result['file']} | Figure {result['figure_number']} | "
+            "1 original image + 1 justified caption | DOCX QC passed."
+        )
+        return 0
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+
 def insert_figure_main() -> int:
     parser = argparse.ArgumentParser(
         description="Insert an author-supplied figure after its first in-text citation."
