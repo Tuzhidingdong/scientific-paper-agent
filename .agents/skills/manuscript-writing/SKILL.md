@@ -145,6 +145,18 @@ The agent must not create, draw, plot, panel-compose, collage, crop, retouch, re
 
 A figure caption must be grounded in the author's explanation and relevant evidence. If the panel meaning, conditions, sample identities or statistic definitions are unclear, ask or mark the missing information rather than guessing.
 
+## 7A. Output scope and standalone figure deliverables
+
+The deliverable must match the user's requested scope exactly. Do not turn a local figure/caption request into a manuscript template or a full-manuscript export.
+
+- If the user asks for one figure and its caption in a new Word file, create a **standalone figure document** containing only the requested original figure image and its caption. Do not include manuscript title/author placeholders, abstract, keywords, section headings, draft prompts, references, unrelated body text, or the surrounding manuscript section.
+- Treat strings such as `[MANUSCRIPT TITLE]`, `[Write the abstract here.]`, `[Draft this section using verified evidence.]`, and similar bracketed scaffold text as template instructions/placeholders, not manuscript content. Never copy them into a deliverable unless the user explicitly asks for a blank manuscript template.
+- Use the supplied manuscript and project materials only as research context for understanding the figure and writing the caption. Extract only the requested figure, caption, and any specifically requested supporting material into a scoped deliverable.
+- Do not use the full-manuscript template generator for a figure-only task. Use a figure-only DOCX assembly path (or a minimal intermediate source that contains no manuscript scaffolding) and verify the resulting DOCX contains exactly the requested figure and caption.
+- Keep the image and caption together where pagination permits. Preserve the source image's aspect ratio and pixel content.
+- Figure captions must use **justified (both-side) paragraph alignment** by default, unless the user or the target journal explicitly specifies another alignment. Apply this through the named caption style, not ad hoc direct formatting, and include alignment in DOCX QC.
+- Before handoff, inspect the DOCX text structure: it must not contain template placeholders, unrequested section headings, or unrelated manuscript content. If the output scope is a single figure, confirm that exactly one requested figure and one corresponding caption are present.
+
 ## 8. DOCX generation and formatting
 
 Use the shared manuscript formatter and a named format profile; do not ask the language model to create Word styling ad hoc.
