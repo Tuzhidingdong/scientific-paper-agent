@@ -367,3 +367,27 @@ def test_claim_reference_link_rejects_missing_or_malformed_reference_id(tmp_path
         registry.record_claim_reference_link(
             **base, reference_id="LREF-../../outside"
         )
+
+def test_claim_reference_link_omits_unset_optional_fields(tmp_path: Path) -> None:
+    import json
+    from smaf.literature import LiteratureRegistry
+
+    project = tmp_path / "paper"
+    project.mkdir()
+    registry = LiteratureRegistry(project)
+    reference = registry.record_reference_audit(verification={
+        "verification_status": "METADATA_VERIFIED",
+        "supplied_reference": {"doi": "10.1000/example.1"},
+        "matched_metadata": {"doi": "10.1000/example.1"},
+        "metadata_source": "Crossref",
+    })
+    link = registry.record_claim_reference_link(
+        claim_id="CLM-002",
+        reference_id=reference["reference_id"],
+        support_type="not_assessed",
+        verification_status="NOT_CHECKED",
+        assessment="The source has not yet been inspected.",
+    )
+    record = json.loads((project / link["record_path"]).read_text(encoding="utf-8"))
+    assert "change_request_id" not in record
+    assert "reviewed_by" not in record
