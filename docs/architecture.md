@@ -12,6 +12,8 @@ Each user request creates a scoped Change Request. Supported modes are DRAFT, RE
 
 The task scope controls context retrieval, literature search, independent review, deterministic checks and change impact. Local tasks must not rewrite unrelated content or trigger a global audit by default.
 
+The orchestrator also records a separate `template_scope` in the Change Request execution policy: `figure_caption_only`, `selected_sections_only`, `full_manuscript`, `artifact_specific` or `task_minimum`. This is distinct from scientific context: the agent may read surrounding Results/Methods text to understand a figure without copying that text into the output. The default is `task_minimum`; the full manuscript scaffold is loaded only for an explicitly full-manuscript request. The value is propagated unchanged through the runtime handoff.
+
 A source-linked whole-manuscript blueprint is required for a new full manuscript or major argument restructure. It is not required for a bounded Figure/section/paragraph task when the existing argument plan remains valid. This is recorded as blueprint_policy=required|not_required in the Change Request. Legacy handoffs without the field retain fail-closed behaviour.
 
 ## 3. Roles and independence
