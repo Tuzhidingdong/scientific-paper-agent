@@ -232,6 +232,18 @@ def test_format_profile_rejects_invalid_style_override_types(tmp_path: Path) -> 
     with pytest.raises(ValueError, match="invalid size_pt"):
         create_template(tmp_path / "invalid.docx", profile_path=profile_path)
 
+    invalid_alignment = {
+        "profile_id": "INVALID_ALIGNMENT_PROFILE",
+        "source_url": "https://journal.example/author-guidelines",
+        "source_retrieved_at": "2026-11-10",
+        "article_type": "Research Article",
+        "style_overrides": {"Normal": {"alignment": ["JUSTIFY"]}},
+    }
+    alignment_path = tmp_path / "invalid-alignment.json"
+    alignment_path.write_text(json.dumps(invalid_alignment), encoding="utf-8")
+    with pytest.raises(ValueError, match="invalid alignment"):
+        create_template(tmp_path / "invalid-alignment.docx", profile_path=alignment_path)
+
 
 def test_author_figure_insertion_honours_selected_profile(tmp_path: Path) -> None:
     import json
