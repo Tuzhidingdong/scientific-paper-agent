@@ -125,6 +125,8 @@ class LiteratureRegistry:
             "unverified_fields": verification.get("unverified_fields") or [],
             "claim_support_checks": verification.get("claim_support_checks") or [],
         }
+        if request_id is None:
+            record.pop("change_request_id")
         path = self.reference_root / f"{reference_id}.json"
         _write_new(path, record)
         return {
@@ -180,6 +182,10 @@ class LiteratureRegistry:
             "reviewed_by": reviewed_by,
             "reviewed_at": _now(),
         }
+        if request_id is None:
+            record.pop("change_request_id")
+        if reviewed_by is None:
+            record.pop("reviewed_by")
         path = self.project_root / "literature" / "claim_links" / f"{link_id}.json"
         _write_new(path, record)
         return {
