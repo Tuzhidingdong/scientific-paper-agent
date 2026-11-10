@@ -150,7 +150,7 @@ Use the shared manuscript formatter and a named format profile; do not ask the l
 - Use one stable general manuscript profile as the default and a journal-specific profile only after checking the current official instructions for the exact journal and article type.
 - Keep the content source/version separate from the generated DOCX. Never overwrite the author's original document.
 - Apply named paragraph, character and table styles. Avoid scattered direct formatting.
-- Run mechanical DOCX QC after export. Fix failures; distinguish `PASS`, `WARNING`, `BLOCKED` and `NOT_CHECKED`.
+- Assemble the complete Markdown manuscript and the author-supplied Figure manifest with `smaf-docx-build`; then run mechanical DOCX QC. Fix failures; distinguish `PASS`, `WARNING`, `BLOCKED` and `NOT_CHECKED`.
 - A mechanical pass is not visual approval, scientific approval or a guarantee of journal compliance.
 - Render/inspect only affected pages or elements when requested or when layout risk justifies it. Full-document page-by-page PDF checking is optional, not routine.
 
