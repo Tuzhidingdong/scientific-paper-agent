@@ -53,6 +53,20 @@ def test_docx_qc_detects_blue_caption_text(tmp_path: Path) -> None:
     )
 
 
+def test_docx_qc_detects_caption_style_emphasis_mismatch(tmp_path: Path) -> None:
+    target = create_template(tmp_path / "manuscript.docx")
+    document = Document(target)
+    document.styles["SMAF Figure Caption"].font.bold = True
+    document.save(target)
+
+    report = audit_document(target)
+    assert report["status"] == "FAIL"
+    assert any(
+        item["status"] == "FAIL" and "bold=False" in item["detail"]
+        for item in report["checks"]
+    )
+
+
 def test_user_supplied_figure_is_inserted_without_modifying_source_image(tmp_path: Path) -> None:
     source = create_template(tmp_path / "source.docx")
     document = Document(source)
@@ -178,6 +192,23 @@ def test_invalid_format_profile_is_rejected(tmp_path: Path) -> None:
     }), encoding="utf-8")
     with pytest.raises(ValueError, match="unknown format profile key"):
         create_template(tmp_path / "broken.docx", profile_path=profile_path)
+
+
+def test_format_profile_rejects_invalid_style_override_types(tmp_path: Path) -> None:
+    import json
+
+    profile_path = tmp_path / "invalid-style.json"
+    profile_path.write_text(json.dumps({
+        "profile_id": "INVALID_STYLE_PROFILE",
+        "source_url": "https://journal.example/author-guidelines",
+        "source_retrieved_at": "2026-11-10",
+        "article_type": "Research Article",
+        "style_overrides": {
+            "Normal": {"size_pt": "11"}
+        }
+    }), encoding="utf-8")
+    with pytest.raises(ValueError, match="invalid size_pt"):
+        create_template(tmp_path / "invalid.docx", profile_path=profile_path)
 
 
 def test_author_figure_insertion_honours_selected_profile(tmp_path: Path) -> None:
