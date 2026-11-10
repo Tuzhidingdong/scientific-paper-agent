@@ -52,8 +52,8 @@ STYLES: dict[str, tuple[Any, ...]] = {
     "SMAF Affiliation": (12, False, False, WD_ALIGN_PARAGRAPH.CENTER, 0, 0, 0, 0),
     "SMAF Abstract": (12, False, False, WD_ALIGN_PARAGRAPH.LEFT, 0, 0, 0, 0),
     "SMAF Keywords": (12, False, False, WD_ALIGN_PARAGRAPH.LEFT, 0, 0, 0, 0),
-    "SMAF Figure Caption": (12, False, False, WD_ALIGN_PARAGRAPH.LEFT, 6, 6, 0, 0),
-    "SMAF Table Caption": (12, False, False, WD_ALIGN_PARAGRAPH.LEFT, 6, 6, 0, 0),
+    "SMAF Figure Caption": (12, False, False, WD_ALIGN_PARAGRAPH.JUSTIFY, 6, 6, 0, 0),
+    "SMAF Table Caption": (12, False, False, WD_ALIGN_PARAGRAPH.JUSTIFY, 6, 6, 0, 0),
     "SMAF References": (12, False, False, WD_ALIGN_PARAGRAPH.LEFT, 0, 0, -0.5, 0.5),
     "SMAF Table Text": (10, False, False, WD_ALIGN_PARAGRAPH.LEFT, 0, 0, 0, 0),
     "SMAF Declarations": (12, False, False, WD_ALIGN_PARAGRAPH.LEFT, 0, 0, 0.5, 0),
@@ -483,8 +483,9 @@ def build_manuscript_docx(
     figures_manifest: str | Path | None = None,
     profile_path: str | Path | None = None,
     overwrite: bool = False,
+    figure_only: bool = False,
 ) -> dict[str, Any]:
-    """Assemble a full editable DOCX from Markdown and author-supplied figure files."""
+    """Assemble an editable DOCX; optionally include only supplied figures and captions."""
     profile = _activate_format_profile(profile_path)
     source = Path(markdown_path).expanduser().resolve()
     target = Path(output_path).expanduser().resolve()
@@ -525,9 +526,13 @@ def build_manuscript_docx(
     _configure_styles(doc)
     for section in doc.sections:
         _configure_section(section)
-    doc.core_properties.title = f"SMAF manuscript - {source.stem}"
-    doc.core_properties.subject = f"Editable manuscript ({profile['profile_id']})"
+    doc.core_properties.title = f"SMAF figure deliverable - {source.stem}" if figure_only else f"SMAF manuscript - {source.stem}"
+    doc.core_properties.subject = f"Standalone figure and caption ({profile['profile_id']})" if figure_only else f"Editable manuscript ({profile['profile_id']})"
     lines = source.read_text(encoding="utf-8-sig").splitlines()
+    if figure_only:
+        nonempty_lines = [line.strip() for line in lines if line.strip()]
+        if not nonempty_lines or any(not re.fullmatch(r"\[\[FIGURE:[A-Za-z0-9_.-]+\]\]", line) for line in nonempty_lines):
+            raise ValueError("figure_only source must contain only [[FIGURE:id]] placeholders; manuscript text and template scaffolding are not allowed")
     title_seen = False
     in_references = in_abstract = in_declarations = False
     used_figures: set[str] = set()
@@ -566,7 +571,7 @@ def build_manuscript_docx(
             entry = figures[figure_id]
             number = entry["number"]
             citations = [p for p in doc.paragraphs if _figure_citation_pattern(number).search(p.text)]
-            if not citations:
+            if not figure_only and not citations:
                 raise ValueError(f"Figure {number} has no preceding in-text citation")
             image_p = doc.add_paragraph(style="SMAF Figure Image")
             image_p.paragraph_format.keep_with_next = True
@@ -574,7 +579,10 @@ def build_manuscript_docx(
             width = (doc.sections[0].page_width - doc.sections[0].left_margin - doc.sections[0].right_margin) / 914400
             image_p.add_run().add_picture(str(entry["path"]), width=Inches(width))
             image_p._p.getparent().remove(image_p._p)
-            citations[0]._p.addnext(image_p._p)
+            if citations:
+                citations[0]._p.addnext(image_p._p)
+            else:
+                doc._body._body.append(image_p._p)
             caption_p = doc.add_paragraph(style="SMAF Figure Caption")
             caption_p.paragraph_format.keep_together = True
             caption_p.add_run(f"Figure {number}. ").bold = True
@@ -656,11 +664,13 @@ def build_manuscript_docx(
         p = doc.add_paragraph(style=style)
         _add_inline_runs(p, paragraph_text)
 
-    if not title_seen:
+    if not title_seen and not figure_only:
         first = next((p for p in doc.paragraphs if p.style.name.startswith("Heading ") and p.text), None)
         if first is None:
             raise ValueError("manuscript Markdown requires a '# Title' heading")
         first.style = "Title"
+    if figure_only and not figure_count:
+        raise ValueError("figure_only source did not insert any figures")
     if set(figures) != used_figures:
         raise ValueError(f"unused figure manifest entries: {sorted(set(figures) - used_figures)}")
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -683,12 +693,13 @@ def build_main() -> int:
     parser.add_argument("--figures")
     parser.add_argument("--profile")
     parser.add_argument("--force", action="store_true")
+    parser.add_argument("--figure-only", action="store_true", help="Build a standalone document containing only supplied figure images and captions.")
     parser.add_argument("--qc-json")
     args = parser.parse_args()
     try:
         result = build_manuscript_docx(
             args.markdown, args.output, figures_manifest=args.figures,
-            profile_path=args.profile, overwrite=args.force,
+            profile_path=args.profile, overwrite=args.force, figure_only=args.figure_only,
         )
         print(json.dumps(result, ensure_ascii=False, indent=2))
         if args.qc_json:
