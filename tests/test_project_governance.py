@@ -182,3 +182,9 @@ def test_canonical_writing_skill_defines_scoped_work_and_claim_source_boundary()
     assert "Worker B" in skill and "do not use model majority vote as truth" in skill.lower()
     assert "must never generate, plot" in skill.lower()
     assert "panel-compose" in skill.lower()
+
+
+def test_figure_manifest_schema_and_template_are_valid() -> None:
+    schema = load_json("schemas/figure_manifest.schema.json")
+    jsonschema.Draft202012Validator.check_schema(schema)
+    jsonschema.validate(load_json("templates/figure_manifest.example.json"), schema)
