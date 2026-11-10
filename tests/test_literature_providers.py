@@ -346,3 +346,24 @@ def test_claim_reference_link_api_records_inspected_support(tmp_path: Path) -> N
     assert link_json["claim_id"] == "CLM-001"
     assert link_json["reference_id"] == reference["reference_id"]
     assert link_json["source_locator"]["page"] == 4
+
+def test_claim_reference_link_rejects_missing_or_malformed_reference_id(tmp_path: Path) -> None:
+    from smaf.literature import LiteratureRegistry
+
+    project = tmp_path / "paper"
+    project.mkdir()
+    registry = LiteratureRegistry(project)
+    base = {
+        "claim_id": "CLM-001",
+        "support_type": "direct",
+        "verification_status": "CLAIM_VERIFIED",
+        "assessment": "The inspected passage directly supports the bounded claim.",
+    }
+    with pytest.raises(ValueError, match="reference audit does not exist"):
+        registry.record_claim_reference_link(
+            **base, reference_id="LREF-20261110T120000000000Z-a1b2c3d4"
+        )
+    with pytest.raises(ValueError, match="valid LREF"):
+        registry.record_claim_reference_link(
+            **base, reference_id="LREF-../../outside"
+        )
