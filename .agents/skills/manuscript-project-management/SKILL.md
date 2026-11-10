@@ -36,7 +36,7 @@ Choose the narrowest template scope before loading source materials. A standalon
 
 When a scope can be safely inferred, proceed with the narrowest sufficient scope. Ask one concise question only when a missing detail prevents safe execution. Never convert a request to revise one paragraph into a full manuscript rewrite.
 
-For a figure number with multiple candidate image files, resolve the source from the current user instruction and active manuscript context. Select one exact source path and record it in the task brief/handoff. Do not create parallel DOCX files for competing candidates. If two candidates remain scientifically plausible and the current context does not resolve them, stop and ask which one the author intends.
+For a figure number with multiple candidate image files, resolve the source from the current user instruction and active manuscript context. Select one exact source path and record it in the task brief/handoff. Do not create parallel DOCX files for competing candidates. If two candidates remain scientifically plausible and the current context does not resolve them, stop and ask which one the author intends. For a selected in-project source image, pin it in the Change Request with `smaf-change create ... --source-asset <project-relative-image-path>`. The bridge verifies its hash and automatically includes it in the handoff input references. Never substitute a changed source file within the same request.
 
 The command captures a metadata snapshot. Supply --manuscript-file for each relevant in-project file whose exact hash should be captured; do not imply that the snapshot is a full backup.
 
