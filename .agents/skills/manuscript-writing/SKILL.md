@@ -33,6 +33,33 @@ Recognise these task modes (combine them when needed):
 
 Natural-language requests may enter at any mode. Examples: “write the discussion for Figure 3”, “revise Figure 4's mechanism explanation”, “rewrite the Introduction”, “integrate these new results”, or “check the logic of the whole paper”. Never force a one-shot pipeline.
 
+### Resolve the deliverable and template scope before loading materials
+
+Task mode (DRAFT/REVISE/INTEGRATE/FORMAT, etc.) describes the work; **template scope describes what document scaffold and formatting template may be loaded**. Decide both before material retrieval and record the template choice in the Change Request with `--template-scope`.
+
+Use exactly one of these values:
+
+| `template_scope` | Load for this request |
+|---|---|
+| `figure_caption_only` | Figure image and caption styles/profile only; never load the full manuscript scaffold |
+| `selected_sections_only` | Structure and format rules for the requested passage/section(s) only; no unrelated manuscript placeholders |
+| `full_manuscript` | Full manuscript scaffold and complete manuscript formatting profile; only for an explicitly full-manuscript task |
+| `artifact_specific` | The schema/template for the requested non-manuscript artifact only |
+| `task_minimum` | No general manuscript scaffold by default; load only the smallest task-relevant instructions or format rules |
+
+Routing priority:
+1. One author-supplied figure plus its caption in a **new standalone Word file** → `figure_caption_only`, normally Change Request task type `update_figure_table`; use the standalone figure builder. This is a deliverable route and takes precedence over the generic FORMAT mode.
+2. A named paragraph, caption, subsection, section, or selected group of manuscript passages → `selected_sections_only`.
+3. The user explicitly requests a complete manuscript draft, full-manuscript rewrite, or complete manuscript DOCX → `full_manuscript`.
+4. A non-manuscript deliverable with its own schema/template → `artifact_specific`.
+5. Otherwise → `task_minimum`.
+
+The words “Word”, “DOCX”, “format”, or “template” alone do **not** imply a full-manuscript task. A full manuscript template is never the default. A task may read scientific text as context without copying that text into the deliverable. For example, a Figure 4 caption may require reading its Results explanation and a Methods detail, but the standalone Figure 4 DOCX still contains only the original Figure 4 image and its caption.
+
+Set the field explicitly in the Change Request, for example:
+`smaf-change create ... --task-type update_figure_table --template-scope figure_caption_only`.
+The project-management Skill and runtime handoff must preserve this value. Do not silently broaden it downstream. If a requested scope genuinely changes, update the task record before expanding work.
+
 ## 2. Scope and context selection
 
 Before writing:
