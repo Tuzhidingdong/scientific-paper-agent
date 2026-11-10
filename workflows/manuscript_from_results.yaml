@@ -157,7 +157,7 @@ entry:
     role: opencode
     action: validate_changed_scope_and_generate_docx_with_selected_format_profile
     condition: content_was_changed_or_docx_formatting_was_requested
-    commands: [smaf-reference-verify, smaf-docx-template, smaf-docx-qc, smaf-insert-figure]
+    commands: [smaf-literature-search, smaf-literature-extract, smaf-reference-verify, smaf-claim-reference-link, smaf-docx-build, smaf-docx-template, smaf-docx-qc, smaf-insert-figure]
     outputs: [audits/, manuscript_docx/]
     gate: known_blockers_are_not_reported_as_pass_and_author_figure_bytes_are_preserved
   - id: impact_and_version_update
