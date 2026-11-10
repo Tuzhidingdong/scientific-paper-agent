@@ -32,6 +32,7 @@ def test_create_request_captures_snapshot_scope_and_manifest_hash(tmp_path: Path
     assert request["execution_policy"]["mode"] == "incremental"
     assert request["execution_policy"]["rewrite_unrequested_sections"] is False
     assert request["execution_policy"]["blueprint_policy"] == "not_required"
+    assert request["execution_policy"]["template_scope"] == "task_minimum"
     assert request["execution_policy"]["run_worker_b"] is False
     snapshot = json.loads(
         (project / "state" / "snapshots" / f"{request['project_snapshot_id']}.json").read_text()
@@ -42,6 +43,29 @@ def test_create_request_captures_snapshot_scope_and_manifest_hash(tmp_path: Path
     assert len(snapshot["data_registry"]["sha256"]) == 64
     assert request["scope"]["manuscript_locations"] == ["Discussion / paragraph 2"]
     jsonschema.validate(request, json.loads((ROOT / "schemas" / "change_request.schema.json").read_text()))
+
+
+def test_change_request_records_explicit_template_scope_and_rejects_unknown_scope(tmp_path: Path) -> None:
+    project = tmp_path / "paper"
+    project.mkdir()
+    manager = ProjectState(project)
+
+    request = manager.create_change_request(
+        user_request="Create Figure 4 and its caption in a new Word document.",
+        task_type="update_figure_table",
+        template_scope="figure_caption_only",
+        expected_outputs=["Standalone Figure 4 DOCX"],
+    )
+
+    assert request["execution_policy"]["template_scope"] == "figure_caption_only"
+    jsonschema.validate(
+        request,
+        json.loads((ROOT / "schemas" / "change_request.schema.json").read_text()),
+    )
+    with pytest.raises(ValueError, match="template_scope must be one of"):
+        manager.create_change_request(
+            user_request="Create a document.", template_scope="all_templates"
+        )
 
 
 def test_request_lifecycle_is_append_only_and_reconstructs_effective_status(tmp_path: Path) -> None:
