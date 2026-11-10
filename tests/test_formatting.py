@@ -314,3 +314,24 @@ def test_full_docx_builder_requires_caption_for_each_table(tmp_path: Path) -> No
     )
     with pytest.raises(ValueError, match="preceding 'Table N.' caption"):
         build_manuscript_docx(markdown, tmp_path / "table.docx")
+
+
+def test_full_docx_builder_joins_wrapped_paragraphs_and_preserves_sub_super_scripts(tmp_path: Path) -> None:
+    markdown = tmp_path / "chemistry.md"
+    markdown.write_text(
+        "# Manuscript\n\n## Introduction\n\n"
+        "The interfacial water structure changes\n"
+        "under different electrolyte conditions.\n\n"
+        "The molecular formula is H<sub>2</sub>O and the oxidation state is Fe<sup>3+</sup>.\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "chemistry.docx"
+    result = build_manuscript_docx(markdown, output)
+    assert result["qc"]["status"] == "PASS_WITH_VISUAL_REVIEW"
+    document = Document(output)
+    body = next(p for p in document.paragraphs if p.text.startswith("The interfacial"))
+    assert body.text == "The interfacial water structure changes under different electrolyte conditions."
+    chemistry = next(p for p in document.paragraphs if p.text.startswith("The molecular"))
+    assert chemistry.text == "The molecular formula is H2O and the oxidation state is Fe3+."
+    assert any(run.font.subscript for run in chemistry.runs)
+    assert any(run.font.superscript for run in chemistry.runs)
