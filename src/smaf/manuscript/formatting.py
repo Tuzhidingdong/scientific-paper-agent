@@ -397,7 +397,7 @@ def create_template(output: str | Path, force: bool = False, profile_path: str |
 
 
 def _add_inline_runs(paragraph: Any, text: str) -> None:
-    pattern = re.compile(r"(\*\*.+?\*\*|\*[^*]+\*)")
+    pattern = re.compile(r"(\\*\\*.+?\\*\\*|\\*[^*]+\\*|<sub>.*?</sub>|<sup>.*?</sup>)", re.I)
     pos = 0
     for match in pattern.finditer(text):
         if match.start() > pos:
@@ -584,12 +584,12 @@ def build_manuscript_docx(
             next_line = lines[i].strip()
             if (
                 not next_line
-                or re.match(r"^#{1,3}\\s+", next_line)
-                or re.fullmatch(r"\\[\\[FIGURE:[A-Za-z0-9_.-]+\\]\\]", next_line)
+                or re.match(r"^#{1,3}\s+", next_line)
+                or re.fullmatch(r"\[\[FIGURE:[A-Za-z0-9_.-]+\]\]", next_line)
                 or next_line.startswith("|")
-                or re.match(r"^([-*+]|\\d+[.)])\\s+", next_line)
-                or re.match(r"^\\[\\d+\\]", next_line)
-                or re.match(r"^(?:Figure|Table)\\s+\\d+\\.", next_line, re.I)
+                or re.match(r"^([-*+]|\d+[.)])\s+", next_line)
+                or re.match(r"^\[\d+\]", next_line)
+                or re.match(r"^(?:Figure|Table)\s+\d+\.", next_line, re.I)
                 or next_line in {"---", "***", "___"}
             ):
                 break
