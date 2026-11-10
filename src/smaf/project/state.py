@@ -417,7 +417,7 @@ def main() -> int:
             "artifact_specific", "task_minimum",
         ],
         default="task_minimum",
-        help="Select only the template content needed for this task; full_manuscript must be explicit.",
+        help="Load only the template scope needed for this task; full_manuscript is opt-in.",
     )
     create.add_argument("--request-id")
 
