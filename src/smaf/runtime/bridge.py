@@ -274,6 +274,7 @@ class SMAFBridge:
             "objective": packet["objective"],
             "brief": packet["brief"],
             "scope": packet["scope"],
+            "template_scope": packet.get("template_scope", "task_minimum"),
             "artifact_ids": packet["artifact_ids"],
             "dependency_node_ids": packet["dependency_node_ids"],
             "input_files": packet["input_files"],
