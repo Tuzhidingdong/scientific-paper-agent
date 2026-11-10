@@ -14,6 +14,7 @@ from docx.shared import RGBColor
 from smaf.manuscript.formatting import (
     audit_document,
     build_manuscript_docx,
+    build_standalone_figure_docx,
     create_template,
     format_table,
     insert_figure_after_first_citation,
@@ -489,3 +490,60 @@ def test_figure_only_docx_rejects_manuscript_template_scaffolding(tmp_path: Path
         build_manuscript_docx(
             markdown, tmp_path / "bad.docx", figures_manifest=manifest, figure_only=True
         )
+
+
+
+@pytest.mark.parametrize("figure_number", [3, 4, 12])
+def test_direct_standalone_figure_builder_creates_only_image_and_justified_caption(
+    tmp_path: Path, figure_number: int
+) -> None:
+    image = tmp_path / f"source-figure-{figure_number}.png"
+    image_hash = _image(image)
+    caption = (
+        f"Figure {figure_number}. Original author-supplied result with panel descriptions "
+        "and experimental details grounded in the manuscript."
+    )
+    output = tmp_path / f"Figure_{figure_number}_with_caption.docx"
+
+    result = build_standalone_figure_docx(image, figure_number, caption, output)
+
+    document = Document(output)
+    visible = [
+        paragraph for paragraph in document.paragraphs
+        if paragraph.text.strip() or paragraph._p.xpath(".//w:drawing")
+    ]
+    assert len(visible) == 2
+    assert visible[0]._p.xpath(".//w:drawing")
+    assert visible[1].text == caption
+    assert visible[1].alignment == WD_ALIGN_PARAGRAPH.JUSTIFY
+    assert len(document.inline_shapes) == 1
+    assert not document.tables
+    assert result["qc"]["summary"]["failed"] == 0
+    assert result["qc"]["status"] == "PASS_WITH_VISUAL_REVIEW"
+    assert hashlib.sha256(image.read_bytes()).hexdigest() == image_hash
+    assert not any(
+        "PAGE" in (node.text or "")
+        for section in document.sections
+        for paragraph in section.footer.paragraphs
+        for node in paragraph._p.iter()
+    )
+
+
+def test_direct_standalone_figure_builder_rejects_mismatched_caption_number(
+    tmp_path: Path,
+) -> None:
+    image = tmp_path / "figure.png"
+    _image(image)
+    with pytest.raises(ValueError, match="not Figure 4"):
+        build_standalone_figure_docx(
+            image, 4, "Figure 3. Wrong figure number.", tmp_path / "wrong.docx"
+        )
+
+
+def test_direct_standalone_figure_builder_does_not_overwrite_output(tmp_path: Path) -> None:
+    image = tmp_path / "figure.png"
+    _image(image)
+    output = tmp_path / "existing.docx"
+    output.write_bytes(b"keep existing")
+    with pytest.raises(FileExistsError):
+        build_standalone_figure_docx(image, 4, "Caption text.", output)
