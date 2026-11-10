@@ -1016,6 +1016,10 @@ def audit_document(path: str | Path, profile_path: str | Path | None = None) -> 
             if caption.style.name != "SMAF Table Caption" or not match:
                 table_errors.append(f"table {table_index}: preceding paragraph must be a 'Table N.' caption using SMAF Table Caption")
             else:
+                if not caption.paragraph_format.keep_with_next:
+                    table_errors.append(
+                        f"table {table_index}: caption is not kept with the following table"
+                    )
                 number = int(match.group(1))
                 citation = re.compile(rf"\b(?:Table|Tables)\s*{number}\b", re.IGNORECASE)
                 earlier_paragraphs = [item for item in body_items[:body_index - 1] if isinstance(item, Paragraph)]
