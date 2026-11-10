@@ -9,14 +9,13 @@ Use this skill at the start of every interaction that belongs to an existing man
 
 ## 1. Resume the project from durable state
 
-Read the project manifest, latest metadata snapshot, current Change Request event history, data registry and relevant dependency status. Use local commands rather than assuming chat memory is authoritative:
+Start with the project manifest/index and the user's current target. Retrieve only the durable state needed by that task. Do not run every registry/status command as a ritual.
 
-- smaf-change list --project-root <project>
-- smaf-change show --project-root <project> --request-id <CR-ID>
-- smaf-dependency status --project-root <project>
-- smaf-data-status --project-root <project>
+- For a bounded figure/caption task: inspect the target figure references and the relevant open Change Request only. Do not run `smaf-change list`, `smaf-data-status`, or `smaf-dependency status` unless a concrete ambiguity or dependency question requires them.
+- For a bounded section/claim revision: inspect the relevant Change Request, evidence/claim records and only the affected dependency status.
+- For project-wide integration, restructuring or final review: inspect the broader project state required by that scope.
 
-Inspect only the requests, data artifacts, evidence, claims, manuscript sections and dependencies relevant to the user's current request.
+Use local commands rather than assuming chat memory is authoritative. A metadata snapshot is not a backup. Create a new snapshot only when the task actually changes project state that the snapshot is intended to capture; a standalone exported DOCX alone does not require a follow-up project snapshot.
 
 If this is a new project, create its persistent workspace and initialise its registries. Do not require all research data, target journal, author metadata or manuscript sections to be available before the project can begin.
 
@@ -36,6 +35,8 @@ The request must preserve the user's original wording and identify:
 Choose the narrowest template scope before loading source materials. A standalone one-figure DOCX uses `figure_caption_only`; a local passage/section uses `selected_sections_only`; `full_manuscript` is reserved for an explicitly full-manuscript request. Record it with `smaf-change create ... --template-scope <value>`. Do not load the full manuscript scaffold merely because the user supplied a file containing one.
 
 When a scope can be safely inferred, proceed with the narrowest sufficient scope. Ask one concise question only when a missing detail prevents safe execution. Never convert a request to revise one paragraph into a full manuscript rewrite.
+
+For a figure number with multiple candidate image files, resolve the source from the current user instruction and active manuscript context. Select one exact source path and record it in the task brief/handoff. Do not create parallel DOCX files for competing candidates. If two candidates remain scientifically plausible and the current context does not resolve them, stop and ask which one the author intends.
 
 The command captures a metadata snapshot. Supply --manuscript-file for each relevant in-project file whose exact hash should be captured; do not imply that the snapshot is a full backup.
 
