@@ -177,3 +177,36 @@ class LiteratureRegistry:
             "verification_status": verification_status,
             "change_request_id": request_id,
         }
+
+
+def claim_link_main() -> int:
+    parser = argparse.ArgumentParser(description="Record an inspected claim-to-literature support assessment.")
+    parser.add_argument("--project-root", required=True)
+    parser.add_argument("--claim-id", required=True)
+    parser.add_argument("--reference-id", required=True)
+    parser.add_argument("--support-type", required=True, choices=["direct", "indirect", "contextual", "contradictory", "not_assessed"])
+    parser.add_argument("--status", required=True, choices=["CLAIM_VERIFIED", "PARTIALLY_VERIFIED", "NOT_ACCESSIBLE", "CONFLICTED", "NOT_CHECKED"])
+    parser.add_argument("--assessment", required=True)
+    parser.add_argument("--locator-json", help="JSON object with page/section/figure/table/SI locator.")
+    parser.add_argument("--reviewed-by", default="worker_a")
+    parser.add_argument("--request-id")
+    args = parser.parse_args()
+    try:
+        locator = json.loads(args.locator_json) if args.locator_json else {}
+        if not isinstance(locator, dict):
+            raise ValueError("--locator-json must decode to a JSON object")
+        result = LiteratureRegistry(args.project_root).record_claim_reference_link(
+            claim_id=args.claim_id,
+            reference_id=args.reference_id,
+            support_type=args.support_type,
+            verification_status=args.status,
+            assessment=args.assessment,
+            source_locator=locator,
+            reviewed_by=args.reviewed_by,
+            request_id=args.request_id,
+        )
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
