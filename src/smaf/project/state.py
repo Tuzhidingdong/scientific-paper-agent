@@ -217,6 +217,7 @@ class ProjectState:
         run_worker_b: bool = False,
         run_worker_c: bool = False,
         blueprint_policy: str = "auto",
+        template_scope: str = "task_minimum",
         request_id: str | None = None,
     ) -> dict[str, Any]:
         if not user_request or not user_request.strip():
@@ -231,6 +232,14 @@ class ProjectState:
             raise ValueError("prepare_submission is allowed only for submission_preparation tasks")
         if blueprint_policy not in {"auto", "required", "not_required"}:
             raise ValueError("blueprint_policy must be auto, required or not_required")
+        allowed_template_scopes = {
+            "figure_caption_only", "selected_sections_only", "full_manuscript",
+            "artifact_specific", "task_minimum",
+        }
+        if template_scope not in allowed_template_scopes:
+            raise ValueError(
+                "template_scope must be one of: " + ", ".join(sorted(allowed_template_scopes))
+            )
         if blueprint_policy == "auto":
             # A bounded Figure/section task can start independently. Require an
             # author-approved global plan for substantial story restructuring or
@@ -278,6 +287,7 @@ class ProjectState:
                 "run_worker_b": bool(run_worker_b),
                 "run_worker_c": bool(run_worker_c),
                 "blueprint_policy": blueprint_policy,
+                "template_scope": template_scope,
             },
             "expected_outputs": list(expected_outputs),
             "constraints": list(constraints),
@@ -400,6 +410,15 @@ def main() -> int:
     create.add_argument("--run-worker-b", action="store_true")
     create.add_argument("--run-worker-c", action="store_true")
     create.add_argument("--blueprint-policy", choices=["auto", "required", "not_required"], default="auto")
+    create.add_argument(
+        "--template-scope",
+        choices=[
+            "figure_caption_only", "selected_sections_only", "full_manuscript",
+            "artifact_specific", "task_minimum",
+        ],
+        default="task_minimum",
+        help="Select only the template content needed for this task; full_manuscript must be explicit.",
+    )
     create.add_argument("--request-id")
 
     show = sub.add_parser("show", help="Show a request and its reconstructed event history.")
@@ -451,6 +470,7 @@ def main() -> int:
             run_worker_b=args.run_worker_b,
             run_worker_c=args.run_worker_c,
             blueprint_policy=args.blueprint_policy,
+            template_scope=args.template_scope,
             request_id=args.request_id,
         )
     elif args.command == "show":
