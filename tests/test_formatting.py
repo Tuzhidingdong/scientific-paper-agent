@@ -8,6 +8,7 @@ import pytest
 docx = pytest.importorskip("docx")
 Image = pytest.importorskip("PIL.Image")
 from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import RGBColor
 
 from smaf.manuscript.formatting import (
@@ -400,3 +401,58 @@ def test_full_docx_builder_joins_wrapped_paragraphs_and_preserves_sub_super_scri
     assert chemistry.text == "The molecular formula is H2O and the oxidation state is Fe3+."
     assert any(run.font.subscript for run in chemistry.runs)
     assert any(run.font.superscript for run in chemistry.runs)
+
+
+
+def test_figure_only_docx_contains_only_figure_and_justified_caption(tmp_path: Path) -> None:
+    import json
+
+    markdown = tmp_path / "figure_only.md"
+    markdown.write_text("[[FIGURE:fig4]]\n", encoding="utf-8")
+    image = tmp_path / "figure4.png"
+    source_hash = _image(image)
+    manifest = tmp_path / "figures.json"
+    caption = "Figure 4. Machine learning interatomic potential validation and atomistic metadynamics simulations."
+    manifest.write_text(json.dumps({
+        "figures": [{
+            "id": "fig4", "number": 4, "path": str(image), "caption": caption
+        }]
+    }), encoding="utf-8")
+    output = tmp_path / "Figure_4_with_caption.docx"
+
+    result = build_manuscript_docx(
+        markdown, output, figures_manifest=manifest, figure_only=True
+    )
+
+    document = Document(output)
+    nonempty_text = [paragraph.text for paragraph in document.paragraphs if paragraph.text.strip()]
+    assert nonempty_text == [caption]
+    assert len(document.inline_shapes) == 1
+    caption_paragraph = next(p for p in document.paragraphs if p.text.startswith("Figure 4."))
+    assert caption_paragraph.alignment == WD_ALIGN_PARAGRAPH.JUSTIFY
+    assert result["figures_inserted"] == 1
+    assert result["qc"]["summary"]["failed"] == 0
+    assert hashlib.sha256(image.read_bytes()).hexdigest() == source_hash
+
+
+def test_figure_only_docx_rejects_manuscript_template_scaffolding(tmp_path: Path) -> None:
+    import json
+
+    markdown = tmp_path / "bad_figure_only.md"
+    markdown.write_text(
+        "# Abstract\n\n[Write the abstract here.]\n\n[[FIGURE:fig4]]\n",
+        encoding="utf-8",
+    )
+    image = tmp_path / "figure4.png"
+    _image(image)
+    manifest = tmp_path / "figures.json"
+    manifest.write_text(json.dumps({
+        "figures": [{
+            "id": "fig4", "number": 4, "path": str(image), "caption": "Figure 4. Caption."
+        }]
+    }), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="figure_only source must contain only"):
+        build_manuscript_docx(
+            markdown, tmp_path / "bad.docx", figures_manifest=manifest, figure_only=True
+        )
