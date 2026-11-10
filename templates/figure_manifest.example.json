@@ -1,0 +1,10 @@
+{
+  "figures": [
+    {
+      "id": "fig1",
+      "number": 1,
+      "path": "figures/Figure1.tif",
+      "caption": "Figure 1. Author-provided figure caption."
+    }
+  ]
+}
