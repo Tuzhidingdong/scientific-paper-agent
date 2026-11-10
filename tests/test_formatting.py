@@ -413,7 +413,7 @@ def test_figure_only_docx_is_number_agnostic_and_contains_only_figure_and_captio
 
     figure_id = f"fig{figure_number}"
     markdown = tmp_path / f"figure{figure_number}_only.md"
-    markdown.write_text(f"[[FIGURE:{figure_id}]]\\n", encoding="utf-8")
+    markdown.write_text(f"[[FIGURE:{figure_id}]]\n", encoding="utf-8")
     image = tmp_path / f"figure{figure_number}.png"
     source_hash = _image(image)
     manifest = tmp_path / f"figures{figure_number}.json"
@@ -454,7 +454,7 @@ def test_figure_only_docx_requires_exactly_one_figure(tmp_path: Path) -> None:
     import json
 
     markdown = tmp_path / "two_figures.md"
-    markdown.write_text("[[FIGURE:fig3]]\\n[[FIGURE:fig4]]\\n", encoding="utf-8")
+    markdown.write_text("[[FIGURE:fig3]]\n[[FIGURE:fig4]]\n", encoding="utf-8")
     manifest = tmp_path / "two_figures.json"
     manifest.write_text(json.dumps({"figures": [
         {"id": "fig3", "number": 3, "path": "not-read.png", "caption": "Figure 3. Caption."},
@@ -473,7 +473,7 @@ def test_figure_only_docx_rejects_manuscript_template_scaffolding(tmp_path: Path
 
     markdown = tmp_path / "bad_figure_only.md"
     markdown.write_text(
-        "# Abstract\\n\\n[Write the abstract here.]\\n\\n[[FIGURE:fig3]]\\n",
+        "# Abstract\n\n[Write the abstract here.]\n\n[[FIGURE:fig3]]\n",
         encoding="utf-8",
     )
     image = tmp_path / "figure3.png"
