@@ -724,6 +724,14 @@ def _run_font(run: Any, paragraph: Any) -> tuple[str | None, float | None, str |
     return name, size, colour
 
 
+def _effective_paragraph_flag(paragraph: Any, name: str) -> bool | None:
+    """Read a paragraph property, falling back to the applied style when inherited."""
+    direct_value = getattr(paragraph.paragraph_format, name)
+    if direct_value is not None:
+        return direct_value
+    return getattr(paragraph.style.paragraph_format, name)
+
+
 def _paragraphs(doc: Any):
     yield from doc.paragraphs
     for table in doc.tables:
@@ -968,9 +976,9 @@ def audit_document(path: str | Path, profile_path: str | Path | None = None) -> 
         if caption.style.name != "SMAF Figure Caption" or not caption.text.strip().lower().startswith("figure "):
             figure_layout_errors.append(f"image at paragraph {index + 1} is not immediately followed by a Figure caption")
             continue
-        if not para.paragraph_format.keep_with_next:
+        if not _effective_paragraph_flag(para, "keep_with_next"):
             figure_layout_errors.append(f"image at paragraph {index + 1} is not kept with its caption")
-        if not caption.paragraph_format.keep_together:
+        if not _effective_paragraph_flag(caption, "keep_together"):
             figure_layout_errors.append(f"Figure caption at paragraph {index + 2} is allowed to split across pages")
         caption_match = re.match(r"Figure\s+(\d+)\.", caption.text.strip(), re.IGNORECASE)
         if caption_match:
@@ -1016,7 +1024,7 @@ def audit_document(path: str | Path, profile_path: str | Path | None = None) -> 
             if caption.style.name != "SMAF Table Caption" or not match:
                 table_errors.append(f"table {table_index}: preceding paragraph must be a 'Table N.' caption using SMAF Table Caption")
             else:
-                if not caption.paragraph_format.keep_with_next:
+                if not _effective_paragraph_flag(caption, "keep_with_next"):
                     table_errors.append(
                         f"table {table_index}: caption is not kept with the following table"
                     )
