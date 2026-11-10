@@ -89,6 +89,8 @@ Maintain the distinctions below in the project evidence and claim records:
 - Scientific interpretation or mechanistic hypothesis.
 - Unknown / conflicting / author confirmation required.
 
+Use `smaf-reference-verify` to persist the metadata audit. After inspecting the original source content, use `smaf-claim-reference-link` to append an explicit claim-to-source relationship with its support type, verification state, assessment and page/section/figure/table locator. These two commands must remain separate: metadata verification alone must never create a `CLAIM_VERIFIED` link.
+
 For every material claim, record:
 - stable claim ID and current wording;
 - claim type and strength;
