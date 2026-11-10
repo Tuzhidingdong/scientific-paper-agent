@@ -1034,7 +1034,7 @@ def audit_document(path: str | Path, profile_path: str | Path | None = None) -> 
             if not image_para._p.xpath(".//w:drawing"):
                 standalone_errors.append("the first body item is not the figure image")
             if caption_para.style.name != "SMAF Figure Caption" or not re.match(
-                r"^Figure\\s+\\d+\\.", caption_para.text.strip(), re.I
+                r"^Figure\s+\d+\.", caption_para.text.strip(), re.I
             ):
                 standalone_errors.append("the second body item is not a numbered Figure caption")
         add("Standalone figure deliverable contains only one image and its caption",
