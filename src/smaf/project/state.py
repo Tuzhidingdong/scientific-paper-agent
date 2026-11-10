@@ -252,6 +252,16 @@ class ProjectState:
                 else "not_required"
             )
 
+        selected_asset_record = None
+        if selected_source_asset is not None:
+            asset_path = _safe_project_file(self.project_root, selected_source_asset)
+            selected_asset_record = {
+                "relative_path": asset_path.relative_to(self.project_root).as_posix(),
+                "file_name": asset_path.name,
+                "size_bytes": asset_path.stat().st_size,
+                "sha256": _sha256(asset_path),
+            }
+
         request_id = request_id or _new_id("CR")
         _validate_id(request_id, "CR-")
         request_path = self.requests_root / f"{request_id}.json"
@@ -264,15 +274,6 @@ class ProjectState:
         )
 
         supplied_scope = scope or {}
-        selected_asset_record = None
-        if selected_source_asset is not None:
-            asset_path = _safe_project_file(self.project_root, selected_source_asset)
-            selected_asset_record = {
-                "relative_path": asset_path.relative_to(self.project_root).as_posix(),
-                "file_name": asset_path.name,
-                "size_bytes": asset_path.stat().st_size,
-                "sha256": _sha256(asset_path),
-            }
         normalized_scope = {
             "artifact_ids": list(supplied_scope.get("artifact_ids", [])),
             "selected_source_asset": selected_asset_record,
