@@ -191,6 +191,17 @@ The deliverable must match the user's requested scope exactly. Do not turn a loc
 - Figure captions must use **justified (both-side) paragraph alignment** by default, unless the user or the target journal explicitly specifies another alignment. Apply this through the named caption style, not ad hoc direct formatting, and include alignment in DOCX QC.
 - Before handoff, inspect the DOCX text structure: it must not contain template placeholders, unrequested section headings, or unrelated manuscript content. If the output scope is a single figure, confirm that exactly one requested figure and one corresponding caption are present.
 
+### Final deliverable-scope check
+
+Formatter QC verifies document structure and style; it does not decide whether the document contains more material than the user requested. Before handoff, compare the actual DOCX body with the Change Request's `template_scope` and expected outputs:
+- `figure_caption_only`: exactly the requested original image and its caption.
+- `selected_sections_only`: only the requested passage/section(s) and explicitly requested supporting items; no unrelated manuscript sections or scaffold placeholders.
+- `full_manuscript`: a complete manuscript only when explicitly requested. A blank manuscript template is permitted only when the user explicitly asks for a blank template.
+- `artifact_specific`: only the requested artifact and its required components.
+- `task_minimum`: only the task's requested output; do not expand to a manuscript template by default.
+
+If the output exceeds scope, do not treat it as an acceptable deliverable and do not blindly delete arbitrary paragraphs. Rebuild it from the scoped source with the matching builder, then rerun the relevant mechanical checks. Report a blocker rather than handing off a mixed document when a safe scoped rebuild is not possible.
+
 ## 8. DOCX generation and formatting
 
 Use the shared manuscript formatter and a named format profile; do not ask the language model to create Word styling ad hoc.
