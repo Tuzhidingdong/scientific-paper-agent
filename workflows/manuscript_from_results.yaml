@@ -61,6 +61,9 @@ execution_policy:
   default_recompute_scope: affected_dependencies_only
   rewrite_unrequested_sections: false
   blueprint_gate_policy: task_scoped
+  template_scope_default: task_minimum
+  template_scope_values: [figure_caption_only, selected_sections_only, full_manuscript, artifact_specific, task_minimum]
+  full_manuscript_template_requires_explicit_full_manuscript_request: true
   require_blueprint_for_new_full_manuscript_or_major_story_restructure: true
   allow_bounded_figure_section_and_paragraph_tasks_without_global_blueprint: true
   auto_invoke_worker_c: false
@@ -99,14 +102,20 @@ entry:
     role: antigravity
     action: map_natural_language_request_to_one_or_more_task_modes_and_create_scoped_change_request
     command: smaf-change_create
-    inputs: [user_request, target_figure_section_claim_or_document, base_version, explicit_scope]
-    outputs: [change_request_record, base_snapshot]
-    gate: scope_and_base_version_recorded
+    inputs: [user_request, target_figure_section_claim_or_document, requested_output_artifact, template_scope, base_version, explicit_scope]
+    outputs: [change_request_record, base_snapshot, selected_template_scope]
+    gate: scope_base_version_and_template_scope_recorded
+  - id: select_scoped_template
+    role: antigravity
+    action: load_only_the_template_components_allowed_by_change_request_execution_policy_template_scope
+    condition: a_task_needs_a_template_or_format_profile
+    outputs: [task_scoped_template_requirements]
+    gate: full_manuscript_scaffold_is_loaded_only_for_explicit_full_manuscript_tasks
   - id: load_relevant_author_materials
     role: opencode
     action: read_only_inventory_or_extract_only_files_needed_by_the_current_task
     condition: new_material_arrives_or_current_task_requires_material_content_not_already_extracted
-    inputs: [change_request_scope, author_supplied_files, integrations/tool_registry.json, integrations/format_registry.json]
+    inputs: [change_request_scope, selected_template_scope, author_supplied_files, integrations/tool_registry.json, integrations/format_registry.json]
     outputs: [material_references, extracted_text_or_metadata, source_hashes]
     gate: originals_remain_unchanged_and_unsupported_inputs_are_reported
   - id: literature_discovery
@@ -157,9 +166,15 @@ entry:
     role: opencode
     action: validate_changed_scope_and_generate_docx_with_selected_format_profile
     condition: content_was_changed_or_docx_formatting_was_requested
-    commands: [smaf-literature-search, smaf-literature-extract, smaf-reference-verify, smaf-claim-reference-link, smaf-docx-build, smaf-docx-template, smaf-docx-qc, smaf-insert-figure]
-    outputs: [audits/, manuscript_docx/]
+    commands: [smaf-literature-search, smaf-literature-extract, smaf-reference-verify, smaf-claim-reference-link, smaf-figure-docx, smaf-docx-build, smaf-docx-template, smaf-docx-qc, smaf-insert-figure]
+    outputs: [audits/, manuscript_docx/, standalone_figure_docx/]
     gate: known_blockers_are_not_reported_as_pass_and_author_figure_bytes_are_preserved
+  - id: verify_deliverable_scope
+    role: antigravity_and_opencode
+    action: check_generated_artifact_against_requested_output_scope_and_remove_unrequested_template_content_by_regenerating_with_the_scoped_builder
+    condition: a_deliverable_was_generated
+    outputs: [scope_validation_result]
+    gate: no_unrequested_template_sections_or_content_are_present
   - id: impact_and_version_update
     role: antigravity_and_opencode
     action: mark_only_real_downstream_dependants_stale_and_record_integrated_version
