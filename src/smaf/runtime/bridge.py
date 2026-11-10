@@ -157,7 +157,17 @@ class SMAFBridge:
         refs: list[dict[str, Any]] = []
         seen: set[str] = set()
         total_bytes = 0
-        for supplied in input_files:
+        selected_asset = request.get("scope", {}).get("selected_source_asset")
+        handoff_inputs = list(input_files)
+        if selected_asset:
+            pinned_path = _safe_file(self.project_root, selected_asset["relative_path"])
+            if _sha256(pinned_path) != selected_asset["sha256"]:
+                raise ValueError(
+                    "selected source asset changed after Change Request creation; "
+                    "create a new Change Request or explicitly reselect the source."
+                )
+            handoff_inputs.append(selected_asset["relative_path"])
+        for supplied in handoff_inputs:
             path = _safe_file(self.project_root, supplied)
             relative = _relative(self.project_root, path)
             if relative in seen:
