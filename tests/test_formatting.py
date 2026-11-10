@@ -126,6 +126,28 @@ def test_table_formatter_applies_repeatable_header_and_compact_cell_style(tmp_pa
     assert table.style.name == "Table Grid"
 
 
+def test_docx_qc_detects_table_caption_detached_from_table(tmp_path: Path) -> None:
+    target = create_template(tmp_path / "detached-table-caption.docx")
+    document = Document(target)
+    document.add_paragraph("The conditions are shown in Table 1.")
+    caption = document.add_paragraph(
+        "Table 1. Experimental conditions.", style="SMAF Table Caption"
+    )
+    caption.paragraph_format.keep_with_next = False
+    table = document.add_table(rows=2, cols=1)
+    table.cell(0, 0).text = "Parameter"
+    table.cell(1, 0).text = "Temperature"
+    format_table(table)
+    document.save(target)
+
+    report = audit_document(target)
+    assert report["status"] == "FAIL"
+    assert any(
+        item["status"] == "FAIL" and "kept with the following table" in item["detail"]
+        for item in report["checks"]
+    )
+
+
 def test_docx_qc_rejects_table_without_cited_caption(tmp_path: Path) -> None:
     target = create_template(tmp_path / "uncaptioned-table.docx")
     document = Document(target)
