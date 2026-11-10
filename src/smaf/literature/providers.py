@@ -474,7 +474,7 @@ class ReferenceVerifier:
             limitations=(
                 ["Some supplied bibliography fields could not be cross-checked because the registry record lacks those fields."] if unverified_fields else []
             ) + [
-                "Metadata verification does not establish that the article supports a manuscript claim.",
+                "Metadata verification does not establish claim support; the cited source passage must be inspected and its location recorded.",
                 "No update signal in Crossref is not proof that no correction or retraction exists elsewhere; inspect the publisher record for consequential citations.",
             ],
         )
