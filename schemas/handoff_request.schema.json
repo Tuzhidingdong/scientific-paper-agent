@@ -14,7 +14,6 @@
     "objective",
     "brief",
     "scope",
-    "template_scope",
     "artifact_ids",
     "dependency_node_ids",
     "input_files",
