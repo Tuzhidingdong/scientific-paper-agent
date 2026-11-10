@@ -12,6 +12,7 @@ from functools import wraps
 from threading import RLock
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 try:
     from docx import Document
@@ -124,11 +125,12 @@ def load_format_profile(profile_path: str | Path | None = None) -> dict[str, Any
         raise ValueError("profile_id must be a non-empty string")
     if not isinstance(profile["font_family"], str) or not profile["font_family"].strip():
         raise ValueError("font_family must be a non-empty string")
-    if profile["source_url"] is not None and (
-        not isinstance(profile["source_url"], str)
-        or not re.match(r"^https?://[^/\\s]+", profile["source_url"])
-    ):
-        raise ValueError("source_url must be an HTTP(S) official-guide URL")
+    if profile["source_url"] is not None:
+        if not isinstance(profile["source_url"], str):
+            raise ValueError("source_url must be an HTTP(S) official-guide URL")
+        parsed_source_url = urlsplit(profile["source_url"])
+        if parsed_source_url.scheme not in {"http", "https"} or not parsed_source_url.netloc:
+            raise ValueError("source_url must be an HTTP(S) official-guide URL")
     if profile["source_retrieved_at"] is not None:
         try:
             from datetime import date
@@ -136,30 +138,80 @@ def load_format_profile(profile_path: str | Path | None = None) -> dict[str, Any
         except ValueError as exc:
             raise ValueError("source_retrieved_at must be a real YYYY-MM-DD date") from exc
     if profile["profile_id"] != "GENERAL_BASELINE":
-        if not profile["source_url"] or not profile["source_retrieved_at"] or not profile["article_type"]:
+        if (
+            not profile["source_url"]
+            or not profile["source_retrieved_at"]
+            or not isinstance(profile["article_type"], str)
+            or not profile["article_type"].strip()
+        ):
             raise ValueError(
                 "journal-specific profiles require source_url, source_retrieved_at and article_type"
             )
-    if profile["columns"] not in {1, 2}:
+    if type(profile["columns"]) is not int or profile["columns"] not in {1, 2}:
         raise ValueError("columns must be 1 or 2")
     if not isinstance(profile["line_numbering"], bool) or not isinstance(profile["page_numbering"], bool):
         raise ValueError("line_numbering and page_numbering must be booleans")
     page = profile["page_size_mm"]
-    if set(page) != {"width", "height"} or any(not isinstance(v, (int, float)) or v <= 0 for v in page.values()):
+    if set(page) != {"width", "height"} or any(
+        isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0
+        for v in page.values()
+    ):
         raise ValueError("page_size_mm requires positive width and height")
     margins = profile["margins_inches"]
-    if set(margins) != {"top", "bottom", "left", "right"} or any(not isinstance(v, (int, float)) or v < 0 for v in margins.values()):
+    if set(margins) != {"top", "bottom", "left", "right"} or any(
+        isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0
+        for v in margins.values()
+    ):
         raise ValueError("margins_inches requires non-negative top/bottom/left/right values")
     if margins["left"] + margins["right"] >= page["width"] / 25.4 or margins["top"] + margins["bottom"] >= page["height"] / 25.4:
         raise ValueError("page margins must be smaller than the selected page dimensions")
     size_keys = {"body", "title", "caption", "references", "table", "header_footer"}
     for key, value in profile["font_sizes_pt"].items():
-        if key not in size_keys or not isinstance(value, (int, float)) or not 1 <= value <= 72:
+        if (
+            key not in size_keys or isinstance(value, bool)
+            or not isinstance(value, (int, float)) or not 1 <= value <= 72
+        ):
             raise ValueError(f"invalid font size setting: {key}")
     spacing_keys = {"body", "caption", "references", "table", "figure_image", "header_footer"}
     for key, value in profile["line_spacing"].items():
-        if key not in spacing_keys or not isinstance(value, (int, float)) or not 0.8 <= value <= 4:
+        if (
+            key not in spacing_keys or isinstance(value, bool)
+            or not isinstance(value, (int, float)) or not 0.8 <= value <= 4
+        ):
             raise ValueError(f"invalid line spacing setting: {key}")
+
+    allowed_override = {
+        "size_pt", "bold", "italic", "alignment", "space_before_pt",
+        "space_after_pt", "first_line_indent_in", "hanging_indent_in",
+    }
+    style_overrides = profile.get("style_overrides", {})
+    if not isinstance(style_overrides, dict):
+        raise ValueError("style_overrides must be an object")
+    for style_name, overrides in style_overrides.items():
+        if style_name not in DEFAULT_STYLES or not isinstance(overrides, dict):
+            raise ValueError(f"invalid style override for {style_name}")
+        if set(overrides) - allowed_override:
+            raise ValueError(f"invalid style override for {style_name}")
+        for key, value in overrides.items():
+            if key in {"bold", "italic"}:
+                valid = isinstance(value, bool)
+            elif key == "alignment":
+                valid = value in {"LEFT", "CENTER", "RIGHT", "JUSTIFY"}
+            else:
+                valid = (
+                    not isinstance(value, bool)
+                    and isinstance(value, (int, float))
+                )
+                if valid and key == "size_pt":
+                    valid = 1 <= value <= 72
+                elif valid and key in {"space_before_pt", "space_after_pt"}:
+                    valid = value >= 0
+                elif valid and key == "first_line_indent_in":
+                    valid = -2 <= value <= 2
+                elif valid and key == "hanging_indent_in":
+                    valid = 0 <= value <= 2
+            if not valid:
+                raise ValueError(f"invalid {key} in style override for {style_name}")
     return profile
 
 
@@ -794,12 +846,19 @@ def audit_document(path: str | Path, profile_path: str | Path | None = None) -> 
             style_errors.append(f"missing style: {name}")
             continue
         style = doc.styles[name]
-        size, _, _, align, before, after, first, hanging = values
+        size, expected_bold, expected_italic, align, before, after, first, hanging = values
         font, actual_size, colour = _style_font(style)
         fmt = style.paragraph_format
-        if (font, actual_size, colour) != (FONT, size, "000000"):
+        if (
+            (font, actual_size, colour) != (FONT, size, "000000")
+            or style.font.bold is not expected_bold
+            or style.font.italic is not expected_italic
+        ):
             style_ok = False
-            style_errors.append(f"{name}: expected {FONT}/{size} pt/black")
+            style_errors.append(
+                f"{name}: expected {FONT}/{size} pt/black, "
+                f"bold={expected_bold}, italic={expected_italic}"
+            )
         expected_line_spacing = STYLE_LINE_SPACING.get(name, DOUBLE)
         if fmt.line_spacing != expected_line_spacing or fmt.alignment != align:
             style_ok = False
