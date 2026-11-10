@@ -397,7 +397,7 @@ def create_template(output: str | Path, force: bool = False, profile_path: str |
 
 
 def _add_inline_runs(paragraph: Any, text: str) -> None:
-    pattern = re.compile(r"(\\*\\*.+?\\*\\*|\\*[^*]+\\*|<sub>.*?</sub>|<sup>.*?</sup>)", re.I)
+    pattern = re.compile(r"(\*\*.+?\*\*|\*[^*]+\*|<sub>.*?</sub>|<sup>.*?</sup>)", re.I)
     pos = 0
     for match in pattern.finditer(text):
         if match.start() > pos:
