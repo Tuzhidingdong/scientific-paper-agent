@@ -218,6 +218,7 @@ class ProjectState:
         run_worker_c: bool = False,
         blueprint_policy: str = "auto",
         template_scope: str = "task_minimum",
+        selected_source_asset: str | Path | None = None,
         request_id: str | None = None,
     ) -> dict[str, Any]:
         if not user_request or not user_request.strip():
@@ -263,8 +264,18 @@ class ProjectState:
         )
 
         supplied_scope = scope or {}
+        selected_asset_record = None
+        if selected_source_asset is not None:
+            asset_path = _safe_project_file(self.project_root, selected_source_asset)
+            selected_asset_record = {
+                "relative_path": asset_path.relative_to(self.project_root).as_posix(),
+                "file_name": asset_path.name,
+                "size_bytes": asset_path.stat().st_size,
+                "sha256": _sha256(asset_path),
+            }
         normalized_scope = {
             "artifact_ids": list(supplied_scope.get("artifact_ids", [])),
+            "selected_source_asset": selected_asset_record,
             "analysis_ids": list(supplied_scope.get("analysis_ids", [])),
             "claim_ids": list(supplied_scope.get("claim_ids", [])),
             "figure_table_ids": list(supplied_scope.get("figure_table_ids", [])),
@@ -396,6 +407,10 @@ def main() -> int:
     create.add_argument("--task-type", choices=sorted(TASK_TYPES), default="other")
     create.add_argument("--manuscript-version")
     create.add_argument("--manuscript-file", action="append", default=[])
+    create.add_argument(
+        "--source-asset",
+        help="Exact project-relative source asset selected for this task; its path, size and SHA-256 are pinned.",
+    )
     create.add_argument("--artifact-id", action="append", default=[])
     create.add_argument("--analysis-id", action="append", default=[])
     create.add_argument("--claim-id", action="append", default=[])
@@ -471,6 +486,7 @@ def main() -> int:
             run_worker_c=args.run_worker_c,
             blueprint_policy=args.blueprint_policy,
             template_scope=args.template_scope,
+            selected_source_asset=args.source_asset,
             request_id=args.request_id,
         )
     elif args.command == "show":
