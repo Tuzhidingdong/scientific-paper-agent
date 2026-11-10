@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 import uuid
 from datetime import datetime, timezone
@@ -149,8 +150,17 @@ class LiteratureRegistry:
         """Append an explicit claim-to-source assessment; never infer support from metadata."""
         if not claim_id.startswith("CLM-"):
             raise ValueError("claim_id must use the CLM- prefix")
-        if not reference_id.startswith("LREF-"):
-            raise ValueError("reference_id must use an LREF- prefix")
+        if not re.fullmatch(r"LREF-[A-Za-z0-9T-]+", reference_id):
+            raise ValueError("reference_id must be a valid LREF- record identifier")
+        reference_path = self.reference_root / f"{reference_id}.json"
+        if not reference_path.is_file():
+            raise ValueError(f"reference audit does not exist: {reference_id}")
+        try:
+            reference_record = json.loads(reference_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError(f"reference audit is unreadable: {reference_id}") from exc
+        if not isinstance(reference_record, dict) or reference_record.get("reference_id") != reference_id:
+            raise ValueError(f"reference audit identity does not match: {reference_id}")
         if support_type not in {"direct", "indirect", "contextual", "contradictory", "not_assessed"}:
             raise ValueError("unsupported claim/reference support_type")
         if verification_status not in {"CLAIM_VERIFIED", "PARTIALLY_VERIFIED", "NOT_ACCESSIBLE", "CONFLICTED", "NOT_CHECKED"}:
