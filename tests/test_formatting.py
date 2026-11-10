@@ -12,6 +12,7 @@ from docx.shared import RGBColor
 
 from smaf.manuscript.formatting import (
     audit_document,
+    build_manuscript_docx,
     create_template,
     format_table,
     insert_figure_after_first_citation,
@@ -226,3 +227,90 @@ def test_journal_profile_requires_official_source_provenance(tmp_path: Path) -> 
     path.write_text(json.dumps(profile), encoding="utf-8")
     with pytest.raises(ValueError, match="require source_url"):
         create_template(tmp_path / "invalid.docx", profile_path=path)
+
+
+def test_full_markdown_to_docx_build_with_supplied_figure_and_table(tmp_path: Path) -> None:
+    import json
+
+    markdown = tmp_path / "manuscript.md"
+    markdown.write_text(
+        "# A Test Manuscript\n\n"
+        "## Abstract\n\n"
+        "A concise abstract.\n\n"
+        "## Introduction\n\n"
+        "The result is shown in Figure 1.\n\n"
+        "[[FIGURE:fig1]]\n\n"
+        "## Results\n\n"
+        "The conditions are summarized in Table 1.\n\n"
+        "Table 1. Experimental conditions.\n\n"
+        "| Parameter | Value |\n"
+        "| --- | --- |\n"
+        "| Temperature | 25 °C |\n\n"
+        "## References\n\n"
+        "[1] A verified reference.\n",
+        encoding="utf-8",
+    )
+    image = tmp_path / "author-figure.png"
+    source_hash = _image(image)
+    manifest = tmp_path / "figures.json"
+    manifest.write_text(json.dumps({
+        "figures": [{
+            "id": "fig1", "number": 1, "path": str(image),
+            "caption": "Figure 1. Author-supplied experimental result."
+        }]
+    }), encoding="utf-8")
+    output = tmp_path / "manuscript.docx"
+
+    result = build_manuscript_docx(
+        markdown, output, figures_manifest=manifest
+    )
+    assert result["figures_inserted"] == 1
+    assert result["tables_inserted"] == 1
+    assert result["qc"]["status"] == "PASS_WITH_VISUAL_REVIEW"
+    assert result["qc"]["summary"]["failed"] == 0
+    assert hashlib.sha256(image.read_bytes()).hexdigest() == source_hash
+    document = Document(output)
+    assert any(p.text.startswith("A Test Manuscript") for p in document.paragraphs)
+    assert any(p.text.startswith("Figure 1.") for p in document.paragraphs)
+    assert any(p.text.startswith("Table 1.") for p in document.paragraphs)
+    assert len(document.tables) == 1
+
+
+def test_full_docx_builder_rejects_missing_figure_citation_and_overwrite(tmp_path: Path) -> None:
+    import json
+
+    markdown = tmp_path / "manuscript.md"
+    markdown.write_text(
+        "# Manuscript\n\n## Results\n\n[[FIGURE:fig1]]\n",
+        encoding="utf-8",
+    )
+    image = tmp_path / "author-figure.png"
+    _image(image)
+    manifest = tmp_path / "figures.json"
+    manifest.write_text(json.dumps({
+        "figures": [{
+            "id": "fig1", "number": 1, "path": str(image),
+            "caption": "Author-provided caption."
+        }]
+    }), encoding="utf-8")
+    with pytest.raises(ValueError, match="no preceding in-text citation"):
+        build_manuscript_docx(markdown, tmp_path / "out.docx", figures_manifest=manifest)
+
+    clean = tmp_path / "clean.md"
+    clean.write_text("# Manuscript\n\nA paragraph.\n", encoding="utf-8")
+    output = tmp_path / "existing.docx"
+    output.write_bytes(b"do not overwrite")
+    with pytest.raises(FileExistsError):
+        build_manuscript_docx(clean, output)
+
+
+def test_full_docx_builder_requires_caption_for_each_table(tmp_path: Path) -> None:
+    markdown = tmp_path / "table.md"
+    markdown.write_text(
+        "# Manuscript\n\n## Results\n\n"
+        "The values are shown in Table 1.\n\n"
+        "| A | B |\n| --- | --- |\n| 1 | 2 |\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="preceding 'Table N.' caption"):
+        build_manuscript_docx(markdown, tmp_path / "table.docx")
