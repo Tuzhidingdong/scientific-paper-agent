@@ -12,7 +12,7 @@ from smaf.runtime.bridge import SMAFBridge
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _project(tmp_path: Path) -> tuple[Path, str]:
+def _project(tmp_path: Path, *, template_scope: str = "task_minimum") -> tuple[Path, str]:
     root = tmp_path / "paper"
     root.mkdir()
     manager = ProjectState(root)
@@ -22,6 +22,7 @@ def _project(tmp_path: Path) -> tuple[Path, str]:
         scope={"artifact_ids": ["ART-XRD-1"], "manuscript_locations": []},
         expected_outputs=["analysis report"],
         constraints=["Do not modify manuscript content."],
+        template_scope=template_scope,
     )
     manager.transition_change_request(
         request["request_id"], new_status="in_progress", reason="Dispatching the requested task."
@@ -56,6 +57,23 @@ def test_prepare_opencode_handoff_is_reference_only_and_does_not_require_model(t
     assert packet["input_files"][0]["sha256"]
     assert "two_theta,intensity" not in (root / receipt["handoff_path"]).read_text(encoding="utf-8")
     jsonschema.validate(packet, json.loads((ROOT / "schemas" / "handoff_request.schema.json").read_text()))
+
+
+def test_template_scope_is_preserved_in_runtime_handoff(tmp_path: Path) -> None:
+    root, request_id = _project(tmp_path, template_scope="figure_caption_only")
+    bridge = SMAFBridge(root)
+    receipt = bridge.prepare(
+        request_id=request_id,
+        target="worker_a",
+        objective="Write the requested figure caption and create its standalone DOCX.",
+    )
+
+    packet = bridge.inspect(receipt["handoff_id"])
+    assert packet["template_scope"] == "figure_caption_only"
+    jsonschema.validate(
+        packet,
+        json.loads((ROOT / "schemas" / "handoff_request.schema.json").read_text()),
+    )
 
 
 def test_prepare_worker_a_handoff_uses_model_lane_but_only_short_brief(tmp_path: Path) -> None:
