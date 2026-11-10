@@ -31,6 +31,9 @@ The request must preserve the user's original wording and identify:
 - expected outputs and constraints;
 - whether dependent outputs need recomputation;
 - whether Worker B or Worker C was explicitly requested.
+- the requested deliverable scope and `template_scope` (`figure_caption_only`, `selected_sections_only`, `full_manuscript`, `artifact_specific` or `task_minimum`).
+
+Choose the narrowest template scope before loading source materials. A standalone one-figure DOCX uses `figure_caption_only`; a local passage/section uses `selected_sections_only`; `full_manuscript` is reserved for an explicitly full-manuscript request. Record it with `smaf-change create ... --template-scope <value>`. Do not load the full manuscript scaffold merely because the user supplied a file containing one.
 
 When a scope can be safely inferred, proceed with the narrowest sufficient scope. Ask one concise question only when a missing detail prevents safe execution. Never convert a request to revise one paragraph into a full manuscript rewrite.
 
