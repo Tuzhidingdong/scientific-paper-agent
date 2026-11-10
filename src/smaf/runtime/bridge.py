@@ -206,7 +206,9 @@ class SMAFBridge:
             "objective": objective.strip(),
             "brief": brief,
             "scope": request["scope"],
-            "template_scope": request.get("execution_policy", {}).get("template_scope", "task_minimum"),
+            "template_scope": (
+                request.get("execution_policy", {}).get("template_scope", "task_minimum")
+            ),
             "artifact_ids": sorted(set(artifact_ids) | set(request["scope"].get("artifact_ids", []))),
             "dependency_node_ids": sorted(set(dependency_node_ids)),
             "input_files": refs,
