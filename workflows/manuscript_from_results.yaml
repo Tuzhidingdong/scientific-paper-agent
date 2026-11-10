@@ -162,16 +162,24 @@ entry:
     condition: author_requested_or_high_risk_policy_triggered
     outputs: [reviews/scientific_review/]
     gate: model_independence_status_and_all_unresolved_findings_are_reported
+  - id: build_standalone_figure_docx
+    role: opencode
+    action: create_a_fresh_docx_from_only_the_requested_original_image_and_caption
+    condition: change_request.execution_policy.template_scope_equals_figure_caption_only_and_a_new_word_file_was_requested
+    command: smaf-figure-docx
+    inputs: [requested_original_image, final_caption_text, figure_number, selected_figure_caption_format_profile]
+    outputs: [standalone_figure_docx/]
+    gate: exactly_one_original_image_and_one_justified_caption_and_no_other_body_content
   - id: deterministic_manuscript_and_docx_checks
     role: opencode
-    action: validate_changed_scope_and_generate_docx_with_selected_format_profile
-    condition: content_was_changed_or_docx_formatting_was_requested
-    commands: [smaf-literature-search, smaf-literature-extract, smaf-reference-verify, smaf-claim-reference-link, smaf-figure-docx, smaf-docx-build, smaf-docx-template, smaf-docx-qc, smaf-insert-figure]
-    outputs: [audits/, manuscript_docx/, standalone_figure_docx/]
+    action: validate_changed_scope_and_generate_or_update_docx_with_selected_format_profile
+    condition: manuscript_content_was_changed_or_non_standalone_docx_formatting_was_requested
+    commands: [smaf-literature-search, smaf-literature-extract, smaf-reference-verify, smaf-claim-reference-link, smaf-docx-build, smaf-docx-template, smaf-docx-qc, smaf-insert-figure]
+    outputs: [audits/, manuscript_docx/]
     gate: known_blockers_are_not_reported_as_pass_and_author_figure_bytes_are_preserved
   - id: verify_deliverable_scope
     role: antigravity_and_opencode
-    action: check_generated_artifact_against_requested_output_scope_and_remove_unrequested_template_content_by_regenerating_with_the_scoped_builder
+    action: check_generated_artifact_against_requested_output_scope_and_regenerate_with_the_scoped_builder_if_unrequested_template_content_is_present
     condition: a_deliverable_was_generated
     outputs: [scope_validation_result]
     gate: no_unrequested_template_sections_or_content_are_present
