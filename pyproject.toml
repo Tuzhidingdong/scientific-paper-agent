@@ -32,6 +32,7 @@ smaf-literature-extract = "smaf.literature.providers:extract_main"
 smaf-reference-verify = "smaf.literature.providers:verify_main"
 smaf-docx-template = "smaf.manuscript.formatting:template_main"
 smaf-docx-qc = "smaf.manuscript.formatting:qc_main"
+smaf-docx-build = "smaf.manuscript.formatting:build_main"
 smaf-insert-figure = "smaf.manuscript.formatting:insert_figure_main"
 
 [tool.setuptools.packages.find]
