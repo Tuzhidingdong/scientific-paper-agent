@@ -1033,13 +1033,31 @@ def audit_document(path: str | Path, profile_path: str | Path | None = None) -> 
             image_para, caption_para = visible_body_items[:2]
             if not image_para._p.xpath(".//w:drawing"):
                 standalone_errors.append("the first body item is not the figure image")
+            if image_para.style.name != "SMAF Figure Image":
+                standalone_errors.append("the image paragraph must use SMAF Figure Image")
             if caption_para.style.name != "SMAF Figure Caption" or not re.match(
                 r"^Figure\s+\d+\.", caption_para.text.strip(), re.I
             ):
                 standalone_errors.append("the second body item is not a numbered Figure caption")
+            if caption_para.alignment != WD_ALIGN_PARAGRAPH.JUSTIFY:
+                standalone_errors.append("the figure caption must be justified")
+        if len(doc.sections) != 1:
+            standalone_errors.append(f"expected one section, found {len(doc.sections)}")
+        for section_index, section in enumerate(doc.sections, 1):
+            for area_name, area in (("header", section.header), ("footer", section.footer)):
+                visible_items = [p.text.strip() for p in area.paragraphs if p.text.strip()]
+                if visible_items or area.tables:
+                    standalone_errors.append(
+                        f"section {section_index} contains unexpected {area_name} content"
+                    )
+        if len(doc.inline_shapes) != 1:
+            standalone_errors.append(
+                f"expected exactly one inline image relationship, found {len(doc.inline_shapes)}"
+            )
         add("Standalone figure deliverable contains only one image and its caption",
             not standalone_errors,
-            "; ".join(standalone_errors) or "Exactly one original image and one caption; no additional body content.")
+            "; ".join(standalone_errors) or
+            "One image paragraph + one justified caption; no extra body, header, footer or table content.")
 
     table_errors = []
     body_items = []
