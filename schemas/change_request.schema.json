@@ -146,6 +146,17 @@
           ],
           "default": "auto",
           "description": "Whether Worker A writing requires an approved whole-manuscript blueprint. Auto allows bounded local drafting/revision and requires approval for substantial restructuring or explicitly full-scope drafting."
+        },
+        "template_scope": {
+          "enum": [
+            "figure_caption_only",
+            "selected_sections_only",
+            "full_manuscript",
+            "artifact_specific",
+            "task_minimum"
+          ],
+          "default": "task_minimum",
+          "description": "Limits which manuscript/template sections may be loaded for this task. Full manuscript content is selected only when explicitly requested."
         }
       },
       "additionalProperties": false
