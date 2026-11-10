@@ -87,6 +87,7 @@ Tavily is optional for runtime calls but requires TAVILY_API_KEY. CROSSREF_MAILT
 - smaf-literature-search — Tavily, Crossref or OpenAlex discovery; optionally persist results to a manuscript project.
 - smaf-literature-extract — extract selected publisher/repository URLs with Tavily; preserve partial extraction failures.
 - smaf-reference-verify — compare a supplied citation with Crossref/OpenAlex metadata; optionally persist the audit.
+- smaf-claim-reference-link — append an inspected claim-to-source support assessment.
 - smaf-docx-build — assemble the complete Markdown manuscript and author-supplied Figure manifest into an editable DOCX.
 - smaf-docx-template — create a blank DOCX from the general or a custom JSON format profile.
 - smaf-docx-qc — audit a DOCX against the selected profile.
