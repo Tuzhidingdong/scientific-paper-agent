@@ -395,6 +395,229 @@ def create_template(output: str | Path, force: bool = False, profile_path: str |
     return target
 
 
+
+def _add_inline_runs(paragraph: Any, text: str) -> None:
+    pattern = re.compile(r"(\*\*.+?\*\*|\*[^*]+\*)")
+    pos = 0
+    for match in pattern.finditer(text):
+        if match.start() > pos:
+            paragraph.add_run(text[pos:match.start()])
+        token = match.group(0)
+        run = paragraph.add_run(token[2:-2] if token.startswith("**") else token[1:-1])
+        run.bold = token.startswith("**")
+        run.italic = token.startswith("*") and not token.startswith("**")
+        pos = match.end()
+    if pos < len(text):
+        paragraph.add_run(text[pos:])
+
+
+@_serialised_profile_operation
+def build_manuscript_docx(
+    markdown_path: str | Path,
+    output_path: str | Path,
+    *,
+    figures_manifest: str | Path | None = None,
+    profile_path: str | Path | None = None,
+    overwrite: bool = False,
+) -> dict[str, Any]:
+    """Assemble a full editable DOCX from Markdown and author-supplied figure files."""
+    profile = _activate_format_profile(profile_path)
+    source = Path(markdown_path).expanduser().resolve()
+    target = Path(output_path).expanduser().resolve()
+    if not source.is_file():
+        raise FileNotFoundError(source)
+    if source == target:
+        raise ValueError("DOCX output must not overwrite the Markdown source")
+    if target.exists() and not overwrite:
+        raise FileExistsError(f"Refusing to overwrite {target}; use overwrite=True explicitly")
+    figure_entries = []
+    if figures_manifest:
+        manifest_path = Path(figures_manifest).expanduser().resolve()
+        raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+        figure_entries = raw.get("figures", []) if isinstance(raw, dict) else raw
+        if not isinstance(figure_entries, list):
+            raise ValueError("figure manifest must be an array or an object with a figures array")
+    figures: dict[str, dict[str, Any]] = {}
+    numbers: set[int] = set()
+    for item in figure_entries:
+        figure_id, number = str(item.get("id") or "").strip(), item.get("number")
+        image_value, caption = item.get("path"), str(item.get("caption") or "").strip()
+        if not figure_id or figure_id in figures or not isinstance(number, int) or number < 1 or number in numbers:
+            raise ValueError("figure IDs and positive figure numbers must be unique")
+        if not isinstance(image_value, str) or not image_value.strip() or not caption:
+            raise ValueError(f"{figure_id}: image path and author-provided caption are required")
+        image = Path(image_value).expanduser()
+        if not image.is_absolute():
+            image = (manifest_path.parent / image).resolve()
+        if not image.is_file() or image.suffix.lower() not in {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}:
+            raise FileNotFoundError(f"{figure_id}: unsupported or missing author image {image}")
+        figures[figure_id] = {
+            "number": number, "path": image, "caption": caption,
+            "sha256": _sha256_file(image),
+        }
+        numbers.add(number)
+
+    doc = Document()
+    _configure_styles(doc)
+    for section in doc.sections:
+        _configure_section(section)
+    doc.core_properties.title = f"SMAF manuscript - {source.stem}"
+    doc.core_properties.subject = f"Editable manuscript ({profile['profile_id']})"
+    lines = source.read_text(encoding="utf-8-sig").splitlines()
+    title_seen = False
+    in_references = in_abstract = in_declarations = False
+    used_figures: set[str] = set()
+    figure_count = table_count = 0
+    i = 0
+
+    while i < len(lines):
+        line = lines[i].strip()
+        if not line or line in {"---", "***", "___"}:
+            i += 1
+            continue
+        heading = re.match(r"^(#{1,3})\s+(.+)$", line)
+        if heading:
+            level, label = len(heading.group(1)), heading.group(2).strip().strip("#").strip()
+            lower = label.casefold()
+            if level == 1 and not title_seen and lower not in {
+                "abstract", "introduction", "methods", "materials and methods",
+                "results", "discussion", "conclusions", "references",
+            }:
+                doc.add_paragraph(label, style="Title")
+                title_seen = True
+                in_references = in_abstract = in_declarations = False
+            else:
+                doc.add_paragraph(label, style=f"Heading {level}")
+                in_references = lower in {"references", "bibliography"}
+                in_abstract = lower == "abstract"
+                in_declarations = lower in {"declarations", "author contributions", "acknowledgements", "acknowledgments"}
+            i += 1
+            continue
+
+        figure_token = re.fullmatch(r"\[\[FIGURE:([A-Za-z0-9_.-]+)\]\]", line)
+        if figure_token:
+            figure_id = figure_token.group(1)
+            if figure_id not in figures or figure_id in used_figures:
+                raise ValueError(f"missing or repeated figure manifest entry: {figure_id}")
+            entry = figures[figure_id]
+            number = entry["number"]
+            citations = [p for p in doc.paragraphs if _figure_citation_pattern(number).search(p.text)]
+            if not citations:
+                raise ValueError(f"Figure {number} has no preceding in-text citation")
+            image_p = doc.add_paragraph(style="SMAF Figure Image")
+            image_p.paragraph_format.keep_with_next = True
+            image_p.paragraph_format.keep_together = True
+            width = (doc.sections[0].page_width - doc.sections[0].left_margin - doc.sections[0].right_margin) / 914400
+            image_p.add_run().add_picture(str(entry["path"]), width=Inches(width))
+            image_p._p.getparent().remove(image_p._p)
+            citations[0]._p.addnext(image_p._p)
+            caption_p = doc.add_paragraph(style="SMAF Figure Caption")
+            caption_p.paragraph_format.keep_together = True
+            caption_p.add_run(f"Figure {number}. ").bold = True
+            caption_p.add_run(re.sub(rf"^Figure\s+{number}\.\s*", "", entry["caption"], flags=re.I))
+            image_p._p.addnext(caption_p._p)
+            used_figures.add(figure_id)
+            figure_count += 1
+            i += 1
+            continue
+
+        if line.startswith("|") and i + 1 < len(lines) and re.match(
+            r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$", lines[i + 1]
+        ):
+            preceding = next((p for p in reversed(doc.paragraphs) if p.text.strip()), None)
+            if preceding is None or not re.match(r"^Table\s+\d+\.", preceding.text, re.I):
+                raise ValueError("each Markdown table requires a preceding 'Table N.' caption")
+            preceding.style = "SMAF Table Caption"
+            table_no = int(re.match(r"^Table\s+(\d+)\.", preceding.text, re.I).group(1))
+            cited = re.compile(rf"\b(?:Table|Tables)\s*{table_no}\b", re.I)
+            if not any(cited.search(p.text) for p in doc.paragraphs if p is not preceding):
+                raise ValueError(f"Table {table_no} has no preceding in-text citation")
+            cells = lambda value: [x.strip() for x in value.strip().strip("|").split("|")]
+            headers = cells(line)
+            i += 2
+            rows = []
+            while i < len(lines) and lines[i].strip().startswith("|"):
+                rows.append(cells(lines[i]))
+                i += 1
+            if any(len(row) != len(headers) for row in rows):
+                raise ValueError(f"Table {table_no} has inconsistent column counts")
+            table = doc.add_table(rows=len(rows) + 1, cols=len(headers))
+            for col, value in enumerate(headers):
+                table.cell(0, col).text = value
+            for r_index, row in enumerate(rows, 1):
+                for col, value in enumerate(row):
+                    table.cell(r_index, col).text = value
+            format_table(table, profile_path)
+            table_count += 1
+            continue
+
+        list_match = re.match(r"^([-*+]|\d+[.)])\s+(.+)$", line)
+        if list_match:
+            marker, value = list_match.groups()
+            style = "SMAF References" if in_references else "List Paragraph"
+            p = doc.add_paragraph(style=style)
+            _add_inline_runs(p, ("• " if marker in {"-", "*", "+"} else marker + " ") + value)
+            i += 1
+            continue
+        if re.match(r"^Table\s+\d+\.", line, re.I):
+            style = "SMAF Table Caption"
+        elif re.match(r"^Figure\s+\d+\.", line, re.I):
+            style = "SMAF Figure Caption"
+        elif in_references:
+            style = "SMAF References"
+        elif in_abstract:
+            style = "SMAF Abstract"
+        elif in_declarations:
+            style = "SMAF Declarations"
+        else:
+            style = "Normal"
+        p = doc.add_paragraph(style=style)
+        _add_inline_runs(p, line)
+        i += 1
+
+    if not title_seen:
+        first = next((p for p in doc.paragraphs if p.style.name.startswith("Heading ") and p.text), None)
+        if first is None:
+            raise ValueError("manuscript Markdown requires a '# Title' heading")
+        first.style = "Title"
+    if set(figures) != used_figures:
+        raise ValueError(f"unused figure manifest entries: {sorted(set(figures) - used_figures)}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    doc.save(target)
+    for figure_id, item in figures.items():
+        if _sha256_file(item["path"]) != item["sha256"]:
+            raise IOError(f"author-supplied figure changed during DOCX generation: {figure_id}")
+    qc = audit_document(target, profile_path)
+    return {
+        "file": str(target), "profile_id": profile["profile_id"],
+        "sha256": _sha256_file(target), "figures_inserted": figure_count,
+        "tables_inserted": table_count, "qc": qc,
+    }
+
+
+def build_main() -> int:
+    parser = argparse.ArgumentParser(description="Build an editable DOCX from Markdown and author-supplied figures.")
+    parser.add_argument("markdown")
+    parser.add_argument("--output", required=True)
+    parser.add_argument("--figures")
+    parser.add_argument("--profile")
+    parser.add_argument("--force", action="store_true")
+    parser.add_argument("--qc-json")
+    args = parser.parse_args()
+    try:
+        result = build_manuscript_docx(
+            args.markdown, args.output, figures_manifest=args.figures,
+            profile_path=args.profile, overwrite=args.force,
+        )
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        if args.qc_json:
+            Path(args.qc_json).write_text(json.dumps(result["qc"], ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return 0 if result["qc"]["status"] == "PASS_WITH_VISUAL_REVIEW" else 1
+    except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+
+
 def _colour(font: Any) -> str | None:
     try:
         colour = font.color
