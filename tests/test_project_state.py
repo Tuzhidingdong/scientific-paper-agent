@@ -45,7 +45,9 @@ def test_create_request_captures_snapshot_scope_and_manifest_hash(tmp_path: Path
     jsonschema.validate(request, json.loads((ROOT / "schemas" / "change_request.schema.json").read_text()))
 
 
-def test_change_request_records_explicit_template_scope_and_rejects_unknown_scope(tmp_path: Path) -> None:
+def test_change_request_records_explicit_template_scope_and_rejects_unknown_scope(
+    tmp_path: Path,
+) -> None:
     project = tmp_path / "paper"
     project.mkdir()
     manager = ProjectState(project)
