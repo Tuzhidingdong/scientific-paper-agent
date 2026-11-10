@@ -982,6 +982,7 @@ def audit_document(path: str | Path, profile_path: str | Path | None = None) -> 
     # Every embedded figure must immediately precede its caption; the image
     # paragraph must be kept with that caption for Word pagination.
     figure_layout_errors = []
+    standalone_figure_doc = (doc.core_properties.subject or "").startswith("Standalone figure and caption")
     body_paragraphs = list(doc.paragraphs)
     for index, para in enumerate(body_paragraphs):
         if not para._p.xpath(".//w:drawing"):
@@ -1000,12 +1001,13 @@ def audit_document(path: str | Path, profile_path: str | Path | None = None) -> 
         caption_match = re.match(r"Figure\s+(\d+)\.", caption.text.strip(), re.IGNORECASE)
         if caption_match:
             n = int(caption_match.group(1))
-            pat = _figure_citation_pattern(n)
-            earlier = [p for p in body_paragraphs[:index] if pat.search(p.text)]
-            if not earlier:
-                figure_layout_errors.append(f"Figure {n} has no preceding in-text citation")
-            elif body_paragraphs.index(earlier[0]) != index - 1:
-                figure_layout_errors.append(f"Figure {n} is not positioned directly after its first citation paragraph")
+            if not standalone_figure_doc:
+                pat = _figure_citation_pattern(n)
+                earlier = [p for p in body_paragraphs[:index] if pat.search(p.text)]
+                if not earlier:
+                    figure_layout_errors.append(f"Figure {n} has no preceding in-text citation")
+                elif body_paragraphs.index(earlier[0]) != index - 1:
+                    figure_layout_errors.append(f"Figure {n} is not positioned directly after its first citation paragraph")
     add("Embedded figures are placed after first citation and kept with captions", not figure_layout_errors,
         "; ".join(figure_layout_errors[:20]) or "Embedded figure blocks are structurally placed and page-paired.")
 
