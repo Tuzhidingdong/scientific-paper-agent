@@ -100,6 +100,23 @@
         "explicit_full_scope": {
           "type": "boolean",
           "default": false
+        },
+        "selected_source_asset": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["relative_path", "file_name", "size_bytes", "sha256"],
+              "properties": {
+                "relative_path": { "type": "string", "minLength": 1 },
+                "file_name": { "type": "string", "minLength": 1 },
+                "size_bytes": { "type": "integer", "minimum": 0 },
+                "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+              },
+              "additionalProperties": false
+            }
+          ],
+          "description": "Exact source file selected by the author/orchestrator; the path and content hash are pinned for downstream workers."
         }
       },
       "additionalProperties": false
