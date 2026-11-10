@@ -165,11 +165,14 @@ def test_literature_and_claim_reference_schemas_validate_auditable_records() -> 
     jsonschema.validate(link, claim_link_schema)
 
 
-def test_format_profile_schema_and_example_are_valid() -> None:
-    profile_schema = load_json("schemas/manuscript_format_profile.schema.json")
-    jsonschema.Draft202012Validator.check_schema(profile_schema)
-    profile = load_json("templates/general_manuscript_format_profile.json")
-    jsonschema.validate(profile, profile_schema)
+def test_format_profile_and_figure_manifest_schemas_and_examples_are_valid() -> None:
+    for schema_path, example_path in (
+        ("schemas/manuscript_format_profile.schema.json", "templates/general_manuscript_format_profile.json"),
+        ("schemas/figure_manifest.schema.json", "templates/figure_manifest.example.json"),
+    ):
+        schema = load_json(schema_path)
+        jsonschema.Draft202012Validator.check_schema(schema)
+        jsonschema.validate(load_json(example_path), schema)
 
 
 def test_canonical_writing_skill_defines_scoped_work_and_claim_source_boundary() -> None:
