@@ -14,6 +14,7 @@
     "objective",
     "brief",
     "scope",
+    "template_scope",
     "artifact_ids",
     "dependency_node_ids",
     "input_files",
@@ -66,6 +67,15 @@
     },
     "scope": {
       "type": "object"
+    },
+    "template_scope": {
+      "enum": [
+        "figure_caption_only",
+        "selected_sections_only",
+        "full_manuscript",
+        "artifact_specific",
+        "task_minimum"
+      ]
     },
     "artifact_ids": {
       "type": "array",
