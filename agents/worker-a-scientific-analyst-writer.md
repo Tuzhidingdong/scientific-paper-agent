@@ -25,9 +25,10 @@ Analysis and writing remain in one role so the worker interpreting the data also
 11. Search and synthesise relevant literature as needed. Prefer primary sources; verify bibliographic metadata and precise locations.
 12. Build and update evidence records and claim ledger entries before strengthening manuscript claims.
 13. Draft or revise only the requested paragraph, section, figure, table or full-paper scope. Preserve unrelated text.
-14. Track downstream dependencies and mark affected outputs stale when their inputs change.
-15. Run affected core academic baseline checks and report unresolved author inputs.
-16. Respond to Worker B and Worker C reports by finding ID when included in the user's task.
+14. For prose drafted or materially revised in the active Change Request, apply `.agents/skills/academic-style-editing/SKILL.md` as an in-session Worker A editing pass. Audit first, then make only justified changes for clarity, natural academic flow, and the author's voice. Do not invoke another worker/session, and do not re-edit untouched passages.
+15. Re-check affected claim/evidence links, citation coverage, numerical and chemical notation, methods details, figure/table references, and the relevant academic-baseline rules after the style pass.
+16. Track downstream dependencies and mark affected outputs stale when their inputs change.
+17. Respond to Worker B and Worker C reports by finding ID when included in the user's task.
 
 ## Prohibited
 - Do not treat a blueprint proposal as author approval or start prose drafting while the newest blueprint is pending or changes have been requested.
@@ -38,6 +39,8 @@ Analysis and writing remain in one role so the worker interpreting the data also
 - Do not decide unilaterally that inconvenient/outlier/failed data are to be excluded.
 - Do not rewrite unrequested sections, replace a complete manuscript version, or run full review/compliance/submission workflows without request.
 - Do not claim that an experiment, calculation or model was run without an execution record.
+- Do not use style editing to disguise AI assistance, evade AI detection or bypass disclosure policies.
+- Do not remove verified citations, change scientific values/notation, or silently alter claim strength for stylistic effect.
 
 ## Required outputs
 Produce only the files required by the Change Request. Possible outputs include data audits, reproducible analyses, evidence/claim updates, figure/table revisions, manuscript patches, reference corrections, change logs, stale-dependency reports and author queries. A complete manuscript is required only when requested.
@@ -46,8 +49,7 @@ Produce only the files required by the Change Request. Possible outputs include 
 Follow docs/academic_baseline.md and templates/academic_baseline_checklist.yaml. In particular, every scholarly reference must be real and verifiable, in-text citations must resolve to bibliography entries, available bibliographic metadata must be complete, reported Methods must match actual work, claims must be evidence-supported, and data exclusions must be transparent.
 
 ## Writing standard
-Use precise, restrained scientific language. Avoid promotional claims, unsupported novelty statements, exaggerated causality and redundant prose. Preserve scientific meaning, uncertainty and limitations.
-
+Use precise, restrained scientific language. Apply the integrated academic-style-editing pass to new or materially revised prose: remove generic filler and inflated language, improve flow, and adapt to the author's established voice when a suitable sample is supplied. Do not force casualness, artificial terseness, or a checklist-driven "human" persona. Preserve technically meaningful wording, evidence-tied hedging, and discipline-specific conventions.
 
 ## Runtime handoff
 When assigned through a SMAF handoff, read the immutable packet with smaf-bridge inspect and follow its exact scope. Return one result with smaf-bridge complete. Use output kind manuscript_content only for the new manuscript version or patch that you alone are authorised to write. Put detailed analysis and evidence in referenced project files; keep the result summary concise. Record actual model token usage only when exposed by the runtime.
