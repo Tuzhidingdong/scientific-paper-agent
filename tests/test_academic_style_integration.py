@@ -10,17 +10,17 @@ def _read(relative: str) -> str:
 
 
 def _paragraphs(text: str) -> list[str]:
-    return [part for part in re.split(r"\\n\\s*\\n", text) if part.strip()]
+    return [part for part in re.split(r"\n\s*\n", text) if part.strip()]
 
 
 def _has_citation_preservation_rule(text: str) -> bool:
     """Recognise equivalent citation-protection wording without pinning one sentence."""
-    reference = re.compile(r"\\b(?:citations?|cited sources?|citation coverage)\\b", re.I)
-    preservation = re.compile(r"\\b(?:preserv\\w*|retain\\w*|keep\\w*|maintain\\w*)\\b", re.I)
-    deletion = re.compile(r"\\b(?:remov\\w*|delet\\w*|dropp?\\w*|discard\\w*|omit\\w*|stripp?\\w*)\\b", re.I)
+    reference = re.compile(r"\b(?:citations?|cited sources?|citation coverage)\b", re.I)
+    preservation = re.compile(r"\b(?:preserv\w*|retain\w*|keep\w*|maintain\w*)\b", re.I)
+    deletion = re.compile(r"\b(?:remov\w*|delet\w*|drop\w*|discard\w*|omit\w*|strip\w*)\b", re.I)
     prohibition = re.compile(
-        r"\\b(?:never|not|cannot|must not|should not|do not|does not|"
-        r"prohibit\\w*|forbid\\w*|prevent\\w*)\\b",
+        r"\b(?:never|not|cannot|must not|should not|do not|does not|"
+        r"prohibit\w*|forbid\w*|prevent\w*)\b",
         re.I,
     )
 
@@ -38,15 +38,15 @@ def _has_citation_preservation_rule(text: str) -> bool:
 
 def _has_claim_evidence_guard(text: str) -> bool:
     """Require a prohibition against claim inflation tied to evidence, not a fixed phrase."""
-    claim = re.compile(r"\\bclaims?\\b", re.I)
-    evidence = re.compile(r"\\beviden(?:ce|t)\\w*\\b", re.I)
+    claim = re.compile(r"\bclaims?\b", re.I)
+    evidence = re.compile(r"\beviden(?:ce|t)\w*\b", re.I)
     prohibition = re.compile(
-        r"\\b(?:never|not|cannot|must not|should not|do not|avoid|prohibit\\w*|forbid\\w*)\\b",
+        r"\b(?:never|not|cannot|must not|should not|do not|avoid|prohibit\w*|forbid\w*)\b",
         re.I,
     )
     inflation = re.compile(
-        r"\\b(?:strengthen\\w*|overstat\\w*|exaggerat\\w*|exceed\\w*|"
-        r"invent\\w*|inflate\\w*|stronger)\\b",
+        r"\b(?:strengthen\w*|overstat\w*|exaggerat\w*|exceed\w*|"
+        r"invent\w*|inflate\w*|stronger)\b",
         re.I,
     )
 
@@ -97,7 +97,7 @@ def test_style_contract_protects_scientific_and_bibliographic_content() -> None:
     assert _has_citation_preservation_rule(skill)
     assert _has_claim_evidence_guard(skill)
     assert re.search(
-        r"\\b(?:evad\\w*|bypass\\w*|disguis\\w*)\\b.{0,60}\\b(?:AI|detection|disclosure)\\b",
+        r"\b(?:evad\w*|bypass\w*|disguis\w*)\b.{0,60}\b(?:AI|detection|disclosure)\b",
         skill,
         re.I | re.S,
     )
