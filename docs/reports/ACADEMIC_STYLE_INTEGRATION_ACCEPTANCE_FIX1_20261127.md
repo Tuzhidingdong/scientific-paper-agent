@@ -187,4 +187,12 @@ RESULT=PASS
 
 ## 7. 发布信息
 
-本报告发布到独立诊断分支 `acceptance/academic-style-integration-20261127-fix1`，仅提交本报告文件；不修改 PR #11 开发分支，不修改 `main`，不合并 PR。仓库、最终 commit SHA 与报告链接见交付说明。
+| 项目 | 值 |
+|---|---|
+| 仓库 | `Tuzhidingdong/scientific-paper-agent` |
+| 报告分支 | `acceptance/academic-style-integration-20261127-fix1` |
+| 报告首次提交 | `cfdbfc3f4faa208383232bde30ebd3bf04ec163a` |
+| 报告链接 | https://github.com/Tuzhidingdong/scientific-paper-agent/blob/acceptance/academic-style-integration-20261127-fix1/docs/reports/ACADEMIC_STYLE_INTEGRATION_ACCEPTANCE_FIX1_20261127.md |
+| 远端校验 | `git ls-remote origin refs/heads/acceptance/academic-style-integration-20261127-fix1` → `cfdbfc3f4faa208383232bde30ebd3bf04ec163a` |
+
+仅提交本报告文件；未修改 PR #11 开发分支（仍为 `8793ff8...`），未修改 `main`（远端仍为 `0a503d2...`），未合并 PR。仓库为私有仓库，未认证的 `webfetch` 访问上述链接返回 404，但经 `git push`/`git ls-remote` 已验证分支与提交确实存在。
