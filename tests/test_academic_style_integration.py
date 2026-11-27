@@ -1,0 +1,43 @@
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _read(relative: str) -> str:
+    return (ROOT / relative).read_text(encoding="utf-8")
+
+
+def test_academic_style_skill_pins_reviewed_upstream_version() -> None:
+    skill = _read(".agents/skills/academic-style-editing/SKILL.md")
+    provenance = _read(".agents/skills/academic-style-editing/UPSTREAM.md")
+
+    assert "academic-humanizer" in skill
+    assert "0.3.3" in skill
+    assert "94b88b23703bed7df507acae7d6d5876209a0cdf" in provenance
+    assert (ROOT / ".agents/skills/academic-style-editing/LICENSE").is_file()
+
+
+def test_style_editing_is_wired_into_worker_a_and_workflow() -> None:
+    writing_skill = _read(".agents/skills/scientific-analysis-writing/SKILL.md")
+    worker_a = _read("agents/worker-a-scientific-analyst-writer.md")
+    workflow = _read("workflows/manuscript_from_results.yaml")
+
+    assert ".agents/skills/academic-style-editing/SKILL.md" in writing_skill
+    assert ".agents/skills/academic-style-editing/SKILL.md" in worker_a
+    assert "academic_style_editing" in workflow
+    assert workflow.index("academic_style_editing") < workflow.index("apply_core_academic_baseline")
+
+
+def test_style_contract_protects_scientific_and_bibliographic_content() -> None:
+    skill = _read(".agents/skills/academic-style-editing/SKILL.md")
+    for invariant in (
+        "citation keys",
+        "chemical formulae",
+        "sample counts",
+        "computational settings",
+        "Do not remove verified citations",
+        "claim ledger",
+        "not a tool for evading AI-use disclosure",
+    ):
+        assert invariant in skill
