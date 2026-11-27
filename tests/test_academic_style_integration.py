@@ -39,22 +39,21 @@ def _sentences(text: str) -> list[str]:
 def _has_in_session_worker_a_rule(text: str) -> bool:
     """Check the in-session Worker A boundary without requiring one sentence."""
     role_scope = re.search(
-        r"\\b(?:existing|same|current)\\s+Worker A(?:'s)?\\s+(?:writing\\s+)?task\\b"
-        r"|\\bWorker A\\b.{0,80}\\b(?:within|inside|as part of)\\b.{0,30}"
-        r"\\b(?:same|existing|current)\\b.{0,20}\\btask\\b"
-        r"|\\bWorker A\\b.{0,80}\\bin[- ]session\\b",
+        r"\b(?:existing|same|current)\s+Worker A(?:'s)?\s+(?:writing\s+)?task\b"
+        r"|\bWorker A\b.{0,80}\b(?:within|inside|as part of)\b.{0,30}"
+        r"\b(?:same|existing|current)\b.{0,20}\btask\b"
+        r"|\bWorker A\b.{0,80}\bin[- ]session\b",
         text,
         re.I | re.S,
     )
     no_extra_runtime = re.search(
-        r"\\b(?:do not|must not|never|without|no)\\b.{0,60}"
-        r"\\b(?:(?:a|an)\\s+)?(?:another|additional|separate|extra)?\\s*"
-        r"(?:worker|agent|model session|session)\\b",
+        r"\b(?:do not|must not|never|without|no)\b.{0,60}"
+        r"\b(?:(?:a|an)\s+)?(?:another|additional|separate|extra)?\s*"
+        r"(?:worker|agent|model session|session)\b",
         text,
         re.I,
     )
     return bool(role_scope and no_extra_runtime)
-
 
 def _has_citation_guard(text: str) -> bool:
     permission = re.compile(
