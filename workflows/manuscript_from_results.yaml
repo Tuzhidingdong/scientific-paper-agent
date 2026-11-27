@@ -153,6 +153,23 @@ entry:
     inputs: [current_registered_artifacts, current_analysis, evidence/, manuscript/, relevant_dependency_subgraph]
     outputs: [analysis/, results/, evidence/, figures/, tables/, manuscript/]
     gate: outputs_trace_to_current_inputs_and_request_and_latest_blueprint_is_approved_for_writing_tasks
+  - id: academic_style_editing
+    role: worker_a
+    action: audit_and_selectively_edit_only_new_or_materially_revised_manuscript_prose_for_clarity_flow_and_author_voice
+    condition: current_change_request_includes_prose_drafting_or_material_revision
+    mode: in_session_within_existing_worker_a_task
+    skill: .agents/skills/academic-style-editing/SKILL.md
+    inputs: [requested_manuscript_passages, supplied_author_writing_samples, target_venue_or_document_type, evidence_records, claim_ledger, citation_records]
+    outputs: [manuscript_patch_or_revision, concise_style_change_note]
+    constraints:
+      - no_additional_worker_session_or_bridge_handoff
+      - no_changes_outside_the_active_change_request_scope
+      - preserve_all_scientific_and_bibliographic_invariants
+      - do_not_remove_verified_citations
+      - do_not_invent_evidence_or_strengthen_claims
+      - unresolved_claim_evidence_mismatch_requires_author_input
+      - skip_data_only_figure_only_and_verbatim_preservation_tasks
+    gate: style_pass_completed_or_skipped_with_reason_and_invariants_rechecked
   - id: refresh_dependency_status
     role: antigravity_and_opencode
     action: mark_recomputed_outputs_current_and_record_reason
@@ -216,6 +233,9 @@ invariants:
   academic_baseline_is_journal_independent: true
   worker_c_does_not_assess_ai_use_or_disclosure: true
   no_external_submission_without_explicit_human_approval: true
+  style_editing_is_scoped_to_new_or_materially_revised_prose: true
+  style_editing_preserves_scientific_and_bibliographic_invariants: true
+  style_editing_does_not_evade_ai_use_disclosure: true
 stop_conditions:
   - INSUFFICIENT_EVIDENCE
   - UNSUPPORTED_FORMAT
