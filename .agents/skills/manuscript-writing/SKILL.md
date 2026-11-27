@@ -128,6 +128,52 @@ For every material claim, record:
 
 Use `INSUFFICIENT_EVIDENCE` when support is inadequate. Do not promote “associated with” to “causes”, “may suggest” to “demonstrates”, or a computationally consistent mechanism to an experimentally confirmed mechanism without new evidence. Do not invent measurements, parameters, methods, sample counts, statistics, software versions or literature details.
 
+### Academic style editing for requested prose
+
+Apply this pass to manuscript prose that Worker A drafts or materially revises within the active Change Request, including abstracts, introductions, results, discussion, conclusions, Methods prose, rebuttals, and figure/table captions. It is part of the existing Worker A writing task: do not create another worker, model session, bridge handoff, package, or runtime dependency for it.
+
+Do not re-edit untouched passages or prose outside the requested scope. Skip the style pass for data-only analysis, literature retrieval without manuscript prose changes, numerical processing, figure-image asset operations, formatting-only tasks, exact quotations, wording the author explicitly asks to preserve verbatim, formal definitions, and journal-mandated wording. Caption prose newly drafted or materially revised in the current task remains in scope; figure image content never does.
+
+#### Audit before rewriting
+
+1. Identify the document type, requested scope, target venue or funding scheme when supplied, and intended audience.
+2. Use an author-supplied writing sample when available and appropriate. Learn stable habits in rhythm, transitions, terminology, hedging, and section openings; do not copy distinctive passages.
+3. Look for actual problems: generic scene-setting, inflated significance, promotional language, filler, repetitive connectives, empty intensifiers, padded novelty/contribution claims, needless synonym variation, clause-stacked sentences, or awkward transitions.
+4. Check empirical and interpretive claims against their current evidence and claim-ledger status before changing their strength.
+5. Edit selectively. If the prose is already clear, precise, and appropriate, leave it unchanged.
+
+Use prose-pattern examples as diagnostics, not a mandatory blacklist. Terms such as "delve", "underscore", "intricate", "pivotal", "landscape", "leverage", or "seamless" are not automatically wrong; retain them when technically accurate or consistent with the author's voice. Replace empty phrases such as "in recent years", "it is worth noting", "extensive experiments", or "opens new avenues" only when a concrete, supported statement is available. Do not invent specificity.
+
+#### Preserve scholarly voice and conventions
+
+Prefer clear, direct, specific scientific English in the author's established voice. Preserve evidence-tied hedging, passive voice when the actor is unimportant, first-person plural "we" where appropriate, technical terminology, definitions, equations, symbols, abbreviations, deliberate parallel structure, semicolons, parenthetical explanations, and discipline-specific syntax.
+
+Do not impose arbitrary sentence-length limits, ban em dashes, or make prose artificially terse, casual, conversational, or "personality-driven". Retain longer sentences when they express a precise technical relationship. Technical neutrality and precision are often the author's authentic voice.
+
+#### Citation and bibliographic invariants
+
+Preserve every citation identity and its support relationship. Never remove, omit, drop, or otherwise reduce verified citation coverage merely to make a paragraph shorter or less citation-dense. Do not alter citation keys, in-text citation identities, bibliography records, DOI values, URLs, author names, or citation-to-reference mappings for stylistic reasons.
+
+Also preserve numerical values, ranges, significant figures, units, percentages, sample counts, statistics, uncertainty estimates, dates, chemical formulae, oxidation states, charges, subscripts, superscripts, variables, equations, mathematical operators, materials and sample IDs, experimental conditions, computational settings, model/software versions, methods, instrument names, processing details, definitions, limitations, causal qualifiers, uncertainty markers, figure/panel/table/equation/section identifiers, and cross-references. Do not add, delete, normalize, reorder, or alter these invariants for style.
+
+Before returning edited prose, compare protected content with the pre-edit version and relevant evidence/reference records. If Word runs, LaTeX, MathML, or tracked changes make exact comparison uncertain, preserve source structure and defer uncertain edits rather than flattening it.
+
+#### Claim and evidence discipline
+
+Never strengthen a claim beyond its linked evidence. Do not invent a number, range, comparator, source location, figure pointer, citation, preliminary result, or explanation to make prose sound more specific. Before changing claim strength, inspect the linked evidence and claim-ledger status. A wording adjustment is allowed only when existing evidence clearly supports it and the change is recorded through the normal claim/evidence process.
+
+If a safe replacement is not established, leave the claim unchanged and flag it as `NEEDS_AUTHOR_INPUT` or `INSUFFICIENT_EVIDENCE`. Do not convert an interpretation or hypothesis into an observation, an association into causation, or computational consistency into experimental confirmation.
+
+#### Author voice, proposals, and final checks
+
+Without a suitable writing sample, use precise, restrained, venue-appropriate prose. Match a journal's register only where the target is known; journal-specific formatting and submission requirements remain a separate compliance responsibility. Do not claim that prose is indistinguishable from human writing or guaranteed to pass an AI detector.
+
+For an explicitly requested funding proposal, retain an appropriately ambitious long-term vision while grounding each aim and promised outcome in real feasibility evidence, preliminary data, established theory, or confirmed collaborators. Do not invent preliminary results, funding history, partners, or letters. Do not apply proposal-style ambition to a research paper.
+
+Return only the requested passage(s), with a concise style note identifying the main edits (or explaining why no edits were needed), any claim wording changes and claim-ledger handling, and confirmation that protected scientific and bibliographic invariants were checked. Then re-check affected claims, citations, figure/table references, numerical consistency, and the applicable academic baseline.
+
+This is an academic communication aid, not a means to disguise AI authorship, evade AI-use detection, or bypass journal or funder disclosure policies. Human authors remain responsible for following the target venue's AI-assistance disclosure requirements.
+
 ## 5. Argument continuity and contradiction control
 
 For a new manuscript or a substantial restructure, prepare a source-linked argument blueprint and obtain author approval before broad drafting. A routine local revision to an already approved manuscript does not require a new whole-paper approval.
