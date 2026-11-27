@@ -9,14 +9,23 @@ def _read(relative: str) -> str:
     return (ROOT / relative).read_text(encoding="utf-8")
 
 
-def _paragraphs(text: str) -> list[str]:
-    return [part for part in re.split(r"\n\s*\n", text) if part.strip()]
+def _sentences(text: str) -> list[str]:
+    return [
+        part
+        for part in re.split(r"(?<=[.!?])\s+|[;\n]+", text)
+        if part.strip()
+    ]
 
 
 def _has_citation_preservation_rule(text: str) -> bool:
     """Recognise equivalent citation-protection wording without pinning one sentence."""
     reference = re.compile(r"\b(?:citations?|cited sources?|citation coverage)\b", re.I)
     preservation = re.compile(r"\b(?:preserv\w*|retain\w*|keep\w*|maintain\w*)\b", re.I)
+    negated_preservation = re.compile(
+        r"\b(?:never|not|cannot|must not|should not|do not|does not)\s+"
+        r"(?:\w+\s+){0,2}(?:preserv\w*|retain\w*|keep\w*|maintain\w*)\b",
+        re.I,
+    )
     deletion = re.compile(r"\b(?:remov\w*|delet\w*|drop\w*|discard\w*|omit\w*|strip\w*)\b", re.I)
     prohibition = re.compile(
         r"\b(?:never|not|cannot|must not|should not|do not|does not|"
@@ -24,14 +33,12 @@ def _has_citation_preservation_rule(text: str) -> bool:
         re.I,
     )
 
-    for paragraph in _paragraphs(text):
-        if reference.search(paragraph) and preservation.search(paragraph):
+    for sentence in _sentences(text):
+        if not reference.search(sentence):
+            continue
+        if preservation.search(sentence) and not negated_preservation.search(sentence):
             return True
-        if (
-            reference.search(paragraph)
-            and deletion.search(paragraph)
-            and prohibition.search(paragraph)
-        ):
+        if deletion.search(sentence) and prohibition.search(sentence):
             return True
     return False
 
@@ -51,11 +58,11 @@ def _has_claim_evidence_guard(text: str) -> bool:
     )
 
     return any(
-        claim.search(paragraph)
-        and evidence.search(paragraph)
-        and prohibition.search(paragraph)
-        and inflation.search(paragraph)
-        for paragraph in _paragraphs(text)
+        claim.search(sentence)
+        and evidence.search(sentence)
+        and prohibition.search(sentence)
+        and inflation.search(sentence)
+        for sentence in _sentences(text)
     )
 
 
@@ -117,3 +124,17 @@ def test_semantic_guards_accept_equivalent_wording() -> None:
 
     assert all(_has_citation_preservation_rule(text) for text in citation_variants)
     assert all(_has_claim_evidence_guard(text) for text in claim_variants)
+
+
+def test_semantic_guards_reject_missing_or_opposite_protections() -> None:
+    citation_violations = (
+        "This edit may remove redundant citations.",
+        "Never preserve citations; remove them when shortening prose.",
+    )
+    claim_violations = (
+        "Strengthen claims beyond the available evidence.",
+        "The editor may overstate claims when evidence is weak.",
+    )
+
+    assert not any(_has_citation_preservation_rule(text) for text in citation_violations)
+    assert not any(_has_claim_evidence_guard(text) for text in claim_violations)
