@@ -33,6 +33,12 @@ See docs/iterative_project_workflow.md and .agents/skills/manuscript-project-man
 
 The existing Worker Manager remains the execution backend. SMAF does not create a parallel job/session database.
 
+## Integrated academic style editing
+
+Worker A applies an **academic-style-editing** pass to prose drafted or materially revised in the active Change Request. It improves clarity, flow and author-appropriate voice using the adapted Academic Humanizer 0.3.3 rules. It runs inside the existing Worker A task, adds no worker/session or runtime dependency, and preserves SMAF's evidence, scientific-notation, citation and scope invariants.
+
+See .agents/skills/academic-style-editing/SKILL.md and its UPSTREAM.md for the pinned source and adaptation policy.
+
 ## Communication and runtime routing
 
 The local smaf-bridge creates immutable task and result packets in the shared project workspace. The default cost policy is reference-only: no chat-history transfer, no inline copies of large files, one bounded task packet and one result packet.
@@ -61,7 +67,7 @@ The append-only local artifact registry is implemented through smaf-register-dat
 ### 3. Core academic baseline and journal rules
 SMAF has a framework-wide academic baseline in docs/academic_baseline.md. It requires authentic and independently verifiable references, complete available bibliographic metadata, correct in-text citation/reference correspondence, truthful and reproducible Methods, data and figure provenance, accurate statistics/units, transparent data exclusions and evidence-proportionate claims.
 
-Study-design-specific requirements (ethics, consent, permits, clinical registration, biosafety, specialised reporting) apply conditionally. Worker C separately checks journal-dependent styles and submission rules such as word limits, citation formatting, artwork specifications, headings, file types and upload forms. Journal style cannot waive the core academic baseline.
+Study-design-specific requirements (ethics, consent, permits, clinical registration, biosafety, specialised reporting) apply conditionally. Worker C separately checks journal-specific styles and submission rules such as word limits, citation formatting, artwork specifications, headings, file types and upload forms. Journal style cannot waive the core academic baseline.
 
 ## Executable local commands
 
@@ -71,7 +77,7 @@ Install with python -m pip install -e ".[dev,validation]":
 - smaf-dependency add-node|add-edge|remove-edge|mark-current|status — explicit dependency graph.
 - smaf-impact — deterministic STALE propagation to reachable downstream nodes.
 - smaf-register-data, smaf-data-status and smaf-data-decide — immutable data intake and decision history.
-- smaf-blueprint propose|show|list|status|approve|request-changes — source-linked paper outline, artifact/method/figure mapping and append-only author approval.
+- smaf-blueprint propose|show|list|status|approve|request-changes — source-linked paper outline, artifact/method/figure/story mappings and author approval.
 - smaf-inventory — file inventory, SHA-256 and conservative format hints.
 - smaf-audit-submission — existing submission-package mechanical checks.
 - smaf-bridge prepare|inspect|complete|collect — low-overhead task/result protocol between Antigravity, OpenCode and Workers.
@@ -91,7 +97,7 @@ External readers remain optional and are not installed automatically. The existe
 
 ## Repository layout
 
-- .agents/skills/ — project management, scientific data ingestion, analysis/writing and review skills.
+- .agents/skills/ — project management, academic style editing, scientific data ingestion, analysis/writing and review skills.
 - agents/ — role definitions.
 - workflows/ — request-scoped manuscript project workflow.
 - schemas/ — contracts for project, data, change requests, handoffs, evidence, claims, review, compliance and tool/format registries.
@@ -107,9 +113,8 @@ External readers remain optional and are not installed automatically. The existe
 Research projects, private data and manuscript materials should live in separate project workspaces/repositories, not in this reusable framework repository.
 
 ## Status
-
 SMAF v0.6 implements the append-only data registry, Change Request/snapshot manager, explicit dependency graph and a filesystem runtime handoff protocol with role-aware result validation. Three execution lanes separate deterministic local work, direct OpenCode agent work and Worker A/B/C jobs. The bridge does not launch processes or replace the existing Worker Manager. Manuscript blueprint proposals account for every registered artifact, record proposed methods/figure/story mappings and require an explicit author approval before Worker A writing handoffs. The bridge pins the approved blueprint and rejects dispatch/collection against a missing or changed approval. Scientific dependency inference, automatic recomputation/manuscript reconciliation, complete citation authenticity resolution and platform-specific process invocation remain future work. The framework is not yet a fully autonomous or production-validated end-to-end manuscript system.
 
 ## License
 
-No license has been selected. Until a license is added, default copyright rules apply; do not assume the contents may be reused or redistributed.
+No license has been selected. Until a license is added, default copyright rules apply; do not assume the contents may be reused or redistributed. The integrated academic-style-editing sub-skill carries its own upstream MIT license and attribution in its directory.
