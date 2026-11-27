@@ -36,6 +36,26 @@ def _sentences(text: str) -> list[str]:
     ]
 
 
+def _has_in_session_worker_a_rule(text: str) -> bool:
+    """Check the in-session Worker A boundary without requiring one sentence."""
+    role_scope = re.search(
+        r"\\b(?:existing|same|current)\\s+Worker A(?:'s)?\\s+(?:writing\\s+)?task\\b"
+        r"|\\bWorker A\\b.{0,80}\\b(?:within|inside|as part of)\\b.{0,30}"
+        r"\\b(?:same|existing|current)\\b.{0,20}\\btask\\b"
+        r"|\\bWorker A\\b.{0,80}\\bin[- ]session\\b",
+        text,
+        re.I | re.S,
+    )
+    no_extra_runtime = re.search(
+        r"\\b(?:do not|must not|never|without|no)\\b.{0,60}"
+        r"\\b(?:(?:a|an)\\s+)?(?:another|additional|separate|extra)?\\s*"
+        r"(?:worker|agent|model session|session)\\b",
+        text,
+        re.I,
+    )
+    return bool(role_scope and no_extra_runtime)
+
+
 def _has_citation_guard(text: str) -> bool:
     permission = re.compile(
         r"(?:\b(?:citations?|cited sources?|citation coverage)\b.{0,60}"
@@ -111,11 +131,26 @@ def test_canonical_skill_contains_scoped_style_editing_policy() -> None:
     style = _heading_section(skill, "### Academic style editing for requested prose")
 
     assert "active Change Request" in style
-    assert "same Worker A task" in style
+    assert _has_in_session_worker_a_rule(style)
     assert "author-supplied writing sample" in style
     assert "arbitrary sentence-length limits" in style
     assert "em dashes" in style
     assert "AI-use detection" in style
+
+
+def test_in_session_worker_a_guard_accepts_equivalent_wording() -> None:
+    equivalents = (
+        "The existing Worker A writing task includes this style pass; do not create another worker or model session.",
+        "Worker A performs this editing within the current task, without a separate agent or session.",
+        "Worker A runs this pass in-session; no additional model session is required.",
+    )
+    violations = (
+        "Start a separate worker and model session for the style pass.",
+        "This pass is executed outside the current Worker A task.",
+    )
+
+    assert all(_has_in_session_worker_a_rule(item) for item in equivalents)
+    assert not any(_has_in_session_worker_a_rule(item) for item in violations)
 
 
 def test_style_pass_is_wired_into_existing_worker_and_workflow() -> None:
@@ -124,7 +159,7 @@ def test_style_pass_is_wired_into_existing_worker_and_workflow() -> None:
     legacy = _read(".agents/skills/scientific-analysis-writing/SKILL.md")
 
     assert "embedded in `.agents/skills/manuscript-writing/SKILL.md`" in worker
-    assert "within the same Worker A task" in worker
+    assert _has_in_session_worker_a_rule(worker)
     assert "academic_style_editing" in workflow
     assert "mode: in_session_within_existing_worker_a_task" in workflow
     assert workflow.index("academic_style_editing") < workflow.index("independent_second_model_review")
