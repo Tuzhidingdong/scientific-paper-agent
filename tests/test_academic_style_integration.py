@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,8 +37,11 @@ def test_style_contract_protects_scientific_and_bibliographic_content() -> None:
         "chemical formulae",
         "sample counts",
         "computational settings",
-        "Do not remove verified citations",
+        "remove verified citations",
         "claim ledger",
         "evade AI-use detection",
     ):
         assert invariant in skill
+
+    # Assert the citation-protection meaning, not one exact sentence formulation.
+    assert re.search(r"does not authorise.{0,80}remove verified citations", skill, re.I | re.S)
