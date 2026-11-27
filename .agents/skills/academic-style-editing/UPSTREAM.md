@@ -22,3 +22,11 @@ SMAF-specific changes:
 7. It explicitly protects scientific notation, chemistry, methods, identifiers, and cross-references in addition to numbers and citations.
 
 Review upstream changes before updating this pin. Do not automatically sync a newer upstream revision without checking its rules against SMAF's academic baseline and workflow.
+
+## Runtime discovery and fallback
+
+For OpenCode, the directory form `.agents/skills/academic-style-editing/SKILL.md` is a documented project-compatibility source. The skill ID is path-derived from the folder name: `academic-style-editing`. See the [official OpenCode Skills documentation](https://opencode.ai/docs/skills).
+
+Project-local discovery walks from the active working directory toward the project root. Run the agent with this repository (or a descendant directory) as the active project; launching it from a parent workspace does not make it search down into sibling repositories. After adding a new skill directory, restart the active OpenCode session/service before retesting discovery. Check the active agent's skill permissions and duplicate skill IDs if discovery still fails.
+
+SMAF does **not** require the companion skill to load through a separate `skill` tool call: the operational style rules are embedded in `.agents/skills/scientific-analysis-writing/SKILL.md`, which is the primary Worker A skill. The companion file is a detailed reference. Do not copy this skill into a global skills directory merely to bypass project-root or session-caching problems.
