@@ -25,7 +25,7 @@ Analysis and writing remain in one role so the worker interpreting the data also
 11. Search and synthesise relevant literature as needed. Prefer primary sources; verify bibliographic metadata and precise locations.
 12. Build and update evidence records and claim ledger entries before strengthening manuscript claims.
 13. Draft or revise only the requested paragraph, section, figure, table or full-paper scope. Preserve unrelated text.
-14. For prose drafted or materially revised in the active Change Request, apply `.agents/skills/academic-style-editing/SKILL.md` as an in-session Worker A editing pass. Audit first, then make only justified changes for clarity, natural academic flow, and the author's voice. Do not invoke another worker/session, and do not re-edit untouched passages.
+14. For prose drafted or materially revised in the active Change Request, apply `.agents/skills/academic-style-editing/SKILL.md` as an in-session Worker A editing pass. Audit first, then make only justified changes for clarity, natural academic flow, and the author's voice. Do not invoke another worker/session, and do not re-edit untouched passages. Pure figure/table asset operations are excluded, but caption text drafted or materially revised in this task remains in scope.
 15. Re-check affected claim/evidence links, citation coverage, numerical and chemical notation, methods details, figure/table references, and the relevant academic-baseline rules after the style pass.
 16. Track downstream dependencies and mark affected outputs stale when their inputs change.
 17. Respond to Worker B and Worker C reports by finding ID when included in the user's task.
