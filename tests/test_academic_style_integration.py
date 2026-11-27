@@ -25,8 +25,12 @@ def test_style_editing_is_wired_into_worker_a_and_workflow() -> None:
     workflow = _read("workflows/manuscript_from_results.yaml")
 
     assert ".agents/skills/academic-style-editing/SKILL.md" in writing_skill
+    assert "Integrated academic style editing rules" in writing_skill
+    assert "do not require a separate `skill`-tool invocation" in writing_skill
+    assert "Never strengthen a claim beyond its linked evidence" in writing_skill
     assert ".agents/skills/academic-style-editing/SKILL.md" in worker_a
     assert "academic_style_editing" in workflow
+    assert "runtime_skill_tool_required: false" in workflow
     assert workflow.index("academic_style_editing") < workflow.index("apply_core_academic_baseline")
 
 
