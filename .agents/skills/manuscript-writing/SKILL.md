@@ -130,6 +130,8 @@ Use `INSUFFICIENT_EVIDENCE` when support is inadequate. Do not promote “associ
 
 ### Academic style editing for requested prose
 
+This is SMAF's integrated adaptation of Academic Humanizer 0.3.3, pinned to upstream commit `94b88b23703bed7df507acae7d6d5876209a0cdf` (source and license record: `docs/academic-style-editing/`).
+
 Apply this pass to manuscript prose that Worker A drafts or materially revises within the active Change Request, including abstracts, introductions, results, discussion, conclusions, Methods prose, rebuttals, and figure/table captions. It is part of the existing Worker A writing task: do not create another worker, model session, bridge handoff, package, or runtime dependency for it.
 
 Do not re-edit untouched passages or prose outside the requested scope. Skip the style pass for data-only analysis, literature retrieval without manuscript prose changes, numerical processing, figure-image asset operations, formatting-only tasks, exact quotations, wording the author explicitly asks to preserve verbatim, formal definitions, and journal-mandated wording. Caption prose newly drafted or materially revised in the current task remains in scope; figure image content never does.
