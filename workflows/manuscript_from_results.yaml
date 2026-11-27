@@ -168,7 +168,7 @@ entry:
       - do_not_remove_verified_citations
       - do_not_invent_evidence_or_strengthen_claims
       - unresolved_claim_evidence_mismatch_requires_author_input
-      - skip_data_only_figure_only_and_verbatim_preservation_tasks
+      - skip_data_only_figure_asset_only_and_verbatim_preservation_tasks
     gate: style_pass_completed_or_skipped_with_reason_and_invariants_rechecked
   - id: refresh_dependency_status
     role: antigravity_and_opencode
