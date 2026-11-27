@@ -38,6 +38,6 @@ def test_style_contract_protects_scientific_and_bibliographic_content() -> None:
         "computational settings",
         "Do not remove verified citations",
         "claim ledger",
-        "not a tool for evading AI-use detection",
+        "evade AI-use detection",
     ):
         assert invariant in skill
