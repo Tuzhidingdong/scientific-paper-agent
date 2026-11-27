@@ -118,6 +118,21 @@ def test_canonical_skill_contains_scoped_style_editing_policy() -> None:
     assert "AI-use detection" in style
 
 
+def test_style_pass_is_wired_into_existing_worker_and_workflow() -> None:
+    worker = _read("agents/worker-a-scientific-analyst-writer.md")
+    workflow = _read("workflows/manuscript_from_results.yaml")
+    legacy = _read(".agents/skills/scientific-analysis-writing/SKILL.md")
+
+    assert "embedded in `.agents/skills/manuscript-writing/SKILL.md`" in worker
+    assert "within the same Worker A task" in worker
+    assert "academic_style_editing" in workflow
+    assert "mode: in_session_within_existing_worker_a_task" in workflow
+    assert workflow.index("academic_style_editing") < workflow.index("independent_second_model_review")
+    assert ".agents/skills/manuscript-writing/SKILL.md" in legacy
+    assert "Integrated academic style editing rules" not in legacy
+    assert not (ROOT / ".agents/skills/academic-style-editing/SKILL.md").exists()
+
+
 def test_citation_guard_is_checked_only_in_normative_subsection() -> None:
     skill = _read(".agents/skills/manuscript-writing/SKILL.md")
     style = _heading_section(skill, "### Academic style editing for requested prose")
