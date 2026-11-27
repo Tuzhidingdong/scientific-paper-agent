@@ -156,6 +156,24 @@ entry:
       - mark_unknown_or_conflicting_information_instead_of_guessing
       - preserve_claim_strength_and_study_limitations
     gate: all_material_new_claims_have_traceable_author_or_literature_evidence_or_explicit_open_status
+  - id: academic_style_editing
+    role: worker_a
+    action: audit_and_selectively_edit_only_new_or_materially_revised_manuscript_prose_for_clarity_flow_and_author_voice
+    condition: current_change_request_includes_prose_drafting_or_material_revision
+    mode: in_session_within_existing_worker_a_task
+    policy_reference: .agents/skills/manuscript-writing/SKILL.md#academic-style-editing-for-requested-prose
+    inputs: [requested_manuscript_passages, supplied_author_writing_samples, target_venue_or_document_type, evidence_records, claim_ledger, citation_records]
+    outputs: [manuscript_patch_or_revision, concise_style_change_note]
+    constraints:
+      - no_additional_worker_session_or_bridge_handoff
+      - no_changes_outside_the_active_change_request_scope
+      - preserve_all_scientific_and_bibliographic_invariants
+      - do_not_remove_verified_citations
+      - do_not_invent_evidence_or_strengthen_claims
+      - unresolved_claim_evidence_mismatch_requires_author_input
+      - skip_data_only_formatting_only_and_verbatim_preservation_tasks
+      - figure_caption_prose_is_in_scope_but_figure_image_content_is_not
+    gate: style_pass_completed_or_skipped_with_reason_and_protected_invariants_rechecked
   - id: independent_second_model_review
     role: worker_b
     action: independently_review_pinned_manuscript_version_and_relevant_primary_evidence_without_editing

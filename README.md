@@ -54,6 +54,10 @@ A metadata match is not proof that a paper supports a claim. A search snippet or
 
 See docs/literature_research.md.
 
+## Academic style editing
+
+The canonical `.agents/skills/manuscript-writing/SKILL.md` includes an in-session academic style-editing pass for prose newly drafted or materially revised by Worker A. It adapts Academic Humanizer 0.3.3 (upstream commit `94b88b23703bed7df507acae7d6d5876209a0cdf`) for scientific writing while preserving the author's voice, scientific meaning, claim/evidence strength, citation coverage, and disclosure obligations. It adds no second runtime Skill, worker, or model session. See [the upstream attribution and adaptation record](docs/academic-style-editing/UPSTREAM.md).
+
 ## Evidence and project integrity
 
 - project/state.py manages immutable Change Requests, append-only lifecycle events and project snapshots.
