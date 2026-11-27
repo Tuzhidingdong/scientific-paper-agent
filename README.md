@@ -35,9 +35,9 @@ The existing Worker Manager remains the execution backend. SMAF does not create 
 
 ## Integrated academic style editing
 
-Worker A applies an **academic-style-editing** pass to prose drafted or materially revised in the active Change Request. It improves clarity, flow and author-appropriate voice using the adapted Academic Humanizer 0.3.3 rules. It runs inside the existing Worker A task, adds no worker/session or runtime dependency, and preserves SMAF's evidence, scientific-notation, citation and scope invariants.
+Worker A applies an **academic-style-editing** pass to prose drafted or materially revised in the active Change Request. The operational rules are embedded in the primary scientific-analysis-writing Skill; the companion `academic-style-editing` Skill is a detailed reference, not a required separate `skill`-tool invocation. It improves clarity, flow and author-appropriate voice using the adapted Academic Humanizer 0.3.3 rules. It runs inside the existing Worker A task, adds no worker/session or runtime dependency, and preserves SMAF's evidence, scientific-notation, citation and scope invariants.
 
-See .agents/skills/academic-style-editing/SKILL.md and its UPSTREAM.md for the pinned source and adaptation policy.
+See .agents/skills/academic-style-editing/SKILL.md and its UPSTREAM.md for the pinned source, adaptation policy and OpenCode project-skill discovery notes.
 
 ## Communication and runtime routing
 
