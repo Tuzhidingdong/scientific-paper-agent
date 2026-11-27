@@ -158,7 +158,9 @@ entry:
     action: audit_and_selectively_edit_only_new_or_materially_revised_manuscript_prose_for_clarity_flow_and_author_voice
     condition: current_change_request_includes_prose_drafting_or_material_revision
     mode: in_session_within_existing_worker_a_task
-    skill: .agents/skills/academic-style-editing/SKILL.md
+    policy_reference: .agents/skills/academic-style-editing/SKILL.md
+    effective_rules_embedded_in: .agents/skills/scientific-analysis-writing/SKILL.md
+    runtime_skill_tool_required: false
     inputs: [requested_manuscript_passages, supplied_author_writing_samples, target_venue_or_document_type, evidence_records, claim_ledger, citation_records]
     outputs: [manuscript_patch_or_revision, concise_style_change_note]
     constraints:
