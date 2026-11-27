@@ -17,10 +17,27 @@ Use this skill when the user requests scientific interpretation, data analysis, 
 7. Search literature only to the extent needed by the task. Prioritise primary sources and inspect full text/SI for detailed numerical or mechanistic claims. Verify bibliographic metadata and precise source locations.
 8. Update evidence and claim records before strengthening the manuscript claims.
 9. Draft or revise only the requested section, paragraph, figure, table, caption or manuscript scope. Preserve unrelated content and record the base manuscript version and resulting version.
-10. For prose drafted or materially revised in this Change Request, apply `.agents/skills/academic-style-editing/SKILL.md` within the same Worker A task. Audit before rewriting; make selective edits for clarity, natural academic flow and author-appropriate voice. Do not start another worker/session or reprocess untouched sections. Skip this pass for data-only, figure-asset-only, formatting-only, and verbatim-preservation tasks. New or materially revised figure/table caption prose remains in scope.
+10. For prose drafted or materially revised in this Change Request, apply the **integrated academic style editing rules below** within the same Worker A task. This is part of this already-loaded scientific-analysis-writing Skill; do not require a separate `skill`-tool invocation or another worker/session. The companion `.agents/skills/academic-style-editing/SKILL.md` contains the detailed reference policy and may be read directly when available, but it is not a runtime dependency. Audit before rewriting; make selective edits for clarity, natural academic flow and author-appropriate voice. Do not reprocess untouched sections. Skip this pass for data-only, figure-asset-only, formatting-only, and verbatim-preservation tasks. New or materially revised figure/table caption prose remains in scope.
 11. Re-check affected claims, citation links, figure/table references, numerical consistency and applicable core academic baseline rules after the style pass.
 12. If the user requests integration or a full-paper draft, reconcile all current project materials and stale dependencies before drafting the requested scope.
 13. Worker A alone edits manuscript content. Respond to Worker B/Worker C findings only when those reports are part of the current task or author instruction.
+
+
+## Integrated academic style editing rules
+
+Apply these rules to prose written or materially revised in the active Change Request. The separate `academic-style-editing` companion skill is a detailed reference, not a required runtime tool call.
+
+- Audit before rewriting. Identify the real issue: generic openers, inflated significance, promotional wording, filler, repetitive connectives, empty intensifiers, padded contribution claims, needless synonym cycling, or clause-stacked sentences.
+- Prefer clear, direct, specific scientific English in the author's established voice. Use prior author writing samples when available; otherwise use restrained, venue-appropriate prose. Leave already-good passages unchanged.
+- Improve wording selectively. Do not mechanically blacklist words, ban em dashes, enforce arbitrary sentence-length limits, or make technical prose artificially terse, casual, or conversational.
+- Preserve legitimate scholarly conventions: evidence-tied hedging, passive voice when appropriate, first-person plural "we", technical terms, definitions, equations, symbols, and discipline-specific syntax.
+- Never alter numerical values, ranges, significant figures, units, sample counts, statistics, chemical formulae, oxidation states, charges, subscripts, superscripts, variables, equations, methods, computational settings, software versions, sample IDs, figure/table/equation identifiers, or cross-references for stylistic reasons.
+- Preserve every citation identity and its support relationship. Do not remove verified citations to reduce citation density or change citation keys, bibliography records, DOIs, URLs, or author names.
+- Before changing claim strength, inspect its linked evidence and claim-ledger status. Never invent evidence or strengthen a claim. If a safe wording cannot be justified, leave it unchanged and flag `NEEDS_AUTHOR_INPUT` or `INSUFFICIENT_EVIDENCE`.
+- Do not turn an interpretation into an observation or association into causation. Preserve limitations and uncertainty.
+- For explicit funding-proposal tasks only, retain appropriate vision while checking each aim and promised outcome against real feasibility evidence. Never invent preliminary results, funding, partners, or letters.
+- Return a concise style note: edits made or intentionally skipped, any claim wording affected, and confirmation that scientific and bibliographic invariants were checked.
+- This pass improves academic communication; it must not be used to disguise AI authorship, evade detection, or bypass venue disclosure policies.
 
 ## Data and modality safeguards
 - Keep file ingestion, numerical processing and scientific interpretation as separate recorded stages.
