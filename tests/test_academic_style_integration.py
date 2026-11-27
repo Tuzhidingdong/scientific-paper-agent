@@ -38,9 +38,12 @@ def _sentences(text: str) -> list[str]:
 
 def _has_citation_guard(text: str) -> bool:
     permission = re.compile(
-        r"\b(?:citations?|cited sources?|citation coverage)\b.{0,60}"
+        r"(?:\b(?:citations?|cited sources?|citation coverage)\b.{0,60}"
         r"\b(?:may|can|could|are allowed to|is allowed to|are permitted to|is permitted to)\b"
-        r".{0,40}\b(?:be\s+)?(?:removed|deleted|dropped|omitted|discarded|stripped)\b",
+        r".{0,40}\b(?:be\s+)?(?:removed|deleted|dropped|omitted|discarded|stripped)\b)"
+        r"|(?:\b(?:may|can|could|are allowed to|is allowed to|are permitted to|is permitted to)\b"
+        r".{0,40}\b(?:remove|delete|drop|omit|discard|strip)\b.{0,50}"
+        r"\b(?:citations?|cited sources?|citation coverage)\b)",
         re.I,
     )
     if permission.search(text):
@@ -65,8 +68,10 @@ def _has_citation_guard(text: str) -> bool:
 
 def _has_claim_evidence_guard(text: str) -> bool:
     permission = re.compile(
-        r"\b(?:claims?)\b.{0,60}\b(?:may|can|could|are allowed to|is allowed to)\b"
-        r".{0,30}\b(?:be\s+)?(?:strengthened|overstated|exaggerated|inflated)\b",
+        r"(?:\b(?:claims?)\b.{0,60}\b(?:may|can|could|are allowed to|is allowed to)\b"
+        r".{0,30}\b(?:be\s+)?(?:strengthened|overstated|exaggerated|inflated)\b)"
+        r"|(?:\b(?:may|can|could|are allowed to|is allowed to)\b.{0,40}"
+        r"\b(?:strengthen|overstate|exaggerate|inflate)\b.{0,40}\bclaims?\b)",
         re.I,
     )
     if permission.search(text):
@@ -157,6 +162,16 @@ def test_semantic_guards_accept_equivalent_wording_and_reject_violations() -> No
     assert not any(_has_citation_guard(item) for item in citation_violations)
     assert all(_has_claim_evidence_guard(item) for item in claim_equivalents)
     assert not any(_has_claim_evidence_guard(item) for item in claim_violations)
+
+
+def test_contradictory_permissions_fail_even_when_a_positive_rule_remains() -> None:
+    citation_text = """Verified citations must be preserved.
+    The editor is allowed to drop verified citations when shortening prose."""
+    claim_text = """Never strengthen claims beyond the available evidence.
+    The editor may overstate claims when evidence is weak."""
+
+    assert not _has_citation_guard(citation_text)
+    assert not _has_claim_evidence_guard(claim_text)
 
 
 def test_front_matter_cannot_mask_missing_or_contradictory_citation_rule() -> None:
