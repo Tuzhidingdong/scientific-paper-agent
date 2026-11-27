@@ -17,9 +17,10 @@ Use this skill when the user requests scientific interpretation, data analysis, 
 7. Search literature only to the extent needed by the task. Prioritise primary sources and inspect full text/SI for detailed numerical or mechanistic claims. Verify bibliographic metadata and precise source locations.
 8. Update evidence and claim records before strengthening the manuscript claims.
 9. Draft or revise only the requested section, paragraph, figure, table, caption or manuscript scope. Preserve unrelated content and record the base manuscript version and resulting version.
-10. Re-check affected claims, citation links, figure/table references, numerical consistency and applicable core academic baseline rules.
-11. If the user requests integration or a full-paper draft, reconcile all current project materials and stale dependencies before drafting the requested scope.
-12. Worker A alone edits manuscript content. Respond to Worker B/Worker C findings only when those reports are part of the current task or author instruction.
+10. For prose drafted or materially revised in this Change Request, apply `.agents/skills/academic-style-editing/SKILL.md` within the same Worker A task. Audit before rewriting; make selective edits for clarity, natural academic flow and author-appropriate voice. Do not start another worker/session or reprocess untouched sections. Skip this pass for data-only, figure-only, formatting-only, and verbatim-preservation tasks.
+11. Re-check affected claims, citation links, figure/table references, numerical consistency and applicable core academic baseline rules after the style pass.
+12. If the user requests integration or a full-paper draft, reconcile all current project materials and stale dependencies before drafting the requested scope.
+13. Worker A alone edits manuscript content. Respond to Worker B/Worker C findings only when those reports are part of the current task or author instruction.
 
 ## Data and modality safeguards
 - Keep file ingestion, numerical processing and scientific interpretation as separate recorded stages.
