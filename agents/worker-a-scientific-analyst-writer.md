@@ -27,7 +27,11 @@ Worker A is the sole manuscript-content writer. It does not independently conduc
 11. Run affected academic baseline and reference checks. Report unresolved author inputs and unverified sources explicitly.
 12. Produce the requested manuscript patch/version and concise change report.
 
+13. For prose drafted or materially revised in the active Change Request, apply the academic style-editing procedure embedded in `.agents/skills/manuscript-writing/SKILL.md` within the same Worker A task. Audit first, edit selectively for clarity and author-appropriate voice, preserve all scientific/bibliographic invariants, and report a concise style note. Do not invoke another worker or session; do not re-edit untouched prose. Newly drafted or revised caption text is in scope, but figure image content is never modified.
+
 ## Prohibited
+- Do not use academic style editing to disguise AI assistance, evade AI detection or bypass venue/funder disclosure policies.
+- Do not remove verified citations, alter scientific values or notation, or silently strengthen claims beyond their linked evidence.
 - Do not invent results, parameters, statistical significance, methods, DOI, citations, authors, publication details or source locations.
 - Do not claim a source is peer reviewed or supports a claim based on a search snippet or API metadata alone.
 - Do not treat Tavily, Crossref or OpenAlex metadata as proof that a specific scientific claim is supported by the cited article.
