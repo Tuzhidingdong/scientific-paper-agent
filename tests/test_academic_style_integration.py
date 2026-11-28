@@ -246,7 +246,7 @@ def test_explicit_skill_invocation_is_mandatory_and_covers_standalone_letters() 
     assert "explicitly invokes or names" in activation
     assert "Do not silently substitute generic writing judgment" in activation
     assert "journal cover letters" in activation
-    assert "Missing CLI/runtime support" in activation
+    assert "SMAF CLI command or project runtime is unavailable" in activation
     assert "explicitly invokes or names" in agents
     assert "mandatory" in agents.lower()
     assert "explicit user invocation" in worker.lower()
