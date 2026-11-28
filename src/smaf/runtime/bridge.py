@@ -150,13 +150,24 @@ class SMAFBridge:
             )
 
         approved_blueprint = None
-        if target == "worker_a" and request["task_type"] in WRITING_TASK_TYPES:
+        blueprint_required = request.get("execution_policy", {}).get("blueprint_policy", "required") == "required"
+        if target == "worker_a" and request["task_type"] in WRITING_TASK_TYPES and blueprint_required:
             approved_blueprint = BlueprintManager(self.project_root).require_approved()
 
         refs: list[dict[str, Any]] = []
         seen: set[str] = set()
         total_bytes = 0
-        for supplied in input_files:
+        selected_asset = request.get("scope", {}).get("selected_source_asset")
+        handoff_inputs = list(input_files)
+        if selected_asset:
+            pinned_path = _safe_file(self.project_root, selected_asset["relative_path"])
+            if _sha256(pinned_path) != selected_asset["sha256"]:
+                raise ValueError(
+                    "selected source asset changed after Change Request creation; "
+                    "create a new Change Request or explicitly reselect the source."
+                )
+            handoff_inputs.append(selected_asset["relative_path"])
+        for supplied in handoff_inputs:
             path = _safe_file(self.project_root, supplied)
             relative = _relative(self.project_root, path)
             if relative in seen:
@@ -205,6 +216,9 @@ class SMAFBridge:
             "objective": objective.strip(),
             "brief": brief,
             "scope": request["scope"],
+            "template_scope": (
+                request.get("execution_policy", {}).get("template_scope", "task_minimum")
+            ),
             "artifact_ids": sorted(set(artifact_ids) | set(request["scope"].get("artifact_ids", []))),
             "dependency_node_ids": sorted(set(dependency_node_ids)),
             "input_files": refs,
@@ -272,6 +286,7 @@ class SMAFBridge:
             "objective": packet["objective"],
             "brief": packet["brief"],
             "scope": packet["scope"],
+            "template_scope": packet.get("template_scope", "task_minimum"),
             "artifact_ids": packet["artifact_ids"],
             "dependency_node_ids": packet["dependency_node_ids"],
             "input_files": packet["input_files"],
@@ -427,7 +442,8 @@ class SMAFBridge:
             raise ValueError("worker result role does not match the handoff target")
         if packet["target"] == "worker_a":
             request = self.state.get_change_request(packet["request_id"])
-            if request["task_type"] in WRITING_TASK_TYPES:
+            blueprint_required = request.get("execution_policy", {}).get("blueprint_policy", "required") == "required"
+            if request["task_type"] in WRITING_TASK_TYPES and blueprint_required:
                 current_blueprint = BlueprintManager(self.project_root).require_approved()
                 packet_blueprint = packet.get("manuscript_blueprint") or {}
                 if current_blueprint["blueprint_id"] != packet_blueprint.get("blueprint_id"):

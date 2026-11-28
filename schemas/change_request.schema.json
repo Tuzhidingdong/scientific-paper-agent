@@ -3,48 +3,230 @@
   "$id": "https://example.org/smaf/schemas/change_request.schema.json",
   "title": "SMAF Scoped Change Request",
   "type": "object",
-  "required": ["request_id", "created_at", "task_type", "user_request", "scope", "execution_policy", "status"],
+  "required": [
+    "request_id",
+    "created_at",
+    "task_type",
+    "user_request",
+    "scope",
+    "execution_policy",
+    "status"
+  ],
   "properties": {
-    "request_id": {"type": "string", "pattern": "^CR-[A-Za-z0-9._-]+$"},
-    "created_at": {"type": "string", "format": "date-time"},
-    "project_snapshot_id": {"type": "string"},
-    "base_manuscript_version": {"type": "string"},
-    "task_type": {"enum": ["project_initialization", "register_new_material", "data_triage", "data_analysis", "data_comparison", "draft_section", "revise_section", "replace_evidence", "update_figure_table", "update_claims", "integrate_changes", "manuscript_blueprint", "scientific_review", "journal_compliance", "submission_preparation", "full_project_review", "other"]},
-    "user_request": {"type": "string", "minLength": 1},
+    "request_id": {
+      "type": "string",
+      "pattern": "^CR-[A-Za-z0-9._-]+$"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "project_snapshot_id": {
+      "type": "string"
+    },
+    "base_manuscript_version": {
+      "type": "string"
+    },
+    "task_type": {
+      "enum": [
+        "project_initialization",
+        "register_new_material",
+        "data_triage",
+        "data_analysis",
+        "data_comparison",
+        "draft_section",
+        "revise_section",
+        "replace_evidence",
+        "update_figure_table",
+        "update_claims",
+        "integrate_changes",
+        "manuscript_blueprint",
+        "scientific_review",
+        "journal_compliance",
+        "submission_preparation",
+        "full_project_review",
+        "other",
+        "literature_research",
+        "reference_audit",
+        "restructure_manuscript",
+        "format_manuscript",
+        "argument_review"
+      ]
+    },
+    "user_request": {
+      "type": "string",
+      "minLength": 1
+    },
     "scope": {
       "type": "object",
-      "required": ["artifact_ids", "analysis_ids", "claim_ids", "figure_table_ids", "manuscript_locations"],
+      "required": [
+        "artifact_ids",
+        "analysis_ids",
+        "claim_ids",
+        "figure_table_ids",
+        "manuscript_locations"
+      ],
       "properties": {
-        "artifact_ids": {"type": "array", "items": {"type": "string"}},
-        "analysis_ids": {"type": "array", "items": {"type": "string"}},
-        "claim_ids": {"type": "array", "items": {"type": "string"}},
-        "figure_table_ids": {"type": "array", "items": {"type": "string"}},
-        "manuscript_locations": {"type": "array", "items": {"type": "string"}},
-        "explicit_full_scope": {"type": "boolean", "default": false}
+        "artifact_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "analysis_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "claim_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "figure_table_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "manuscript_locations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "explicit_full_scope": {
+          "type": "boolean",
+          "default": false
+        },
+        "selected_source_asset": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["relative_path", "file_name", "size_bytes", "sha256"],
+              "properties": {
+                "relative_path": { "type": "string", "minLength": 1 },
+                "file_name": { "type": "string", "minLength": 1 },
+                "size_bytes": { "type": "integer", "minimum": 0 },
+                "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+              },
+              "additionalProperties": false
+            }
+          ],
+          "description": "Exact source file selected by the author/orchestrator; the path and content hash are pinned for downstream workers."
+        }
       },
       "additionalProperties": false
     },
     "execution_policy": {
       "type": "object",
-      "required": ["mode", "recompute_dependents", "rewrite_unrequested_sections", "prepare_submission"],
+      "required": [
+        "mode",
+        "recompute_dependents",
+        "rewrite_unrequested_sections",
+        "prepare_submission"
+      ],
       "properties": {
-        "mode": {"enum": ["incremental", "recompute_dependents", "full_requested_scope"]},
-        "recompute_dependents": {"type": "boolean"},
-        "rewrite_unrequested_sections": {"const": false},
-        "prepare_submission": {"type": "boolean", "default": false},
-        "run_worker_b": {"type": "boolean", "default": false},
-        "run_worker_c": {"type": "boolean", "default": false}
+        "mode": {
+          "enum": [
+            "incremental",
+            "recompute_dependents",
+            "full_requested_scope"
+          ]
+        },
+        "recompute_dependents": {
+          "type": "boolean"
+        },
+        "rewrite_unrequested_sections": {
+          "const": false
+        },
+        "prepare_submission": {
+          "type": "boolean",
+          "default": false
+        },
+        "run_worker_b": {
+          "type": "boolean",
+          "default": false
+        },
+        "run_worker_c": {
+          "type": "boolean",
+          "default": false
+        },
+        "blueprint_policy": {
+          "enum": [
+            "auto",
+            "required",
+            "not_required"
+          ],
+          "default": "auto",
+          "description": "Whether Worker A writing requires an approved whole-manuscript blueprint. Auto allows bounded local drafting/revision and requires approval for substantial restructuring or explicitly full-scope drafting."
+        },
+        "template_scope": {
+          "enum": [
+            "figure_caption_only",
+            "selected_sections_only",
+            "full_manuscript",
+            "artifact_specific",
+            "task_minimum"
+          ],
+          "default": "task_minimum",
+          "description": "Limits which manuscript/template sections may be loaded for this task. Full manuscript content is selected only when explicitly requested."
+        }
       },
       "additionalProperties": false
     },
-    "expected_outputs": {"type": "array", "items": {"type": "string"}},
-    "constraints": {"type": "array", "items": {"type": "string"}},
-    "dependency_impact": {"type": "array", "items": {"type": "string"}},
-    "changed_artifact_ids": {"type": "array", "items": {"type": "string"}},
-    "stale_artifact_ids": {"type": "array", "items": {"type": "string"}},
-    "status": {"enum": ["pending", "in_progress", "blocked", "completed", "completed_with_open_items", "cancelled"]},
-    "result_summary": {"type": "string"},
-    "open_items": {"type": "array", "items": {"type": "string"}}
+    "expected_outputs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "constraints": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "dependency_impact": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "changed_artifact_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "stale_artifact_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "status": {
+      "enum": [
+        "pending",
+        "in_progress",
+        "blocked",
+        "completed",
+        "completed_with_open_items",
+        "cancelled"
+      ]
+    },
+    "result_summary": {
+      "type": "string"
+    },
+    "open_items": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
   },
   "additionalProperties": false
 }

@@ -31,6 +31,8 @@ def test_create_request_captures_snapshot_scope_and_manifest_hash(tmp_path: Path
     assert request["status"] == "pending"
     assert request["execution_policy"]["mode"] == "incremental"
     assert request["execution_policy"]["rewrite_unrequested_sections"] is False
+    assert request["execution_policy"]["blueprint_policy"] == "not_required"
+    assert request["execution_policy"]["template_scope"] == "task_minimum"
     assert request["execution_policy"]["run_worker_b"] is False
     snapshot = json.loads(
         (project / "state" / "snapshots" / f"{request['project_snapshot_id']}.json").read_text()
@@ -41,6 +43,31 @@ def test_create_request_captures_snapshot_scope_and_manifest_hash(tmp_path: Path
     assert len(snapshot["data_registry"]["sha256"]) == 64
     assert request["scope"]["manuscript_locations"] == ["Discussion / paragraph 2"]
     jsonschema.validate(request, json.loads((ROOT / "schemas" / "change_request.schema.json").read_text()))
+
+
+def test_change_request_records_explicit_template_scope_and_rejects_unknown_scope(
+    tmp_path: Path,
+) -> None:
+    project = tmp_path / "paper"
+    project.mkdir()
+    manager = ProjectState(project)
+
+    request = manager.create_change_request(
+        user_request="Create Figure 4 and its caption in a new Word document.",
+        task_type="update_figure_table",
+        template_scope="figure_caption_only",
+        expected_outputs=["Standalone Figure 4 DOCX"],
+    )
+
+    assert request["execution_policy"]["template_scope"] == "figure_caption_only"
+    jsonschema.validate(
+        request,
+        json.loads((ROOT / "schemas" / "change_request.schema.json").read_text()),
+    )
+    with pytest.raises(ValueError, match="template_scope must be one of"):
+        manager.create_change_request(
+            user_request="Create a document.", template_scope="all_templates"
+        )
 
 
 def test_request_lifecycle_is_append_only_and_reconstructs_effective_status(tmp_path: Path) -> None:
@@ -126,3 +153,93 @@ def test_request_list_is_sorted_newest_first_and_missing_ids_fail_closed(tmp_pat
     assert manager.list_change_requests()[0]["request_id"] == second["request_id"]
     with pytest.raises(FileNotFoundError):
         manager.get_change_request("CR-NOT-THERE")
+
+
+
+def test_blueprint_policy_is_task_scoped_and_full_scope_requires_approval(tmp_path: Path) -> None:
+    project = tmp_path / "paper"
+    project.mkdir()
+    manager = ProjectState(project)
+    local = manager.create_change_request(
+        user_request="Write the Figure 3 discussion.",
+        task_type="draft_section",
+        manuscript_version="v0.2",
+    )
+    full = manager.create_change_request(
+        user_request="Draft the complete manuscript.",
+        task_type="draft_section",
+        mode="full_requested_scope",
+        explicit_full_scope=True,
+    )
+    restructure = manager.create_change_request(
+        user_request="Rebuild the full argument.",
+        task_type="restructure_manuscript",
+    )
+    assert local["execution_policy"]["blueprint_policy"] == "not_required"
+    assert full["execution_policy"]["blueprint_policy"] == "required"
+    assert restructure["execution_policy"]["blueprint_policy"] == "required"
+    jsonschema.validate(local, json.loads((ROOT / "schemas" / "change_request.schema.json").read_text()))
+
+
+
+def test_snapshot_captures_literature_registry_fingerprint(tmp_path: Path) -> None:
+    project = tmp_path / "paper"
+    project.mkdir()
+    manager = ProjectState(project)
+    initial = manager.create_snapshot()
+    assert initial["literature_registry"]["searches"] == 0
+    assert initial["literature_registry"]["references"] == 0
+    assert initial["literature_registry"]["claim_links"] == 0
+
+    from smaf.literature.registry import LiteratureRegistry
+
+    registry = LiteratureRegistry(project)
+    registry.record_search(
+        provider="Tavily",
+        query="zinc battery electrolyte additive interface",
+        results=[{"title": "Candidate article", "url": "https://publisher.example/article"}],
+    )
+    changed = manager.create_snapshot()
+    assert changed["literature_registry"]["searches"] == 1
+    assert changed["literature_registry"]["sha256"] != initial["literature_registry"]["sha256"]
+
+
+def test_literature_registry_is_append_only_and_records_verification(tmp_path: Path) -> None:
+    from smaf.literature.registry import LiteratureRegistry
+
+    project = tmp_path / "paper"
+    project.mkdir()
+    registry = LiteratureRegistry(project)
+    first = registry.record_reference_audit(
+        verification={
+            "verification_status": "METADATA_VERIFIED",
+            "supplied_reference": {"doi": "10.1000/example"},
+            "matched_metadata": {"doi": "10.1000/example"},
+        }
+    )
+    second = registry.record_reference_audit(
+        verification={
+            "verification_status": "METADATA_MISMATCH",
+            "supplied_reference": {"doi": "10.1000/example"},
+            "matched_metadata": {"doi": "10.1000/example"},
+        }
+    )
+    assert first["reference_audit_id"] != second["reference_audit_id"]
+    assert (project / first["record_path"]).is_file()
+    assert (project / second["record_path"]).is_file()
+
+
+def test_claim_reference_link_must_point_to_an_existing_audited_reference(tmp_path: Path) -> None:
+    from smaf.literature.registry import LiteratureRegistry
+
+    project = tmp_path / "paper"
+    project.mkdir()
+    registry = LiteratureRegistry(project)
+    with pytest.raises(ValueError, match="reference_id"):
+        registry.record_claim_reference_link(
+            claim_id="CLM-001",
+            reference_id="LREF-missing",
+            support_type="direct",
+            verification_status="CLAIM_VERIFIED",
+            assessment="This should not be accepted without an audited source record.",
+        )

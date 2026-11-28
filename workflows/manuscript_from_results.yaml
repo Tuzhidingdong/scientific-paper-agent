@@ -1,229 +1,241 @@
-workflow_id: manuscript_project
-name: Iterative Manuscript Project Workflow
-version: 0.6.0
+workflow_id: scientific_manuscript_writing
+name: Task-Driven Scientific Manuscript Writing
+version: 0.7.0
 purpose: >-
-  Maintain a long-lived, evidence-grounded manuscript project that supports
-  incremental data intake, partial analysis, partial drafting, repeated revision,
-  evidence replacement, independent review and journal-specific preparation.
+  Retrieve and verify scholarly literature and write or revise rigorous scientific
+  manuscripts from research already completed by the author. Support bounded,
+  repeatable tasks from any manuscript location; preserve project state and avoid
+  forcing a one-shot intake-to-paper pipeline.
 scope:
-  autonomous_experiment_design: false
-  autonomous_experiment_execution: false
-  autonomous_dft_md_execution: false
-  autonomous_model_training: false
-  analyse_supplied_results: true
-  literature_research: true
-  manuscript_writing: true
+  read_and_interpret_author_supplied_results: true
+  active_scholarly_literature_research: true
+  manuscript_writing_and_revision: true
+  author_supplied_figures_only: true
+  place_number_caption_and_cross_reference_figures: true
+  execute_new_experiments: false
+  execute_new_dft_md_or_other_scientific_calculations: false
+  train_or_fine_tune_models: false
+  autonomous_broad_data_analysis: false
+  generate_plot_or_figure_content: false
+  edit_or_compose_figure_images: false
+  automatic_submission: false
 project_model:
   lifecycle: long_lived_until_author_closes
   durable_state_required: true
   default_user_interaction: scoped_change_request
   default_execution_mode: incremental
+  task_can_start_at_any_manuscript_location: true
   project_completion_is_not_implied_by_task_completion: true
   full_manuscript_rewrite_requires_explicit_scope: true
   submission_requires_explicit_author_instruction_and_final_approval: true
 roles:
   orchestrator: antigravity
-  data_engineering: opencode_local_execution
-  primary: worker_a_scientific_analyst_writer
-  scientific_review: worker_b_critical_reviewer
-  journal_compliance: worker_c_journal_compliance_editor
+  deterministic_local_operations: opencode_local_execution
+  primary_writer_and_literature_researcher: worker_a
+  independent_scientific_reviewer: worker_b
+  journal_compliance: worker_c_optional
   deterministic_checks: python_validators
 execution_policy:
-  default_parallel_workers: 2
-  maximum_parallel_workers: 3
-  worker_a_owns_manuscript_writes: true
-  workers_b_c_write_reports_only: true
-  pass_file_references_not_chat_histories: true
-  immutable_original_inputs: true
-  append_only_data_decisions: true
+  default_parallel_workers: 1
+  maximum_parallel_workers: 2
+  worker_a_owns_all_manuscript_content_writes: true
+  workers_b_c_are_report_only: true
+  worker_b_invocation: author_requested_or_high_risk_tasks_only
+  auto_invoke_worker_b: false
+  worker_b_model_identity_must_be_reported_when_runtime_exposes_it: true
+  prefer_distinct_model_family_or_provider_for_worker_b_when_available: true
+  if_distinct_model_cannot_be_confirmed_report_independence_not_confirmed: true
+  never_use_model_majority_vote_as_scientific_authority: true
+  no_silent_worker_start: true
+  disclose_role_model_and_scope_before_non_obvious_worker_start: true
+  use_existing_worker_manager_only: true
+  immutable_author_supplied_inputs: true
   append_only_change_request_events: true
+  append_only_literature_and_reference_audit_records: true
   append_only_dependency_events: true
-  filesystem_handoff_protocol: true
-  handoff_packets_reference_files_not_inline_contents: true
+  pass_file_references_not_chat_histories: true
   no_chat_history_transfer: true
   no_bridge_level_polling_or_acknowledgement_round_trips: true
   default_deterministic_route_before_model_route: true
-  deterministic_ingestion_before_llm_interpretation: true
-  prefer_existing_tools_before_new_parsers: true
-  model_calls_for_inventory_and_hashing: false
-  model_calls_for_handoff_and_result_validation: false
-  route_deterministic_work_to_opencode_before_model_workers: true
-  optional_tools_installed_automatically: false
+  model_calls_for_inventory_hashing_schema_checks_and_doi_comparison: false
   default_recompute_scope: affected_dependencies_only
   rewrite_unrequested_sections: false
-  auto_invoke_worker_b: false
+  blueprint_gate_policy: task_scoped
+  template_scope_default: task_minimum
+  template_scope_values: [figure_caption_only, selected_sections_only, full_manuscript, artifact_specific, task_minimum]
+  full_manuscript_template_requires_explicit_full_manuscript_request: true
+  require_blueprint_for_new_full_manuscript_or_major_story_restructure: true
+  allow_bounded_figure_section_and_paragraph_tasks_without_global_blueprint: true
   auto_invoke_worker_c: false
   auto_prepare_submission: false
-  require_author_approved_blueprint_for_writing: true
-  blueprint_decisions_are_author_only: true
+  auto_invoke_worker_c: false
 change_request_types:
   - project_initialization
   - register_new_material
-  - data_triage
-  - data_analysis
-  - data_comparison
   - draft_section
   - revise_section
-  - replace_evidence
-  - update_figure_table
-  - update_claims
   - integrate_changes
-  - manuscript_blueprint
+  - literature_research
+  - reference_audit
+  - restructure_manuscript
+  - argument_review
   - scientific_review
+  - format_manuscript
   - journal_compliance
-  - submission_preparation
   - full_project_review
   - other
+task_modes:
+  - DRAFT
+  - REVISE
+  - INTEGRATE
+  - RESTRUCTURE
+  - LITERATURE_RESEARCH
+  - REVIEW
+  - FORMAT
 entry:
   - id: resume_project_state
     role: antigravity
-    action: read_manifest_latest_snapshot_request_events_registry_and_graph_status
-    inputs: [project.yaml, state/snapshots/, tasks/change_requests/, data/registry/, state/dependencies/]
-    outputs: [current_project_context, relevant_dependency_subgraph]
-    gate: project_state_known_or_new_project_initialised
+    action: read_project_manifest_latest_snapshot_change_requests_and_relevant_dependency_subgraph
+    outputs: [current_project_context, current_manuscript_version, task_relevant_dependencies]
+    gate: current_project_or_initialisation_context_is_known
   - id: classify_user_request
     role: antigravity
-    action: create_scoped_change_request_with_snapshot
-    command: smaf-change create
-    inputs: [user_request, current_project_context, manuscript_version, exact_scope]
-    outputs: [state/snapshots/, tasks/change_requests/records/]
-    schema: schemas/change_request.schema.json
-    gate: task_scope_and_base_version_recorded
-  - id: register_new_material_if_any
+    action: map_natural_language_request_to_one_or_more_task_modes_and_create_scoped_change_request
+    command: smaf-change_create
+    inputs: [user_request, target_figure_section_claim_or_document, requested_output_artifact, template_scope, base_version, explicit_scope]
+    outputs: [change_request_record, base_snapshot, selected_template_scope]
+    gate: scope_base_version_and_template_scope_recorded
+  - id: select_scoped_template
+    role: antigravity
+    action: load_only_the_template_components_allowed_by_change_request_execution_policy_template_scope
+    condition: a_task_needs_a_template_or_format_profile
+    outputs: [task_scoped_template_requirements]
+    gate: full_manuscript_scaffold_is_loaded_only_for_explicit_full_manuscript_tasks
+  - id: load_relevant_author_materials
     role: opencode
-    action: preserve_and_register_new_source_files_only
-    command: smaf-register-data
-    condition: new_files_or_directories_supplied
-    inputs: [incoming_material, docs/data_governance.md, schemas/data_artifact.schema.json]
-    outputs: [data/original_received/, data/registry/artifacts/, data/registry/events/]
-    gate: source_hashes_and_originals_preserved
-  - id: deterministic_inventory_and_content_extraction
-    role: opencode
-    action: inventory_formats_and_extract_supported_content_without_modifying_originals
-    command: smaf-inventory
-    inputs: [data/original_received/, integrations/tool_registry.json, integrations/format_registry.json]
-    outputs: [data/inventory/, data/derived/extractions/, data/derived/previews/]
-    gate: every_received_file_is_inventoried_and_unsupported_or_ambiguous_items_are_listed
+    action: read_only_inventory_or_extract_only_files_needed_by_the_current_task
+    condition: new_material_arrives_or_current_task_requires_material_content_not_already_extracted
+    inputs: [change_request_scope, selected_template_scope, author_supplied_files, integrations/tool_registry.json, integrations/format_registry.json]
+    outputs: [material_references, extracted_text_or_metadata, source_hashes]
+    gate: originals_remain_unchanged_and_unsupported_inputs_are_reported
+  - id: literature_discovery
+    role: worker_a
+    action: retrieve_scholarly_sources_for_new_unverified_or_freshness_sensitive_claims
+    condition: requested_argument_needs_background_comparison_mechanism_novelty_or_missing_literature_evidence
+    providers: [Tavily_Search, Tavily_Extract, Crossref, OpenAlex, publisher_or_repository_records]
+    outputs: [literature/searches/, candidate_reference_records]
+    gate: discovery_results_are_candidates_and_not_marked_claim_verified
+  - id: verify_reference_metadata_and_source_content
+    role: worker_a_and_deterministic_validators
+    action: verify_bibliographic_identity_publication_status_and_exact_source_support
+    condition: a_new_reference_will_be_cited_or_an_existing_material_claim_is_unverified_or_conflicted
+    outputs: [literature/references/, evidence/, claim_reference_links/]
+    gate: metadata_verification_and_claim_support_are_separate_and_access_level_is_recorded
   - id: propose_manuscript_blueprint
     role: worker_a_and_antigravity
-    action: map_assets_methods_evidence_claims_and_propose_story_outline_and_figure_allocation
-    condition: new_manuscript_or_no_current_approved_blueprint_or_author_requests_story_change
+    action: produce_source_linked_whole_manuscript_argument_plan_without_drafting_prose
+    condition: change_request.execution_policy.blueprint_policy_equals_required
     task_type: manuscript_blueprint
-    inputs: [data/registry/, data/inventory/, data/derived/extractions/, data/derived/previews/, existing_analysis/, existing_manuscript/]
     outputs: [plans/blueprints/proposals/, plans/blueprints/records/]
-    gate: all_registered_artifacts_assigned_or_explicitly_unassigned_and_unknowns_are_visible
-    constraints:
-      - do_not_write_manuscript_prose
-      - do_not_claim_novelty_without_literature_verification
-      - do_not_infer_unrecorded_methods_or_dataset_splits
-      - link_each_figure_plan_to_source_artifacts_or_mark_it_unresolved
+    gate: evidence_gaps_and_unresolved_materials_are_visible
   - id: author_blueprint_decision
     role: author
-    action: approve_or_request_changes_to_the_latest_blueprint
-    commands: ["smaf-blueprint approve", "smaf-blueprint request-changes"]
-    condition: latest_blueprint_status_is_pending_author_approval
-    gate: writing_allowed_only_after_explicit_author_approval
-  - id: map_or_update_dependencies
-    role: antigravity_and_worker_a
-    action: register_scientifically_valid_dependency_nodes_and_edges
-    commands: [smaf-dependency_add-node, smaf-dependency_add-edge]
-    condition: new_analysis_or_evidence_relationships_or_changed_upstream_inputs
-    inputs: [change_request_scope, artifact_ids, analysis_ids, evidence_ids, claim_ids, figure_table_ids, manuscript_locations]
-    outputs: [state/dependencies/nodes/, state/dependencies/edges/]
-    gate: edges_reflect_real_use_or_support_relationships_and_graph_is_acyclic
-  - id: calculate_dependency_impact
-    role: opencode
-    action: mark_only_registered_downstream_dependants_stale
-    command: smaf-impact
-    condition: an_existing_upstream_input_or_result_has_changed
-    inputs: [changed_node_id, reason, change_request_id]
-    outputs: [state/dependencies/events/]
-    gate: only_reachable_downstream_nodes_marked_stale
-  - id: prepare_runtime_handoff
-    role: antigravity
-    action: create_one_compact_task_contract_with_file_references
-    command: smaf-bridge prepare
-    condition: work_is_delegated_to_opencode_or_a_model_worker
-    outputs: [tasks/handoffs/requests/]
-    gate: correct_execution_lane_selected_and_only_relevant_context_included
-  - id: execute_requested_scope
+    action: approve_or_request_changes_to_latest_blueprint
+    condition: change_request.execution_policy.blueprint_policy_equals_required_and_latest_blueprint_is_pending
+    commands: [smaf-blueprint_approve, smaf-blueprint_request-changes]
+    gate: explicit_author_approval_required_before_full_scope_writing
+  - id: execute_requested_manuscript_task
     role: worker_a
-    action: perform_only_requested_analysis_writing_or_integration
-    input_contract: tasks/handoffs/requests/
-    inputs: [current_registered_artifacts, current_analysis, evidence/, manuscript/, relevant_dependency_subgraph]
-    outputs: [analysis/, results/, evidence/, figures/, tables/, manuscript/]
-    gate: outputs_trace_to_current_inputs_and_request_and_latest_blueprint_is_approved_for_writing_tasks
-  - id: refresh_dependency_status
-    role: antigravity_and_opencode
-    action: mark_recomputed_outputs_current_and_record_reason
-    command: smaf-dependency mark-current
-    condition: stale_output_was_recomputed_or_revised_and_checked
-    outputs: [state/dependencies/events/]
-    gate: no_node_marked_current_without_refresh_and_verification
-  - id: apply_core_academic_baseline
-    role: worker_a_and_deterministic_validators
-    action: check_affected_rules_and_required_global_consistency
-    inputs: [docs/academic_baseline.md, templates/academic_baseline_checklist.yaml, affected_project_artifacts]
-    outputs: [audits/academic_baseline/]
-    gate: no_unresolved_universal_failure_in_changed_scope
-  - id: independent_scientific_review
+    action: write_or_revise_only_the_requested_manuscript_scope
+    inputs: [change_request, current_manuscript_version, relevant_materials, verified_literature, evidence_registry, claim_registry, dependency_subgraph]
+    outputs: [manuscript_patch_or_new_version, updated_claims_and_evidence_links, change_summary]
+    constraints:
+      - do_not_invent_results_methods_parameters_statistics_or_citations
+      - do_not_write_figure_content_or_modify_figure_images
+      - do_not_rewrite_unrequested_sections
+      - mark_unknown_or_conflicting_information_instead_of_guessing
+      - preserve_claim_strength_and_study_limitations
+    gate: all_material_new_claims_have_traceable_author_or_literature_evidence_or_explicit_open_status
+  - id: academic_style_editing
+    role: worker_a
+    action: audit_and_selectively_edit_only_new_or_materially_revised_manuscript_prose_for_clarity_flow_and_author_voice
+    condition: current_change_request_includes_prose_drafting_or_material_revision
+    mode: in_session_within_existing_worker_a_task
+    policy_reference: .agents/skills/manuscript-writing/SKILL.md#academic-style-editing-for-requested-prose
+    inputs: [requested_manuscript_passages, supplied_author_writing_samples, target_venue_or_document_type, evidence_records, claim_ledger, citation_records]
+    outputs: [manuscript_patch_or_revision, concise_style_change_note]
+    constraints:
+      - no_additional_worker_session_or_bridge_handoff
+      - no_changes_outside_the_active_change_request_scope
+      - preserve_all_scientific_and_bibliographic_invariants
+      - do_not_remove_verified_citations
+      - do_not_invent_evidence_or_strengthen_claims
+      - unresolved_claim_evidence_mismatch_requires_author_input
+      - skip_data_only_formatting_only_and_verbatim_preservation_tasks
+      - figure_caption_prose_is_in_scope_but_figure_image_content_is_not
+    gate: style_pass_completed_or_skipped_with_reason_and_protected_invariants_rechecked
+  - id: independent_second_model_review
     role: worker_b
-    action: review_requested_full_or_delta_scope
-    condition: explicitly_requested_or_named_project_milestone
-    inputs: [exact_manuscript_version, relevant_evidence, data_decisions, claim_ledger]
+    action: independently_review_pinned_manuscript_version_and_relevant_primary_evidence_without_editing
+    condition: author_requested_or_high_risk_policy_triggered
     outputs: [reviews/scientific_review/]
-    gate: findings_refer_to_exact_versions_and_scope
-  - id: journal_compliance
-    role: worker_c
-    action: audit_current_official_journal_rules_and_package
-    condition: explicitly_requested_and_target_journal_selected
-    inputs: [exact_manuscript_version, submission/, publisher_guides/]
-    outputs: [audits/journal_compliance/]
-    gate: applicable_journal_requirements_verified
-  - id: collect_runtime_result
-    role: antigravity
-    action: verify_worker_result_correlation_output_hashes_and_role_permissions
-    command: smaf-bridge collect
-    outputs: [tasks/handoffs/results/]
-    gate: output_files_verified_before_integration
+    gate: model_independence_status_and_all_unresolved_findings_are_reported
+  - id: build_standalone_figure_docx
+    role: opencode
+    action: create_a_fresh_docx_from_only_the_requested_original_image_and_caption
+    condition: change_request.execution_policy.template_scope_equals_figure_caption_only_and_a_new_word_file_was_requested
+    command: smaf-figure-docx
+    inputs: [requested_original_image, final_caption_text, figure_number, selected_figure_caption_format_profile]
+    outputs: [standalone_figure_docx/]
+    gate: exactly_one_original_image_and_one_justified_caption_and_no_other_body_content
+  - id: deterministic_manuscript_and_docx_checks
+    role: opencode
+    action: validate_changed_scope_and_generate_or_update_docx_with_selected_format_profile
+    condition: manuscript_content_was_changed_or_non_standalone_docx_formatting_was_requested
+    commands: [smaf-literature-search, smaf-literature-extract, smaf-reference-verify, smaf-claim-reference-link, smaf-docx-build, smaf-docx-template, smaf-docx-qc, smaf-insert-figure]
+    outputs: [audits/, manuscript_docx/]
+    gate: known_blockers_are_not_reported_as_pass_and_author_figure_bytes_are_preserved
+  - id: verify_deliverable_scope
+    role: antigravity_and_opencode
+    action: check_generated_artifact_against_requested_output_scope_and_regenerate_with_the_scoped_builder_if_unrequested_template_content_is_present
+    condition: a_deliverable_was_generated
+    outputs: [scope_validation_result]
+    gate: no_unrequested_template_sections_or_content_are_present
+  - id: impact_and_version_update
+    role: antigravity_and_opencode
+    action: mark_only_real_downstream_dependants_stale_and_record_integrated_version
+    condition: a_claim_result_reference_figure_caption_or_manuscript_passage_changed
+    outputs: [state/dependencies/events/, state/snapshots/, manuscript_versions/]
+    gate: stale_dependants_are_visible_and_unaffected_content_is_preserved
   - id: record_task_result
     role: antigravity
-    action: append_result_and_transition_change_request
-    command: smaf-change transition
+    action: append_change_request_result_and_return_requested_deliverable
+    command: smaf-change_transition
     outputs: [tasks/change_requests/events/]
-    gate: changed_outputs_stale_dependants_open_items_and_task_status_recorded
-  - id: capture_followup_snapshot
-    role: antigravity
-    action: create_metadata_snapshot_after_task_integration
-    command: smaf-change snapshot
-    outputs: [state/snapshots/]
-    gate: project_version_and_current_artifact_references_captured
+    gate: report_changed_scope_checks_open_items_and_author_decisions
 invariants:
+  author_supplied_files_are_immutable: true
   original_as_received_files_are_immutable: true
-  all_user_supplied_files_are_registered: true
-  derived_artifacts_record_parent_ids_and_processing_provenance: true
-  excluded_or_unused_data_are_retained: true
   exclusion_requires_author_or_approved_rule: true
-  quality_analysis_eligibility_and_manuscript_use_are_separate: true
-  every_task_has_a_scope_and_base_version: true
-  partial_edits_preserve_unrequested_content: true
-  stale_dependants_are_never_silently_presented_as_current: true
-  graph_cycle_is_rejected: true
-  dependency_edges_are_explicit_not_inferred_from_filenames: true
-  every_registered_artifact_is_accounted_for_in_the_blueprint: true
-  manuscript_writing_requires_latest_author_approved_blueprint: true
-  blueprint_proposals_and_author_decisions_are_append_only: true
-  academic_baseline_is_journal_independent: true
-  worker_c_does_not_assess_ai_use_or_disclosure: true
+  important_scientific_claims_trace_to_author_evidence_or_verified_literature: true
+  literature_metadata_match_is_not_claim_support_verification: true
+  a_search_snippet_or_abstract_is_not_fulltext_verification: true
+  no_unverified_reference_is_silently_marked_verified: true
+  no_unknown_method_or_result_is_filled_by_model_guessing: true
+  all_figures_are_author_supplied_and_image_content_is_unchanged: true
+  task_scope_controls_the_work_scope: true
+  local_tasks_do_not_require_global_blueprint_approval: true
+  full_scope_or_major_restructure_requires_author_approved_blueprint: true
+  worker_b_and_worker_c_never_edit_manuscript_content: true
+  worker_b_does_not_use_model_consensus_as_truth: true
+  docx_generation_uses_a_named_format_profile: true
+  original_manuscript_is_never_overwritten_by_default: true
+  stale_dependants_are_not_silently_presented_as_current: true
   no_external_submission_without_explicit_human_approval: true
 stop_conditions:
-  - INSUFFICIENT_EVIDENCE
-  - UNSUPPORTED_FORMAT
-  - AMBIGUOUS_FORMAT
-  - CORRUPT_INPUT
-  - INSUFFICIENT_METADATA
+  - INSUFFICIENT_EVIDENCE_FOR_MATERIAL_CLAIM
+  - FABRICATED_OR_MATERIALLY_MISMATCHED_REFERENCE
   - AUTHOR_DECISION_REQUIRED
-  - unresolved_universal_academic_baseline_failure
-  - unverified_or_conflicting_official_journal_rules
-  - missing_dependency_relationship_for_impact_assessment
-  - missing_or_unapproved_manuscript_blueprint
+  - CONFLICTED_BIBLIOGRAPHIC_OR_SOURCE_RECORD
+  - DOCX_FORMAT_OR_QC_FAILURE
+  - MISSING_OR_UNAPPROVED_BLUEPRINT_WHEN_POLICY_REQUIRES_ONE

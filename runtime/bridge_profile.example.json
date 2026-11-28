@@ -22,7 +22,9 @@
     "model_targets": {
       "scientific_analysis_and_writing": "worker_a",
       "independent_scientific_review": "worker_b",
-      "journal_compliance": "worker_c"
+      "journal_compliance": "worker_c",
+      "manuscript_writing": "worker_a",
+      "journal_format_profile": "deterministic_format_profile"
     },
     "model_manager": "existing_worker_manager",
     "create_parallel_scheduler": false,
@@ -75,5 +77,18 @@
     "worker_c_can_write_manuscript_content": false,
     "worker_b_only_reports": true,
     "worker_c_only_reports": true
+  },
+  "independent_review_policy": {
+    "enabled_by_default": false,
+    "invocation": "author_requested_or_high_risk_task_only",
+    "review_only": true,
+    "writer_role": "worker_a",
+    "reviewer_role": "worker_b",
+    "distinct_model_identity_required_when_host_configured": true,
+    "different_provider_preferred": true,
+    "identity_unavailable_status": "independence_not_confirmed",
+    "model_majority_vote_is_authority": false,
+    "report_model_identity_only_when_runtime_exposes_it": true,
+    "no_silent_worker_start": true
   }
 }

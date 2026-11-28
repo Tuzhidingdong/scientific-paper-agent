@@ -16,7 +16,8 @@ TASK_TYPES = {
     "data_analysis", "data_comparison", "draft_section", "revise_section",
     "replace_evidence", "update_figure_table", "update_claims",
     "integrate_changes", "manuscript_blueprint", "scientific_review", "journal_compliance",
-    "submission_preparation", "full_project_review", "other",
+    "submission_preparation", "full_project_review", "literature_research",
+    "reference_audit", "restructure_manuscript", "format_manuscript", "argument_review", "other",
 }
 REQUEST_STATUSES = {
     "pending", "in_progress", "blocked", "completed",
@@ -129,6 +130,19 @@ class ProjectState:
                 digest.update(_sha256(path).encode("ascii"))
         return {**counts, "sha256": digest.hexdigest()}
 
+    def _literature_registry_fingerprint(self) -> dict[str, Any]:
+        root = self.project_root / "literature"
+        counts: dict[str, int] = {}
+        digest = hashlib.sha256()
+        for label in ("searches", "references", "claim_links"):
+            folder = root / label
+            files = sorted(folder.glob("*.json")) if folder.is_dir() else []
+            counts[label] = len(files)
+            for path in files:
+                digest.update(path.name.encode("utf-8"))
+                digest.update(_sha256(path).encode("ascii"))
+        return {**counts, "sha256": digest.hexdigest()}
+
     def create_snapshot(
         self,
         *,
@@ -176,10 +190,11 @@ class ProjectState:
             "change_request_count_before_snapshot": request_count,
             "dependency_graph": self._dependency_fingerprint(),
             "data_registry": self._data_registry_fingerprint(),
+            "literature_registry": self._literature_registry_fingerprint(),
             "note": note,
             "snapshot_scope": (
                 "manifest hash, explicitly supplied manuscript-file hashes, registered artifact IDs, "
-                "data-registry fingerprint and dependency-log fingerprint"
+                "data-registry, literature-registry and dependency-log fingerprints"
             ),
         }
         _write_json_new(self.snapshots_root / f"{snapshot['snapshot_id']}.json", snapshot)
@@ -201,6 +216,9 @@ class ProjectState:
         prepare_submission: bool = False,
         run_worker_b: bool = False,
         run_worker_c: bool = False,
+        blueprint_policy: str = "auto",
+        template_scope: str = "task_minimum",
+        selected_source_asset: str | Path | None = None,
         request_id: str | None = None,
     ) -> dict[str, Any]:
         if not user_request or not user_request.strip():
@@ -213,6 +231,36 @@ class ProjectState:
             raise ValueError("full_requested_scope requires explicit_full_scope=true")
         if prepare_submission and task_type != "submission_preparation":
             raise ValueError("prepare_submission is allowed only for submission_preparation tasks")
+        if blueprint_policy not in {"auto", "required", "not_required"}:
+            raise ValueError("blueprint_policy must be auto, required or not_required")
+        allowed_template_scopes = {
+            "figure_caption_only", "selected_sections_only", "full_manuscript",
+            "artifact_specific", "task_minimum",
+        }
+        if template_scope not in allowed_template_scopes:
+            raise ValueError(
+                "template_scope must be one of: " + ", ".join(sorted(allowed_template_scopes))
+            )
+        if blueprint_policy == "auto":
+            # A bounded Figure/section task can start independently. Require an
+            # author-approved global plan for substantial story restructuring or
+            # an explicitly full-scope first draft. Existing projects can revise
+            # locally without repeating whole-paper approval.
+            blueprint_policy = (
+                "required" if task_type == "restructure_manuscript"
+                or (task_type in {"draft_section", "integrate_changes"} and explicit_full_scope)
+                else "not_required"
+            )
+
+        selected_asset_record = None
+        if selected_source_asset is not None:
+            asset_path = _safe_project_file(self.project_root, selected_source_asset)
+            selected_asset_record = {
+                "relative_path": asset_path.relative_to(self.project_root).as_posix(),
+                "file_name": asset_path.name,
+                "size_bytes": asset_path.stat().st_size,
+                "sha256": _sha256(asset_path),
+            }
 
         request_id = request_id or _new_id("CR")
         _validate_id(request_id, "CR-")
@@ -228,6 +276,7 @@ class ProjectState:
         supplied_scope = scope or {}
         normalized_scope = {
             "artifact_ids": list(supplied_scope.get("artifact_ids", [])),
+            "selected_source_asset": selected_asset_record,
             "analysis_ids": list(supplied_scope.get("analysis_ids", [])),
             "claim_ids": list(supplied_scope.get("claim_ids", [])),
             "figure_table_ids": list(supplied_scope.get("figure_table_ids", [])),
@@ -249,6 +298,8 @@ class ProjectState:
                 "prepare_submission": bool(prepare_submission),
                 "run_worker_b": bool(run_worker_b),
                 "run_worker_c": bool(run_worker_c),
+                "blueprint_policy": blueprint_policy,
+                "template_scope": template_scope,
             },
             "expected_outputs": list(expected_outputs),
             "constraints": list(constraints),
@@ -357,6 +408,10 @@ def main() -> int:
     create.add_argument("--task-type", choices=sorted(TASK_TYPES), default="other")
     create.add_argument("--manuscript-version")
     create.add_argument("--manuscript-file", action="append", default=[])
+    create.add_argument(
+        "--source-asset",
+        help="Exact project-relative source asset selected for this task; its path, size and SHA-256 are pinned.",
+    )
     create.add_argument("--artifact-id", action="append", default=[])
     create.add_argument("--analysis-id", action="append", default=[])
     create.add_argument("--claim-id", action="append", default=[])
@@ -370,6 +425,16 @@ def main() -> int:
     create.add_argument("--prepare-submission", action="store_true")
     create.add_argument("--run-worker-b", action="store_true")
     create.add_argument("--run-worker-c", action="store_true")
+    create.add_argument("--blueprint-policy", choices=["auto", "required", "not_required"], default="auto")
+    create.add_argument(
+        "--template-scope",
+        choices=[
+            "figure_caption_only", "selected_sections_only", "full_manuscript",
+            "artifact_specific", "task_minimum",
+        ],
+        default="task_minimum",
+        help="Load only the template scope needed for this task; full_manuscript is opt-in.",
+    )
     create.add_argument("--request-id")
 
     show = sub.add_parser("show", help="Show a request and its reconstructed event history.")
@@ -420,6 +485,9 @@ def main() -> int:
             prepare_submission=args.prepare_submission,
             run_worker_b=args.run_worker_b,
             run_worker_c=args.run_worker_c,
+            blueprint_policy=args.blueprint_policy,
+            template_scope=args.template_scope,
+            selected_source_asset=args.source_asset,
             request_id=args.request_id,
         )
     elif args.command == "show":

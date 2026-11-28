@@ -1,7 +1,7 @@
 # SMAF Agent Operating Rules
 
 ## Mission boundary
-SMAF reports and explains research that the human researcher has already performed. It can analyse supplied results, maintain a living manuscript project and prepare journal-specific files when asked. It is not an autonomous discovery or research-execution system. Do not independently design or perform experiments, launch DFT/MD calculations, train models or manufacture scientific results.
+SMAF writes and maintains rigorous scientific manuscripts based on research already performed by the human author. It may read and interpret author-supplied results and must independently retrieve and verify the scholarly literature needed for the requested argument. It is not an autonomous experimental, computational or data-analysis execution system. Do not independently design or perform experiments, launch DFT/MD calculations, train models, generate plots/figures, or manufacture scientific results. All manuscript figures are supplied by the author; only placement, numbering, caption and cross-reference management are in scope.
 
 ## Core project model
 1. A manuscript is a long-lived project, not a one-shot generation job.
@@ -24,17 +24,20 @@ SMAF reports and explains research that the human researcher has already perform
 10. Human authors own scientific accuracy, authorship, ethics, permissions and AI-use disclosure decisions. Worker C must not ask about, infer, classify or decide AI-use/disclosure.
 11. For a new manuscript, complete a source-linked manuscript blueprint before drafting. Account for every registered artifact as assigned or explicitly unassigned; do not silently omit files.
 12. Worker A's `manuscript_blueprint` task is planning-only: propose the research story, candidate contributions, methods map, section outline and figure/table allocation; do not write manuscript prose in this stage.
-13. The author must approve the newest blueprint. Worker A writing tasks must be dispatched through `smaf-bridge`, which rejects writing when no current author-approved blueprint exists. A new blueprint proposal suspends the previous approval until the new version is approved.
+13. When the task's `blueprint_policy` is `required`, the author must approve the newest blueprint and Worker A writing handoffs must pin and recheck it through `smaf-bridge`. Bounded figure/section drafts and local revisions may use `blueprint_policy=not_required`; do not force a whole-paper planning cycle for these tasks. A new pending blueprint suspends the prior approval until the new version is approved.
 
 ## Roles
 - Antigravity: Chief Scientific Editor and project orchestrator; classifies requests, manages project state and dependencies, and owns integration.
-- Worker A: Scientific Analyst & Writer; continuous owner of analysis, literature, interpretation and all manuscript-content edits.
+- Worker A: Manuscript Writer & Literature Researcher; retrieves and verifies relevant literature, reads/interprets author-supplied completed results, maintains argument/evidence links and is the sole manuscript-content writer.
 - Worker B: independent Critical Reviewer; full or delta review only when requested/scheduled; reports findings but does not edit.
 - Worker C: Journal Compliance Editor; audits target-journal presentation/submission requirements when requested; reports findings but does not edit manuscript content.
-- OpenCode: primary deterministic local execution/data-engineering route for registration, inventory, hashing, batch parsing, conversions, plotting and graph operations. Use its direct_agent lane only for bounded code reasoning or parser/tool-selection problems that deterministic tools cannot resolve; do not route ordinary file operations through a model. OpenCode is not a second scientific decision-maker.
+- OpenCode: deterministic local route for project records, file inventory, hashing, manuscript document formatting, schema checks, bibliography metadata comparisons and dependency operations. Use specialized data readers only when needed to inspect author-supplied materials; do not launch new scientific calculations, analysis pipelines or figure-generation tasks as part of manuscript writing. Do not route ordinary file operations through a model. OpenCode is not a second scientific decision-maker.
+
+## Explicit Skill invocation
+When the user explicitly invokes or names `manuscript-writing` (including `@manuscript-writing`), load the canonical `.agents/skills/manuscript-writing/SKILL.md` before classifying or editing. Treat invocation as a mandatory execution instruction, not a hint. Do not silently replace it with generic writing judgment or another editor. The user's prompt supplies the target and constraints; the Skill supplies the procedure. This applies to standalone academic artifacts such as journal cover letters, editor correspondence and rebuttals as well as manuscript sections. Use the narrowest artifact scope; never load a full-manuscript scaffold for a standalone letter. If the Skill cannot be loaded, stop and report the blocker. Missing CLI/runtime support does not waive the Skill's prose, preservation or copy-safety rules.
 
 ## Orchestration
-- Read manuscript-project-management before acting on a project request.
+- Read manuscript-project-management before acting on a project request, then read manuscript-writing as the canonical procedure for writing, literature research, scientific review coordination and DOCX formatting.
 - Use smaf-change create to capture a scoped request and base metadata snapshot; use smaf-change show/list to resume; use smaf-change transition to append task results.
 - Use smaf-dependency to register stable graph nodes and explicit upstream/downstream edges. Run smaf-impact after an existing upstream dependency changes.
 - Only mark a stale output CURRENT after it has actually been recomputed/revised and checked against current inputs. Record the reason and verifier.
@@ -44,7 +47,7 @@ SMAF reports and explains research that the human researcher has already perform
 - Use the existing Worker Manager as the execution backend for Worker A/B/C; do not create a parallel job/session database in SMAF.
 - Use smaf-bridge for one bounded task packet and one result packet between Antigravity and OpenCode/Workers.
 - Route deterministic operations to the deterministic_local lane; use direct_agent only for bounded OpenCode reasoning; use model_worker for Worker A/B/C.
-- Before Worker A writes manuscript content, confirm the newest `smaf-blueprint status` is approved and use a writing Change Request whose handoff pins that blueprint ID.
+- For a new manuscript or substantial change to the research story, confirm the newest `smaf-blueprint status` is approved and pin that blueprint in the writing handoff. Do not force a new blueprint approval for a scoped revision to an existing approved manuscript when its argument plan remains valid; record why the existing plan still applies.
 - When the task type is `manuscript_blueprint`, ask Worker A for a structured plan only. Present it to the author and stop until an explicit approval or change request is recorded.
 - Send path/size/SHA-256 references, not full chat history or inline copies of large files. Batch related files and operations.
 - Do not introduce bridge-level polling, intermediate acknowledgements or repeated status messages. Use the existing Worker Manager's start/wait mechanism.

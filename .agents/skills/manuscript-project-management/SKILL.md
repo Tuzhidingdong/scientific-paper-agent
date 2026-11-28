@@ -9,20 +9,19 @@ Use this skill at the start of every interaction that belongs to an existing man
 
 ## 1. Resume the project from durable state
 
-Read the project manifest, latest metadata snapshot, current Change Request event history, data registry and relevant dependency status. Use local commands rather than assuming chat memory is authoritative:
+Start with the project manifest/index and the user's current target. Retrieve only the durable state needed by that task. Do not run every registry/status command as a ritual.
 
-- smaf-change list --project-root <project>
-- smaf-change show --project-root <project> --request-id <CR-ID>
-- smaf-dependency status --project-root <project>
-- smaf-data-status --project-root <project>
+- For a bounded figure/caption task: inspect the target figure references and the relevant open Change Request only. Do not run `smaf-change list`, `smaf-data-status`, or `smaf-dependency status` unless a concrete ambiguity or dependency question requires them.
+- For a bounded section/claim revision: inspect the relevant Change Request, evidence/claim records and only the affected dependency status.
+- For project-wide integration, restructuring or final review: inspect the broader project state required by that scope.
 
-Inspect only the requests, data artifacts, evidence, claims, manuscript sections and dependencies relevant to the user's current request.
+Use local commands rather than assuming chat memory is authoritative. A metadata snapshot is not a backup. Create a new snapshot only when the task actually changes project state that the snapshot is intended to capture; a standalone exported DOCX alone does not require a follow-up project snapshot.
 
 If this is a new project, create its persistent workspace and initialise its registries. Do not require all research data, target journal, author metadata or manuscript sections to be available before the project can begin.
 
 ## 2. Interpret the user's request as a bounded task
 
-Map the user's natural-language request to one or more modes in docs/iterative_project_workflow.md. Create a Change Request record using smaf-change create and schemas/change_request.schema.json.
+Map the user's natural-language request to one or more modes in docs/iterative_project_workflow.md. Then read .agents/skills/manuscript-writing/SKILL.md as the canonical writing procedure. Create a Change Request record using smaf-change create and schemas/change_request.schema.json.
 
 The request must preserve the user's original wording and identify:
 - requested task type;
@@ -31,28 +30,37 @@ The request must preserve the user's original wording and identify:
 - expected outputs and constraints;
 - whether dependent outputs need recomputation;
 - whether Worker B or Worker C was explicitly requested.
+- the requested deliverable scope and `template_scope` (`figure_caption_only`, `selected_sections_only`, `full_manuscript`, `artifact_specific` or `task_minimum`).
+
+Choose the narrowest template scope before loading source materials. A standalone one-figure DOCX uses `figure_caption_only`; a local passage/section uses `selected_sections_only`; `full_manuscript` is reserved for an explicitly full-manuscript request. Record it with `smaf-change create ... --template-scope <value>`. Do not load the full manuscript scaffold merely because the user supplied a file containing one.
 
 When a scope can be safely inferred, proceed with the narrowest sufficient scope. Ask one concise question only when a missing detail prevents safe execution. Never convert a request to revise one paragraph into a full manuscript rewrite.
 
+For a figure number with multiple candidate image files, resolve the source from the current user instruction and active manuscript context. Select one exact source path and record it in the task brief/handoff. Do not create parallel DOCX files for competing candidates. If two candidates remain scientifically plausible and the current context does not resolve them, stop and ask which one the author intends. For a selected in-project source image, pin it in the Change Request with `smaf-change create ... --source-asset <project-relative-image-path>`. The bridge verifies its hash and automatically includes it in the handoff input references. Never substitute a changed source file within the same request.
+
 The command captures a metadata snapshot. Supply --manuscript-file for each relevant in-project file whose exact hash should be captured; do not imply that the snapshot is a full backup.
 
-## 3. Create and approve the manuscript blueprint before writing
+## 3. Use the canonical writing Skill and apply blueprint approval by task scope
 
-For a new manuscript, or when the author asks to change the scientific story or figure allocation, do not start prose drafting immediately.
+After resuming the project and creating the Change Request, read `.agents/skills/manuscript-writing/SKILL.md` before any manuscript-writing, literature-research, review or DOCX task. This Skill owns the writing task modes, evidence and reference rules, author-figure boundary, quality checks and output contract.
 
-1. Complete deterministic intake and content extraction using the scientific-data-ingestion Skill. Preserve every supplied file and register it.
-2. Create a `manuscript_blueprint` Change Request. The planning task must map every registered artifact to a proposed role or explicitly to `unassigned`.
-3. Have Worker A produce a planning-only proposal containing the research question/gap, candidate thesis, evidence-linked potential contributions, methods map, section outline, figure/table plan, open questions and limitations. It must not write manuscript paragraphs.
-4. Record the proposal with `smaf-blueprint propose`. Show the proposal and its artifact/figure assignments to the author.
-5. Record only the author's explicit decision with `smaf-blueprint approve` or `smaf-blueprint request-changes`. A revised proposal is a new immutable version.
-6. Do not dispatch a Worker A writing task until the newest blueprint is approved. `smaf-bridge prepare` enforces this for `draft_section`, `revise_section`, `update_figure_table`, `update_claims` and `integrate_changes` tasks. The approved blueprint ID is pinned in the handoff.
+A whole-manuscript blueprint is required only for:
+- initial full manuscript development; or
+- a substantial author-requested restructuring of the research story, central claims or figure allocation.
 
-A newer pending proposal suspends the prior approval. Narrow edits to an existing manuscript use the currently approved blueprint; changes to the core argument, claims or figure sequence require a revised and reapproved blueprint. If no parser or source evidence establishes an artifact's role, mark it unassigned and ask rather than guessing.
+For those tasks:
+1. Complete the necessary project intake and map supplied materials to a proposed role or explicitly `unassigned`.
+2. Have Worker A prepare a planning-only proposal with research question/gap, provisional thesis, evidence-linked contributions, methods map, section sequence, figure/table allocation, uncertainties and open author questions. No manuscript prose is written in the planning stage.
+3. Store the proposal as an immutable blueprint version and present it to the author.
+4. Proceed with broad drafting/restructuring only after the author's explicit approval of the latest proposal.
 
+A bounded task such as drafting the discussion for Figure 3, revising Figure 4, editing one section, adding a reference or adjusting an abstract does not require a new global blueprint. It uses the existing project argument where relevant and records a task-level plan. If a local edit reveals that the central research story must change, stop broad expansion and request a new author-approved blueprint.
+
+The Change Request records `blueprint_policy`: `required` for full-scope/restructure tasks, `not_required` for bounded tasks. Legacy requests without the field retain the previous fail-closed bridge behaviour. The bridge pins and rechecks the approved blueprint only when the policy is `required`.
 ## 4. Default to incremental work
 
 - Reuse unaffected, current artifacts.
-- Do not repeat unchanged parsing, analysis, literature search, figure generation or review.
+- Do not repeat unchanged material reading, source verification or review. Search again when the requested claim/evidence is new, unverified, conflicting, freshness-sensitive or requires a novelty check. Figure generation is outside SMAF scope.
 - Do not re-run the full workflow because a new file has arrived.
 - Do not create a complete manuscript when the user asked for data analysis only.
 - Do not invoke Worker B or C automatically for every task.

@@ -65,7 +65,34 @@
       "maxLength": 10000
     },
     "scope": {
-      "type": "object"
+      "type": "object",
+      "properties": {
+        "selected_source_asset": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["relative_path", "file_name", "size_bytes", "sha256"],
+              "properties": {
+                "relative_path": { "type": "string", "minLength": 1 },
+                "file_name": { "type": "string", "minLength": 1 },
+                "size_bytes": { "type": "integer", "minimum": 0 },
+                "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+              },
+              "additionalProperties": false
+            }
+          ]
+        }
+      }
+    },
+    "template_scope": {
+      "enum": [
+        "figure_caption_only",
+        "selected_sections_only",
+        "full_manuscript",
+        "artifact_specific",
+        "task_minimum"
+      ]
     },
     "artifact_ids": {
       "type": "array",

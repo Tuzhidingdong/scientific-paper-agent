@@ -49,6 +49,8 @@ A request packet contains:
 - target and execution lane;
 - one objective and a concise brief;
 - task scope and artifact/dependency IDs;
+- the selected `template_scope` (`figure_caption_only`, `selected_sections_only`, `full_manuscript`, `artifact_specific` or `task_minimum`), propagated from the Change Request so a Worker does not broaden the loaded template;
+- an optional `scope.selected_source_asset` containing the exact selected project-relative source path, file name, size and SHA-256. The bridge rechecks the hash before dispatch and adds the asset to `input_files`; a changed source blocks dispatch rather than silently substituting another file;
 - input file references with size and SHA-256;
 - expected outputs, acceptance criteria and constraints;
 - communication and routing policy.

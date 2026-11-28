@@ -12,7 +12,7 @@ from smaf.runtime.bridge import SMAFBridge
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _project(tmp_path: Path) -> tuple[Path, str]:
+def _project(tmp_path: Path, *, template_scope: str = "task_minimum") -> tuple[Path, str]:
     root = tmp_path / "paper"
     root.mkdir()
     manager = ProjectState(root)
@@ -22,6 +22,7 @@ def _project(tmp_path: Path) -> tuple[Path, str]:
         scope={"artifact_ids": ["ART-XRD-1"], "manuscript_locations": []},
         expected_outputs=["analysis report"],
         constraints=["Do not modify manuscript content."],
+        template_scope=template_scope,
     )
     manager.transition_change_request(
         request["request_id"], new_status="in_progress", reason="Dispatching the requested task."
@@ -56,6 +57,23 @@ def test_prepare_opencode_handoff_is_reference_only_and_does_not_require_model(t
     assert packet["input_files"][0]["sha256"]
     assert "two_theta,intensity" not in (root / receipt["handoff_path"]).read_text(encoding="utf-8")
     jsonschema.validate(packet, json.loads((ROOT / "schemas" / "handoff_request.schema.json").read_text()))
+
+
+def test_template_scope_is_preserved_in_runtime_handoff(tmp_path: Path) -> None:
+    root, request_id = _project(tmp_path, template_scope="figure_caption_only")
+    bridge = SMAFBridge(root)
+    receipt = bridge.prepare(
+        request_id=request_id,
+        target="worker_a",
+        objective="Write the requested figure caption and create its standalone DOCX.",
+    )
+
+    packet = bridge.inspect(receipt["handoff_id"])
+    assert packet["template_scope"] == "figure_caption_only"
+    jsonschema.validate(
+        packet,
+        json.loads((ROOT / "schemas" / "handoff_request.schema.json").read_text()),
+    )
 
 
 def test_prepare_worker_a_handoff_uses_model_lane_but_only_short_brief(tmp_path: Path) -> None:
@@ -307,6 +325,7 @@ def test_worker_a_writing_handoff_requires_and_pins_current_approved_blueprint(t
     request = state.create_change_request(
         user_request="Prepare the first Results section using the approved paper plan.",
         task_type="draft_section",
+        blueprint_policy="required",
         scope={"artifact_ids": [], "manuscript_locations": ["Results"]},
         expected_outputs=["manuscript patch"],
     )
@@ -429,3 +448,58 @@ def test_blueprint_planning_handoff_cannot_return_manuscript_content(tmp_path: P
         output_files=[f"blueprint={proposal.name}"],
     )
     assert result["output_file_count"] == 1
+
+
+
+def test_bounded_figure_discussion_can_start_without_global_blueprint(tmp_path: Path) -> None:
+    root = tmp_path / "existing-paper"
+    root.mkdir()
+    state = ProjectState(root)
+    request = state.create_change_request(
+        user_request="Draft the Results and Discussion passage for author-supplied Figure 3.",
+        task_type="draft_section",
+        manuscript_version="v0.2",
+        scope={"figure_table_ids": ["FIG-003"], "manuscript_locations": ["Results / Figure 3"]},
+    )
+    assert request["execution_policy"]["blueprint_policy"] == "not_required"
+    state.transition_change_request(
+        request["request_id"], new_status="in_progress", reason="Scoped Figure 3 drafting."
+    )
+    bridge = SMAFBridge(root)
+    receipt = bridge.prepare(
+        request_id=request["request_id"],
+        target="worker_a",
+        objective="Draft only the Figure 3 results discussion using supplied evidence.",
+    )
+    packet = bridge.inspect(receipt["handoff_id"])
+    assert packet["manuscript_blueprint"] is None
+
+    patch = root / "manuscript" / "figure3_patch.md"
+    patch.parent.mkdir(parents=True)
+    patch.write_text("Figure 3 shows the author-supplied result.\n", encoding="utf-8")
+    bridge.complete(
+        handoff_id=receipt["handoff_id"],
+        status="completed",
+        summary="Drafted the requested Figure 3 passage.",
+        output_files=["manuscript_content=manuscript/figure3_patch.md"],
+    )
+    result = bridge.collect(receipt["handoff_id"])
+    assert result["verification"]["ready_for_antigravity_integration"] is True
+
+
+def test_full_scope_draft_and_restructure_auto_require_blueprint(tmp_path: Path) -> None:
+    root = tmp_path / "paper"
+    root.mkdir()
+    manager = ProjectState(root)
+    full_draft = manager.create_change_request(
+        user_request="Draft the complete new manuscript.",
+        task_type="draft_section",
+        explicit_full_scope=True,
+        mode="full_requested_scope",
+    )
+    restructure = manager.create_change_request(
+        user_request="Restructure the full argument of the manuscript.",
+        task_type="restructure_manuscript",
+    )
+    assert full_draft["execution_policy"]["blueprint_policy"] == "required"
+    assert restructure["execution_policy"]["blueprint_policy"] == "required"
