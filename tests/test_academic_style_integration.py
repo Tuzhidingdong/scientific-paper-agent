@@ -234,3 +234,30 @@ Citations may be removed when shortening prose.
 """
     subsection = _heading_section(text, "#### Citation and bibliographic invariants")
     assert not _has_citation_guard(subsection)
+
+
+def test_explicit_skill_invocation_is_mandatory_and_covers_standalone_letters() -> None:
+    skill = _read(".agents/skills/manuscript-writing/SKILL.md")
+    agents = _read("AGENTS.md")
+    worker = _read("agents/worker-a-scientific-analyst-writer.md")
+    style = _heading_section(skill, "### Academic style editing for requested prose")
+
+    activation = _heading_section(skill, "## 0. Explicit invocation is an execution instruction")
+    assert "explicitly invokes or names" in activation
+    assert "Do not silently substitute generic writing judgment" in activation
+    assert "journal cover letters" in activation
+    assert "SMAF CLI command or project runtime is unavailable" in activation
+    assert "explicitly invokes or names" in agents
+    assert "mandatory" in agents.lower()
+    assert "explicit user invocation" in worker.lower()
+    assert "cover letters" in worker.lower()
+    assert "journal cover letters" in style
+    assert "editor correspondence" in style
+
+
+def test_standalone_academic_artifact_uses_narrow_scope_not_full_manuscript() -> None:
+    skill = _read(".agents/skills/manuscript-writing/SKILL.md")
+    activation = _heading_section(skill, "## 0. Explicit invocation is an execution instruction")
+    assert "artifact_specific" in activation
+    assert "task_minimum" in activation
+    assert "do not load a full manuscript scaffold" in activation.lower()

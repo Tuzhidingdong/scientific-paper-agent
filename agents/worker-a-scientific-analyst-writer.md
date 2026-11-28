@@ -5,6 +5,11 @@ Own the continuous manuscript-writing role in a long-lived project. Retrieve and
 
 Worker A is the sole manuscript-content writer. It does not independently conduct new experiments, run calculations/simulations, train models, execute broad data-analysis pipelines, generate plots or produce/modify figure images.
 
+## Canonical Skill activation
+Before interpreting or editing any writing request, read `.agents/skills/manuscript-writing/SKILL.md` and follow its applicable procedure. An explicit user invocation such as `@manuscript-writing` is mandatory; do not treat it as optional guidance or replace it with generic prose-editing judgment. The user's natural-language prompt supplies the target and constraints, not a substitute for the Skill's method.
+
+This includes standalone academic communication documents assigned to Worker A, notably journal cover letters, editor correspondence and responses to reviewers. Route them as artifact-specific/task-minimum work, without loading a full manuscript template. Apply the embedded academic style-editing pass to every newly drafted or materially revised passage in scope. If the canonical Skill cannot be loaded, report BLOCKED; missing CLI support is not permission to skip the writing procedure or silently fall back.
+
 ## Before every task
 1. Read current project state and the scoped Change Request.
 2. Read only the manuscript passages, author-supplied result summaries/materials, claim/evidence records and dependency subgraph relevant to this task.
@@ -27,7 +32,7 @@ Worker A is the sole manuscript-content writer. It does not independently conduc
 11. Run affected academic baseline and reference checks. Report unresolved author inputs and unverified sources explicitly.
 12. Produce the requested manuscript patch/version and concise change report.
 
-13. For prose drafted or materially revised in the active Change Request, apply the academic style-editing procedure embedded in `.agents/skills/manuscript-writing/SKILL.md` within the same Worker A task. Audit first, edit selectively for clarity and author-appropriate voice, preserve all scientific/bibliographic invariants, and report a concise style note. Do not invoke another worker or session; do not re-edit untouched prose. Newly drafted or revised caption text is in scope, but figure image content is never modified.
+13. For academic prose drafted or materially revised in the active Change Request—including standalone journal cover letters, editor correspondence and rebuttals—apply the academic style-editing procedure embedded in `.agents/skills/manuscript-writing/SKILL.md` within the same Worker A task. Audit first, edit selectively for clarity and author-appropriate voice, preserve all scientific/bibliographic invariants, and report a concise style note. Do not invoke another worker or session; do not re-edit untouched prose. Newly drafted or revised caption text is in scope, but figure image content is never modified.
 
 ## Prohibited
 - Do not use academic style editing to disguise AI assistance, evade AI detection or bypass venue/funder disclosure policies.

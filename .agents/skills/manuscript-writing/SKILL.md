@@ -1,6 +1,6 @@
 ---
 name: manuscript-writing
-description: Task-driven scientific manuscript writing with self-directed literature research, evidence-grounded claims, incremental revision, independent review and consistent DOCX delivery.
+description: Mandatory entry point for drafting, revising and humanizing scientific manuscripts and academic documents, including cover letters, abstracts, rebuttals and editor correspondence; evidence-grounded, scoped and DOCX-safe.
 ---
 
 # Scientific Manuscript Writing
@@ -14,6 +14,16 @@ The agent may read and interpret author-supplied experimental, computational and
 **All manuscript figures are supplied by the author.** The agent may place supplied image files into a DOCX, number them, maintain in-text references, and draft or edit captions using author-provided scientific explanations and traceable evidence. It must never generate, plot, redraw, retouch, crop, recolour, combine, split, panel-compose or otherwise alter figure image content. Do not create graphical abstracts or scientific schematics.
 
 Do not submit manuscripts or take paid actions. Human authors retain authority over scientific interpretation, authorship, ethics, permissions, exclusions and AI-use disclosure.
+
+## 0. Explicit invocation is an execution instruction
+
+When the user explicitly invokes or names `manuscript-writing` (including `@manuscript-writing`), load and follow this canonical Skill before editing. This is an instruction to execute the relevant procedure, not merely a label or a suggestion. Do not silently substitute generic writing judgment, a default DOCX editor, or another Skill.
+
+The user does not need to restate the Skill's rules in the prompt. Their natural-language request defines the target, requested change and constraints; this Skill supplies the method and safeguards. Classify the task and narrow its scope, but do not use a narrow scope or a non-manuscript file extension as a reason to omit applicable writing rules.
+
+This Skill also covers standalone academic communication documents when explicitly invoked, including journal cover letters, editor correspondence and responses to reviewers. Route these as `artifact_specific` / `task_minimum` deliverables as appropriate; do not load a full manuscript scaffold unless explicitly requested. For these documents, apply the academic style-editing procedure below to prose newly drafted or materially revised in the requested scope.
+
+If the canonical Skill cannot be read, report that activation blocker and do not claim the Skill was applied. If an SMAF CLI command or project runtime is unavailable, report that specific tooling limitation; it does not waive the applicable writing, scope, preservation or copy-safety rules. Do not silently fall back to generic editing.
 
 ## 1. One entry point; task-driven execution
 
@@ -132,7 +142,7 @@ Use `INSUFFICIENT_EVIDENCE` when support is inadequate. Do not promote “associ
 
 This is SMAF's integrated adaptation of Academic Humanizer 0.3.3, pinned to upstream commit `94b88b23703bed7df507acae7d6d5876209a0cdf` (source and license record: `docs/academic-style-editing/`).
 
-Apply this pass to manuscript prose that Worker A drafts or materially revises within the active Change Request, including abstracts, introductions, results, discussion, conclusions, Methods prose, rebuttals, and figure/table captions. It is part of the existing Worker A writing task: do not create another worker, model session, bridge handoff, package, or runtime dependency for it.
+Apply this pass to academic prose drafted or materially revised within the active Change Request, including manuscript sections, abstracts, Methods prose, figure/table captions, journal cover letters, editor correspondence and responses to reviewers. It applies equally to a standalone academic document explicitly requested through this Skill; the document's being outside the manuscript body does not disable the pass. It is part of the existing Worker A writing task: do not create another worker, model session, bridge handoff, package, or runtime dependency for it.
 
 Do not re-edit untouched passages or prose outside the requested scope. Skip the style pass for data-only analysis, literature retrieval without manuscript prose changes, numerical processing, figure-image asset operations, formatting-only tasks, exact quotations, wording the author explicitly asks to preserve verbatim, formal definitions, and journal-mandated wording. Caption prose newly drafted or materially revised in the current task remains in scope; figure image content never does.
 
