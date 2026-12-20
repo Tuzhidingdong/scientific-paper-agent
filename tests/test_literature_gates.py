@@ -467,9 +467,9 @@ class LiteratureGateTests(unittest.TestCase):
                 _safe_print({"title": payload[0]["title"]}, file=stream)
                 decoded = json.loads(stream.value)
                 self.assertEqual(decoded["title"], payload[0]["title"])
-                self.assertIn("\\\\u03b1", stream.value)
-                self.assertIn("\\\\u03c6", stream.value)
-                self.assertIn("\\\\u2013", stream.value)
+                self.assertIn("\\u03b1", stream.value)
+                self.assertIn("\\u03c6", stream.value)
+                self.assertIn("\\u2013", stream.value)
 
 if __name__ == "__main__":
     unittest.main()
