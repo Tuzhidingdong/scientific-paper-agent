@@ -115,8 +115,14 @@ def fetch_canonical_record(doi: str, *, client: LiteratureClient | None = None) 
     if not article_number and pages and re.fullmatch(r"[A-Za-z]?\d{5,}", pages):
         article_number, pages = pages, None
     is_retracted, retraction_notice = _is_retracted(crossref, openalex)
-    work_type = str(openalex.get("type") or crossref.get("type") or csl.get("type") or "").lower()
-    is_preprint = work_type in {"preprint", "posted-content"} or "preprint" in work_type
+    openalex_type = str(openalex.get("type") or "").lower()
+    crossref_type = str(crossref.get("type") or "").lower()
+    csl_type = str(csl.get("type") or "").lower()
+    work_type = openalex_type or crossref_type or csl_type
+    is_preprint = any(
+        value in {"preprint", "posted-content"} or "preprint" in value
+        for value in (openalex_type, crossref_type, csl_type)
+    )
     source_payload = {
         "crossref": crossref,
         "csl": csl,
@@ -211,7 +217,7 @@ def render_bibliography(
             rendered.append(f"@article{{{key},\n{fields}\n}}")
             continue
         if style_key == "acs":
-            names = "; ".join(_author_acs(a) for a in authors)
+            names = "; ".join(_author_acs(a).rstrip(".") for a in authors)
             journal = record.get("journal_abbrev") or record.get("journal") or ""
             tail = f"{journal} {record.get('year') or ''}"
             if record.get("volume"):
@@ -223,9 +229,9 @@ def render_bibliography(
                 tail += f", {locator}"
             rendered.append(f"{names}. {record.get('title', '')}. {tail}. https://doi.org/{record.get('doi', '')}")
             continue
-        names = "; ".join(_author_nature(a) for a in authors)
+        names = "; ".join(_author_nature(a).rstrip(".") for a in authors)
         if len(authors) > 6:
-            names = "; ".join(_author_nature(a) for a in authors[:6]) + " et al."
+            names = "; ".join(_author_nature(a).rstrip(".") for a in authors[:6]) + ", et al"
         journal = record.get("journal_abbrev") or record.get("journal") or ""
         tail = f"{journal}"
         if record.get("volume"):

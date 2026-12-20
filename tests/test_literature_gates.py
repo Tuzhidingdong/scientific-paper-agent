@@ -99,7 +99,7 @@ class MockTransport:
                     return {"results": [self.openalex[doi]] if doi in self.openalex else []}
                 return {"results": self.search_items}
             if path.startswith("/sources/"):
-                return {}
+                return dict(SOURCE)
         raise AssertionError("Unexpected mock request: " + url)
 
 
@@ -245,6 +245,17 @@ class LiteratureGateTests(unittest.TestCase):
         by_doi = {row["doi"]: row for row in result}
         self.assertEqual(by_doi["10.1111/classic"]["category"], "classic_foundational")
         self.assertEqual(by_doi["10.1111/recent"]["category"], "high_impact_recent")
+
+    def test_selector_hydrates_compact_source_metadata(self):
+        compact = dict(
+            OPENALEX,
+            primary_location={"source": {"id": SOURCE["id"], "display_name": SOURCE["display_name"]}},
+        )
+        self.transport.search_items = [compact]
+        result = select_references("general topic", top_k=5, client=self.client)
+        self.assertEqual(len(result), 1)
+        self.assertTrue(result[0]["is_core"])
+        self.assertEqual(result[0]["journal_2yr_mean_citedness"], 4.5)
 
     def test_bibliography_verifier_supports_csl_json(self):
         payload = [{

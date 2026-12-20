@@ -30,10 +30,13 @@ def _clean_issn(value: str) -> str:
 def _source_for_work(work: dict[str, Any], client: LiteratureClient) -> dict[str, Any]:
     location = work.get("primary_location") or {}
     source = location.get("source") or {}
-    if source:
-        return source
-    source_id = location.get("source_id")
-    return client.openalex_source(source_id) if source_id else {}
+    source_id = source.get("id") or location.get("source_id")
+    if source_id:
+        # OpenAlex work payloads commonly embed only a compact Source object.
+        # Hydrate source-level core/hijack and summary-statistics fields.
+        resolved = client.openalex_source(source_id)
+        return {**source, **resolved}
+    return source
 
 
 def _work_doi(work: dict[str, Any]) -> str:
@@ -72,12 +75,16 @@ def select_references(
     for work in works:
         if work.get("is_retracted") is True or not _work_doi(work):
             continue
-        source = _source_for_work(work, api)
-        if not source or source.get("is_suspected_hijacked") is True:
-            continue
         work_type = str(work.get("type") or "").lower()
-        source_type = str(source.get("type") or "").lower()
         is_preprint = work_type in {"preprint", "posted-content"} or "preprint" in work_type
+        source = _source_for_work(work, api)
+        if is_preprint and include_preprints and not source:
+            source = {}
+        elif not source:
+            continue
+        if source.get("is_suspected_hijacked") is True:
+            continue
+        source_type = str(source.get("type") or "").lower()
         is_journal = source_type == "journal"
         if is_preprint and not include_preprints:
             continue

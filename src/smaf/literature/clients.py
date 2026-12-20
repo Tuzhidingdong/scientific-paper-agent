@@ -98,7 +98,7 @@ class LiteratureClient:
                     raise first_error
 
     def _wait_for_crossref(self, url: str) -> None:
-        if "api.crossref.org/" not in url or self.min_interval <= 0 or self.transport is not _default_transport:
+        if "api.crossref.org/" not in url or self.min_interval <= 0:
             return
         elapsed = time.monotonic() - self._last_crossref_request
         if elapsed < self.min_interval:
