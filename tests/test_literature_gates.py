@@ -308,13 +308,17 @@ class LiteratureGateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             good = Path(tmp) / "good.json"
             bad = Path(tmp) / "bad.json"
+            empty = Path(tmp) / "empty.json"
             good.write_text(json.dumps(payload), encoding="utf-8")
             payload[0]["title"] = "Typo"
             bad.write_text(json.dumps(payload), encoding="utf-8")
+            empty.write_text("[]", encoding="utf-8")
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(verify_main([str(good)], client=self.client), 0)
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(verify_main([str(bad)], client=self.client), 1)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(verify_main([str(empty)], client=self.client), 1)
 
 
     def test_bibliography_verifier_supports_markdown_and_bibtex(self):
