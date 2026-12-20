@@ -281,8 +281,8 @@ def _markdown_to_entry(block: str, canonical: dict[str, Any] | None = None) -> d
     clean = re.sub(r"https?://doi\.org/\S+", "", block, flags=re.I)
     clean = DOI_RE.sub("", clean).strip()
     clean = re.sub(r"^\s*(?:\[\d+\]|\d+[.)])\s*", "", clean)
-    year_match = re.search(r"\((\d{4})\)", clean)
-    year = int(year_match.group(1)) if year_match else None
+    year_matches = list(re.finditer(r"(?<!\d)\(((?:1[6-9]\d{2}|20\d{2}))\)", clean))
+    year = int(year_matches[-1].group(1)) if year_matches else None
     journal_name = ""
     volume = issue = locator = None
     title = ""
@@ -297,7 +297,15 @@ def _markdown_to_entry(block: str, canonical: dict[str, Any] | None = None) -> d
             pos, journal_name = max(positions, key=lambda item: item[0])
             prefix = clean[:pos].strip()
             suffix = clean[pos + len(journal_name):].strip(" .")
-            number_match = re.search(r"(?P<volume>\d+)(?:\((?P<issue>[^)]+)\))?(?:,\s*(?P<locator>[\w–-]+))?", suffix)
+            number_suffix = suffix
+            acs_year_match = re.match(r"(?<!\d)((?:1[6-9]\d{2}|20\d{2}))\s*,", suffix)
+            if year is None and acs_year_match:
+                year = int(acs_year_match.group(1))
+                number_suffix = suffix[acs_year_match.end():].lstrip()
+            number_match = re.search(
+                r"(?P<volume>\d+)(?:\s*\((?P<issue>[^)]+)\))?(?:,\s*(?P<locator>[\w–-]+))?",
+                number_suffix,
+            )
             if number_match:
                 volume = number_match.group("volume")
                 issue = number_match.group("issue")

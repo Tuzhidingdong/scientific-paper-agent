@@ -80,7 +80,7 @@ def fetch_canonical_record(doi: str, *, client: LiteratureClient | None = None) 
             raise
     if not crossref:
         try:
-            csl = api.doi_content_negotiation(clean_doi)
+            csl = api.doi_content_negotiation(clean_doi, timeout=8.0, retries=1)
         except LiteratureHTTPError:
             raise
         if not csl:

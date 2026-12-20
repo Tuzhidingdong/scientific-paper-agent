@@ -17,6 +17,33 @@ def _json_dump(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True)
 
 
+def _safe_print(value: Any, *, file: Any = None) -> None:
+    """Print JSON or text without assuming the console supports UTF-8."""
+    stream = file if file is not None else sys.stdout
+    encoding = str(getattr(stream, "encoding", "") or "").lower().replace("_", "-")
+    non_utf8_console = bool(encoding and encoding not in {"utf-8", "utf8"})
+    is_json = not isinstance(value, str)
+    if is_json:
+        rendered = json.dumps(
+            value, ensure_ascii=non_utf8_console, indent=2, sort_keys=True
+        )
+    else:
+        rendered = value
+        if non_utf8_console:
+            rendered = rendered.encode("ascii", errors="backslashreplace").decode("ascii")
+    try:
+        stream.write(rendered + "\n")
+    except UnicodeEncodeError:
+        # Some wrapped streams report UTF-8 but still reject a character. Retry
+        # with an ASCII-only representation rather than failing the CLI.
+        fallback = (
+            json.dumps(value, ensure_ascii=True, indent=2, sort_keys=True)
+            if is_json
+            else str(value).encode("ascii", errors="backslashreplace").decode("ascii")
+        )
+        stream.write(fallback + "\n")
+
+
 def select_main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Select screened, high-quality scholarly references")
     parser.add_argument("query")
@@ -26,6 +53,7 @@ def select_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--preferred-issn", action="append", default=[])
     parser.add_argument("--classic-min-citations", type=int, default=100)
     parser.add_argument("--cache-dir")
+    parser.add_argument("--output", help="Write UTF-8 JSON results to this file")
     args = parser.parse_args(argv)
     client = LiteratureClient(cache_dir=args.cache_dir) if args.cache_dir else LiteratureClient()
     try:
@@ -38,10 +66,14 @@ def select_main(argv: list[str] | None = None) -> int:
             classic_min_citations=args.classic_min_citations,
             client=client,
         )
-        print(_json_dump({"query": args.query, "count": len(result), "references": result}))
+        payload = {"query": args.query, "count": len(result), "references": result}
+        if args.output:
+            Path(args.output).write_text(_json_dump(payload) + "\n", encoding="utf-8")
+        else:
+            _safe_print(payload)
         return 0
     except Exception as exc:
-        print(_json_dump({"status": "FAIL", "error": str(exc)}), file=sys.stderr)
+        _safe_print({"status": "FAIL", "error": str(exc)}, file=sys.stderr)
         return 1
 
 
@@ -69,10 +101,10 @@ def render_main(argv: list[str] | None = None) -> int:
         if args.output:
             Path(args.output).write_text(rendered + "\n", encoding="utf-8")
         else:
-            print(rendered)
+            _safe_print(rendered)
         return 0
     except Exception as exc:
-        print(_json_dump({"status": "FAIL", "error": str(exc)}), file=sys.stderr)
+        _safe_print({"status": "FAIL", "error": str(exc)}, file=sys.stderr)
         return 1
 
 
@@ -90,8 +122,8 @@ def verify_main(argv: list[str] | None = None, *, client: LiteratureClient | Non
         if args.output:
             Path(args.output).write_text(output + "\n", encoding="utf-8")
         else:
-            print(output)
+            _safe_print(report)
         return 0 if report.get("status") == "PASS" and report.get("summary", {}).get("failed", 0) == 0 else 1
     except Exception as exc:
-        print(_json_dump({"status": "FAIL", "error": str(exc)}), file=sys.stderr)
+        _safe_print({"status": "FAIL", "error": str(exc)}, file=sys.stderr)
         return 1

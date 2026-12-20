@@ -85,9 +85,10 @@ class LiteratureClient:
         material = url + "\n" + headers.get("Accept", "application/json")
         return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
-    def _call_transport(self, url: str, headers: dict[str, str]) -> Any:
+    def _call_transport(self, url: str, headers: dict[str, str], timeout: float | None = None) -> Any:
+        request_timeout = self.timeout if timeout is None else float(timeout)
         try:
-            return self.transport(url, headers=headers, timeout=self.timeout)
+            return self.transport(url, headers=headers, timeout=request_timeout)
         except TypeError as first_error:
             try:
                 return self.transport(url, headers)
@@ -105,21 +106,46 @@ class LiteratureClient:
             time.sleep(self.min_interval - elapsed)
         self._last_crossref_request = time.monotonic()
 
-    def _request_json(self, url: str, *, accept: str = "application/json") -> Any:
+    def _request_json(
+        self,
+        url: str,
+        *,
+        accept: str = "application/json",
+        timeout: float | None = None,
+        retries: int | None = None,
+    ) -> Any:
         headers = {"Accept": accept, "User-Agent": self.user_agent}
         key = self._cache_key(url, headers)
         cache_path = self.cache_dir / f"{key}.json"
+        request_timeout = self.timeout if timeout is None else max(0.1, float(timeout))
+        retry_count = self.retries if retries is None else max(0, int(retries))
+
         if cache_path.is_file():
             try:
-                return json.loads(cache_path.read_text(encoding="utf-8"))
+                cached = json.loads(cache_path.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError):
                 cache_path.unlink(missing_ok=True)
+            else:
+                if isinstance(cached, dict) and "__smaf_cached_http_error__" in cached:
+                    marker = cached.get("__smaf_cached_http_error__") or {}
+                    try:
+                        status = int(marker.get("status", 0))
+                        cached_at = float(marker.get("cached_at", 0))
+                    except (TypeError, ValueError):
+                        status, cached_at = 0, 0.0
+                    if status == 404 and 0 <= time.time() - cached_at < 24 * 60 * 60:
+                        raise LiteratureHTTPError(
+                            404, str(marker.get("url") or url), "cached HTTP 404"
+                        )
+                    cache_path.unlink(missing_ok=True)
+                else:
+                    return cached
 
         last_error: Exception | None = None
-        for attempt in range(self.retries + 1):
+        for attempt in range(retry_count + 1):
             self._wait_for_crossref(url)
             try:
-                raw = self._call_transport(url, headers)
+                raw = self._call_transport(url, headers, request_timeout)
                 if isinstance(raw, dict) or isinstance(raw, list):
                     payload = raw
                 else:
@@ -134,13 +160,31 @@ class LiteratureClient:
                 return payload
             except LiteratureHTTPError as exc:
                 last_error = exc
-                if exc.status not in {429, 500, 502, 503, 504} or attempt >= self.retries:
+                if exc.status == 404:
+                    # A 404 is definitive for this exact URL; transient HTTP and
+                    # transport failures are deliberately never negative-cached.
+                    try:
+                        self.cache_dir.mkdir(parents=True, exist_ok=True)
+                        cache_path.write_text(
+                            json.dumps(
+                                {"__smaf_cached_http_error__": {
+                                    "status": 404,
+                                    "url": url,
+                                    "cached_at": time.time(),
+                                }},
+                                sort_keys=True,
+                            ),
+                            encoding="utf-8",
+                        )
+                    except OSError:
+                        pass
                     raise
-                delay = self.backoff * (2 ** attempt)
-                time.sleep(delay)
+                if exc.status not in {429, 500, 502, 503, 504} or attempt >= retry_count:
+                    raise
+                time.sleep(self.backoff * (2 ** attempt))
             except (TimeoutError, OSError, RuntimeError, json.JSONDecodeError) as exc:
                 last_error = exc
-                if attempt >= self.retries:
+                if attempt >= retry_count:
                     raise
                 time.sleep(self.backoff * (2 ** attempt))
         raise RuntimeError("Request failed") from last_error
@@ -162,11 +206,15 @@ class LiteratureClient:
         payload = self._request_json(url)
         return list(payload.get("message", {}).get("items", []))
 
-    def doi_content_negotiation(self, doi: str) -> dict[str, Any]:
+    def doi_content_negotiation(
+        self, doi: str, *, timeout: float | None = None, retries: int | None = None
+    ) -> dict[str, Any]:
         encoded = quote(doi.strip(), safe="/")
         payload = self._request_json(
             f"https://doi.org/{encoded}",
             accept="application/vnd.citationstyles.csl+json",
+            timeout=timeout,
+            retries=retries,
         )
         return payload if isinstance(payload, dict) else {}
 
@@ -214,11 +262,50 @@ class LiteratureClient:
         return payload if isinstance(payload, dict) else {}
 
     def openalex_sources(self, source_ids: list[str]) -> dict[str, dict[str, Any]]:
+        """Fetch source metadata in batches of at most 50 IDs.
+
+        Returned records are indexed by the caller's identifier as well as the
+        short OpenAlex ID. Each batch response is cached by the normal request cache.
+        """
+        aliases: dict[str, str] = {}
+        short_ids: list[str] = []
+        for raw_id in source_ids:
+            original = str(raw_id or "").strip()
+            if not original:
+                continue
+            short_id = original.rstrip("/").rsplit("/", 1)[-1]
+            if not short_id:
+                continue
+            aliases[original] = short_id
+            if short_id not in short_ids:
+                short_ids.append(short_id)
+
         result: dict[str, dict[str, Any]] = {}
-        for source_id in dict.fromkeys(source_ids):
-            source = self.openalex_source(source_id)
-            if source:
-                result[source_id] = source
+        for offset in range(0, len(short_ids), 50):
+            batch = short_ids[offset:offset + 50]
+            params: dict[str, Any] = {
+                "filter": "openalex:" + "|".join(batch),
+                "per-page": 50,
+            }
+            if self.mailto:
+                params["mailto"] = self.mailto
+            if self.openalex_api_key:
+                params["api_key"] = self.openalex_api_key
+            payload = self._request_json(
+                "https://api.openalex.org/sources?" + urlencode(params)
+            )
+            rows = payload.get("results", []) if isinstance(payload, dict) else []
+            for source in rows:
+                if not isinstance(source, dict):
+                    continue
+                short_id = str(source.get("id") or "").rstrip("/").rsplit("/", 1)[-1]
+                if short_id:
+                    result[short_id] = source
+                    result[f"https://openalex.org/{short_id}"] = source
+
+        for original, short_id in aliases.items():
+            if short_id in result:
+                result[original] = result[short_id]
         return result
 
 

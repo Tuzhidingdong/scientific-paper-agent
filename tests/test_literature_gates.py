@@ -4,11 +4,12 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 from urllib.parse import parse_qs, urlparse
 
 from smaf.literature.canonical import fetch_canonical_record, render_bibliography
 from smaf.literature.clients import LiteratureClient, LiteratureHTTPError
-from smaf.literature.cli import verify_main
+from smaf.literature.cli import _safe_print, select_main, verify_main
 from smaf.literature.selector import select_references
 from smaf.literature.verifier import verify_bibliography, verify_reference
 
@@ -61,8 +62,11 @@ class MockTransport:
         self.works = {DOI: dict(CROSSREF)}
         self.openalex = {DOI: dict(OPENALEX)}
         self.search_items = []
+        self.sources = {"S123": dict(SOURCE)}
+        self.calls = []
 
     def __call__(self, url, headers=None, timeout=10):
+        self.calls.append((url, timeout))
         parsed = urlparse(url)
         path = parsed.path
         if parsed.netloc == "api.crossref.org" and path.startswith("/works/"):
@@ -88,6 +92,16 @@ class MockTransport:
                 "page": item.get("page"),
             }
         if parsed.netloc == "api.openalex.org":
+            if path == "/sources":
+                query = parse_qs(parsed.query)
+                requested = query.get("filter", [""])[0].removeprefix("openalex:").split("|")
+                return {
+                    "results": [
+                        self.sources[source_id]
+                        for source_id in requested
+                        if source_id in self.sources
+                    ]
+                }
             if path.startswith("/works/"):
                 doi = path.removeprefix("/works/")
                 return self.openalex.get(doi, {})
@@ -327,9 +341,135 @@ class LiteratureGateTests(unittest.TestCase):
         self.assertIn("12(3)", markdown)
         markdown_report = verify_bibliography(markdown, fmt="markdown", client=self.client)
         self.assertEqual(markdown_report["summary"]["failed"], 0, markdown_report)
+        acs = render_bibliography([record], style="acs")
+        acs_report = verify_bibliography(acs, fmt="markdown", client=self.client)
+        self.assertEqual(acs_report["summary"]["failed"], 0, acs_report)
         bibtex = render_bibliography([record], style="bibtex")
         bibtex_report = verify_bibliography(bibtex, fmt="bibtex", client=self.client)
         self.assertEqual(bibtex_report["summary"]["failed"], 0, bibtex_report)
+
+    def test_parenthesized_four_digit_issues_do_not_become_publication_years(self):
+        cases = [
+            ("10.1234/nature-issue", "Nature", 2015, "521", "7553", "436-444"),
+            ("10.1234/science-issue", "Science", 2004, "306", "5696", "123-130"),
+            ("10.1234/lancet-issue", "The Lancet", 1998, "351", "9103", "456-462"),
+        ]
+        for doi, journal, year, volume, issue, pages in cases:
+            with self.subTest(journal=journal):
+                metadata = dict(CROSSREF)
+                metadata.update({
+                    "DOI": doi,
+                    "container-title": [journal],
+                    "short-container-title": [journal],
+                    "published-print": {"date-parts": [[year, 1, 1]]},
+                    "volume": volume,
+                    "issue": issue,
+                    "page": pages,
+                })
+                self.transport.works[doi] = metadata
+                self.transport.openalex[doi] = dict(
+                    OPENALEX,
+                    doi="https://doi.org/" + doi,
+                    primary_location={"source": SOURCE},
+                )
+                record = fetch_canonical_record(doi, client=self.client)
+                rendered = render_bibliography([record], style="nature")
+                report = verify_bibliography(rendered, fmt="markdown", client=self.client)
+                self.assertEqual(report["status"], "PASS", report)
+                self.assertNotIn("METADATA_MISMATCH", report["items"][0]["error_codes"])
+
+    def test_selector_bulk_hydrates_multiple_sources_in_one_request(self):
+        first = dict(
+            OPENALEX,
+            id="https://openalex.org/W-bulk-1",
+            doi="https://doi.org/10.1111/bulk-one",
+            primary_location={"source": {
+                "id": "https://openalex.org/S123",
+                "display_name": "Core Journal",
+            }},
+        )
+        second = dict(
+            OPENALEX,
+            id="https://openalex.org/W-bulk-2",
+            doi="https://doi.org/10.1111/bulk-two",
+            primary_location={"source": {
+                "id": "https://openalex.org/S124",
+                "display_name": "Hijacked Journal",
+            }},
+        )
+        self.transport.sources["S124"] = dict(
+            SOURCE,
+            id="https://openalex.org/S124",
+            display_name="Hijacked Journal",
+            is_suspected_hijacked=True,
+        )
+        self.transport.search_items = [first, second]
+
+        result = select_references("general topic", top_k=5, client=self.client)
+
+        source_calls = [
+            (url, timeout)
+            for url, timeout in self.transport.calls
+            if urlparse(url).netloc == "api.openalex.org" and urlparse(url).path == "/sources"
+        ]
+        self.assertEqual(len(source_calls), 1, source_calls)
+        source_query = parse_qs(urlparse(source_calls[0][0]).query)
+        self.assertEqual(
+            source_query["filter"][0],
+            "openalex:S123|S124",
+        )
+        self.assertEqual([row["doi"] for row in result], ["10.1111/bulk-one"])
+        self.assertTrue(result[0]["is_core"])
+        self.assertFalse(result[0]["is_suspected_hijacked"])
+        self.assertEqual(result[0]["journal_2yr_mean_citedness"], 4.5)
+        self.assertEqual(result[0]["journal_h_index"], 75)
+
+    def test_invalid_doi_404_is_negative_cached_and_doi_fallback_is_fast(self):
+        missing_doi = "10.1234/definitely-missing"
+        with self.assertRaises(LiteratureHTTPError):
+            fetch_canonical_record(missing_doi, client=self.client)
+        first_request_count = len(self.transport.calls)
+        doi_fallback_calls = [
+            timeout for url, timeout in self.transport.calls
+            if urlparse(url).netloc == "doi.org"
+        ]
+        self.assertEqual(len(doi_fallback_calls), 1)
+        self.assertLessEqual(doi_fallback_calls[0], 8.0)
+
+        with self.assertRaises(LiteratureHTTPError):
+            fetch_canonical_record(missing_doi, client=self.client)
+        self.assertEqual(len(self.transport.calls), first_request_count)
+
+    def test_select_cli_writes_utf8_json_and_prints_safely_on_legacy_encodings(self):
+        payload = [{"title": "α φ – café"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "references.json"
+            with mock.patch("smaf.literature.cli.select_references", return_value=payload):
+                self.assertEqual(
+                    select_main(["general topic", "--output", str(output)]),
+                    0,
+                )
+            written = json.loads(output.read_text(encoding="utf-8"))
+            self.assertEqual(written["references"], payload)
+
+        class EncodingStream:
+            def __init__(self, encoding):
+                self.encoding = encoding
+                self.value = ""
+
+            def write(self, content):
+                content.encode(self.encoding)
+                self.value += content
+
+        for encoding in ("cp936", "ascii"):
+            with self.subTest(encoding=encoding):
+                stream = EncodingStream(encoding)
+                _safe_print({"title": payload[0]["title"]}, file=stream)
+                decoded = json.loads(stream.value)
+                self.assertEqual(decoded["title"], payload[0]["title"])
+                self.assertIn("\\\\u03b1", stream.value)
+                self.assertIn("\\\\u03c6", stream.value)
+                self.assertIn("\\\\u2013", stream.value)
 
 if __name__ == "__main__":
     unittest.main()

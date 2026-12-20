@@ -27,23 +27,28 @@ def _clean_issn(value: str) -> str:
     return str(value or "").strip().upper()
 
 
-def _source_for_work(work: dict[str, Any], client: LiteratureClient) -> dict[str, Any]:
+def _source_id_for_work(work: dict[str, Any]) -> str:
     location = work.get("primary_location") or {}
     source = location.get("source") or {}
-    source_id = source.get("id") or location.get("source_id")
-    if source_id:
-        # OpenAlex work payloads commonly embed only a compact Source object.
-        # Hydrate source-level core/hijack and summary-statistics fields.
-        resolved = client.openalex_source(source_id)
-        # Treat source fields embedded in the work record as authoritative; the
-        # hydrated endpoint enriches missing values but must not rewrite source type.
-        merged = {**resolved, **source}
-        # Never let a stale/partial response clear an observed hijack warning.
-        merged["is_suspected_hijacked"] = bool(
-            source.get("is_suspected_hijacked") or resolved.get("is_suspected_hijacked")
-        )
-        return merged
-    return source
+    raw_id = str(source.get("id") or location.get("source_id") or "").strip()
+    return raw_id.rstrip("/").rsplit("/", 1)[-1] if raw_id else ""
+
+
+def _hydrate_source(
+    source: dict[str, Any],
+    source_id: str,
+    hydrated: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    if not source_id:
+        return dict(source)
+    short_id = source_id.rstrip("/").rsplit("/", 1)[-1]
+    resolved = hydrated.get(source_id) or hydrated.get(short_id) or {}
+    merged = {**resolved, **source}
+    # A compact/stale work payload must never erase an observed hijack warning.
+    merged["is_suspected_hijacked"] = bool(
+        source.get("is_suspected_hijacked") or resolved.get("is_suspected_hijacked")
+    )
+    return merged
 
 
 def _work_doi(work: dict[str, Any]) -> str:
@@ -78,27 +83,47 @@ def select_references(
     preferred = set(DEFAULT_PREFERRED_ISSNS)
     preferred.update(_clean_issn(value) for value in preferred_issns)
 
-    enriched: list[tuple[dict[str, Any], dict[str, Any], bool]] = []
+    # Perform all inexpensive work-level filters before hydrating journal sources.
+    candidates: list[tuple[dict[str, Any], dict[str, Any], bool, str]] = []
+    source_ids: list[str] = []
+    seen_source_ids: set[str] = set()
     for work in works:
         if work.get("is_retracted") is True or not _work_doi(work):
             continue
         work_type = str(work.get("type") or "").lower()
         is_preprint = work_type in {"preprint", "posted-content"} or "preprint" in work_type
-        source = _source_for_work(work, api)
-        if is_preprint and include_preprints and not source:
-            source = {}
-        elif not source:
+        if is_preprint and not include_preprints:
+            continue
+        if not is_preprint and work_type not in {"article", "review"}:
+            continue
+        year = work.get("publication_year")
+        if min_year is not None:
+            try:
+                if not year or int(year) < int(min_year):
+                    continue
+            except (TypeError, ValueError):
+                continue
+
+        location = work.get("primary_location") or {}
+        source = location.get("source") or {}
+        source_id = _source_id_for_work(work)
+        candidates.append((work, dict(source), is_preprint, source_id))
+        if source_id and source_id not in seen_source_ids:
+            seen_source_ids.add(source_id)
+            source_ids.append(source_id)
+
+    # One bulk hydration pass replaces the previous per-work /sources/{id} N+1.
+    hydrated_sources = api.openalex_sources(source_ids) if source_ids else {}
+
+    enriched: list[tuple[dict[str, Any], dict[str, Any], bool]] = []
+    for work, embedded_source, is_preprint, source_id in candidates:
+        source = _hydrate_source(embedded_source, source_id, hydrated_sources)
+        if not source and not is_preprint:
             continue
         if source.get("is_suspected_hijacked") is True:
             continue
         source_type = str(source.get("type") or "").lower()
-        is_journal = source_type == "journal"
-        if is_preprint and not include_preprints:
-            continue
-        if not is_preprint and (not is_journal or work_type not in {"article", "review"}):
-            continue
-        year = work.get("publication_year")
-        if min_year is not None and (not year or int(year) < int(min_year)):
+        if not is_preprint and source_type != "journal":
             continue
         enriched.append((work, source, is_preprint))
 
@@ -120,13 +145,13 @@ def select_references(
         foundational = citations >= classic_min_citations and is_core and not recent
         if is_preprint:
             category = "preprint"
-            reason = "调用方显式允许预印本；该条目不应被视为已同行评审期刊论文"
+            reason = "Explicitly included by caller; this record is a preprint, not a peer-reviewed journal article"
         elif recent and is_core:
             category = "high_impact_recent"
-            reason = "近五年核心期刊论文；结合期刊影响指标与论文被引表现排序"
+            reason = "Recent paper in an OpenAlex core journal, ranked using journal indicators and citation performance"
         elif foundational:
             category = "classic_foundational"
-            reason = "高被引经典文献，且来源期刊被 OpenAlex 标记为核心期刊"
+            reason = "Highly cited foundational paper in a journal OpenAlex identifies as core"
         else:
             continue
 
