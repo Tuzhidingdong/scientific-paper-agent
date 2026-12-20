@@ -171,6 +171,14 @@ class LiteratureGateTests(unittest.TestCase):
         report = verify_reference(self.valid_entry(), client=self.client)
         self.assertIn("RETRACTED", report["error_codes"])
 
+    def test_crossref_retraction_relation_fails(self):
+        self.transport.works[DOI] = dict(
+            CROSSREF,
+            **{"update-to": [{"type": "retraction", "DOI": "10.5678/retraction"}]},
+        )
+        report = verify_reference(self.valid_entry(), client=self.client)
+        self.assertIn("RETRACTED", report["error_codes"])
+
     def test_preprint_labelled_as_journal_fails(self):
         preprint_doi = "10.1234/preprint"
         self.transport.works[preprint_doi] = dict(

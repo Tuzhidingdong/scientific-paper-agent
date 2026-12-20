@@ -46,6 +46,8 @@ def _is_retracted(message: dict[str, Any], openalex: dict[str, Any]) -> tuple[bo
         return True, "OpenAlex is_retracted=true"
     notices = []
     for item in message.get("update-to") or []:
+        if not isinstance(item, dict):
+            continue
         if str(item.get("type") or "").lower() in {
             "retraction", "retracted", "is-retracted-by", "retraction-notice"
         }:
@@ -53,8 +55,11 @@ def _is_retracted(message: dict[str, Any], openalex: dict[str, Any]) -> tuple[bo
     relation = message.get("relation") or {}
     for relation_type, related in relation.items():
         if "retract" in relation_type.lower():
-            for item in related if isinstance(related, list) else [related]:
-                notices.append(item.get("id") or item.get("DOI") or relation_type)
+            for item in (related if isinstance(related, list) else [related]):
+                if isinstance(item, dict):
+                    notices.append(item.get("id") or item.get("DOI") or relation_type)
+                else:
+                    notices.append(str(item) or relation_type)
     if notices:
         return True, "; ".join(str(x) for x in notices)
     return False, None
