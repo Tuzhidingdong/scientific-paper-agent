@@ -152,5 +152,26 @@ class EditorialDocxGateTests(unittest.TestCase):
         self.assertTrue(audit_docx(path)["ok"])
 
 
+class PackageExportTests(unittest.TestCase):
+    def test_core_gates_are_exported_from_the_package(self):
+        import smaf
+
+        self.assertIs(smaf.editorial_gates.scan_jargon, smaf.scan_jargon)
+        for name in (
+            "scan_jargon",
+            "check_cross_section_consistency",
+            "find_code_scientific_notation",
+            "phi_glyph_report",
+            "citation_superscript_report",
+            "equation_numbering_report",
+            "constant_collision_report",
+            "audit_docx_colours",
+            "audit_docx_typography",
+            "audit_docx",
+        ):
+            self.assertTrue(callable(getattr(smaf, name)), name)
+        self.assertIn("editorial_gates", smaf.__all__)
+
+
 if __name__ == "__main__":
     unittest.main()

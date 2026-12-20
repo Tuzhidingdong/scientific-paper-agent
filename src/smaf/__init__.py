@@ -1,3 +1,33 @@
 """SMAF deterministic support utilities."""
 
+from . import editorial_gates
+from .editorial_gates import (
+    audit_docx,
+    audit_docx_colours,
+    audit_docx_typography,
+    check_cross_section_consistency,
+    citation_superscript_report,
+    constant_collision_report,
+    docx_text,
+    equation_numbering_report,
+    find_code_scientific_notation,
+    phi_glyph_report,
+    scan_jargon,
+)
+
 __version__ = "0.1.0"
+
+__all__ = [
+    "editorial_gates",
+    "audit_docx",
+    "audit_docx_colours",
+    "audit_docx_typography",
+    "check_cross_section_consistency",
+    "citation_superscript_report",
+    "constant_collision_report",
+    "docx_text",
+    "equation_numbering_report",
+    "find_code_scientific_notation",
+    "phi_glyph_report",
+    "scan_jargon",
+]

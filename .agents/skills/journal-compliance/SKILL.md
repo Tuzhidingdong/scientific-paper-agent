@@ -44,6 +44,15 @@ Publisher AI-policy links may remain in the knowledge base for human reference, 
 - The human author decides whether and how to disclose AI. If the author supplies a declaration and explicitly requests a formatting check, check only its mechanical format/placement.
 - Publisher AI-policy pages are human-reference resources only, not Worker C audit inputs.
 
+## Mandatory editorial-integrity gate
+
+Submission finalisation and DOCX export are blocked until `smaf-editorial-audit` has been run on every manuscript-facing Markdown and DOCX file of the exact audited version and reports PASS. The normative rules are `docs/editorial_integrity_gates.md`; the implementation is `smaf.editorial_gates` (also exported from the `smaf` package).
+
+- Cover zero jargon/unresolved placeholders, cross-section numeric consistency, pure black `#000000` fonts (no theme colours), a single `φ` code point (U+03C6) and the absence of code-style scientific notation.
+- A gate FAIL is a MANDATORY FAIL in the compliance report, never a cosmetic note. Record the gate report path and the exact failing items.
+- Do not edit the manuscript or hand-edit the rendered DOCX to silence a gate; report the failure to Worker A and re-audit after the source is fixed and the DOCX rebuilt.
+- A stale gate report (produced for a different manuscript version) does not carry forward.
+
 ## Requirement and result states
 For applicable non-AI requirements:
 Requirement class: MANDATORY, CONDITIONAL, OPTIONAL, NOT_APPLICABLE, UNKNOWN.

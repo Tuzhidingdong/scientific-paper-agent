@@ -55,6 +55,18 @@ SMAF reports and explains research that the human researcher has already perform
 - Record tool/model versions, task inputs/outputs, decisions and dependency changes.
 - Preserve Worker C's explicit exclusion of AI-use/disclosure assessment; do not reintroduce it indirectly through academic-baseline checks.
 
+## Mandatory editorial-integrity gate
+
+`docs/editorial_integrity_gates.md` is normative. Before any submission-finalisation step and before any DOCX export, run the complete gate set through `smaf-editorial-audit` (implementation `smaf.editorial_gates`, also exported from the `smaf` package). This is a hard gate, not an advisory style check:
+
+- zero jargon, internal engineering identifiers or unresolved placeholders in every manuscript-facing file (manuscript, captions, tables, cover letter, response letter);
+- one machine-readable source of truth for every number, with byte-identical restatements across abstract, results, discussion and cover letter;
+- pure black `#000000` fonts only (no theme or accent colours) in the rendered DOCX;
+- one phi code point only (`φ`, U+03C6), including inside OMML math text;
+- no code-style scientific notation such as `1.5e-08`.
+
+A failing gate blocks submission finalisation and DOCX export. Fix the source, rebuild the DOCX and rerun the complete gate set; never hand-edit the rendered DOCX to silence a gate. Archive the JSON gate report with the submission package and list every unresolved author action explicitly.
+
 ## Academic baseline
 The rules in docs/academic_baseline.md are framework-wide requirements. Enforce real/verifiable references, complete available bibliography metadata, citation-to-reference consistency, truthful/reproducible methods, traceable data and figures, accurate statistics/units, evidence-proportionate claims, transparent data exclusions and applicable ethics/safety requirements. Journal-specific styles and limits are checked separately by Worker C.
 

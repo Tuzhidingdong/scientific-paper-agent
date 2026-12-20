@@ -21,6 +21,9 @@ Read the exact manuscript version, relevant supplied results, methods/execution 
 - Are novelty and significance claims proportionate?
 - Do abstract, results, discussion, figures, and conclusion agree?
 
+## Mandatory editorial-integrity evidence
+Before recommending submission readiness, confirm that the exact reviewed manuscript version has a passing `smaf-editorial-audit` report (implementation `smaf.editorial_gates`; normative rules `docs/editorial_integrity_gates.md`). The gate covers zero jargon/placeholders, cross-section numeric consistency, pure black `#000000` fonts, a single `φ` code point and the absence of code-style notation. A missing, stale or failing report is a blocking issue: record it with the report path and failing items. Do not edit the manuscript to fix gate failures.
+
 ## Output
 Write a structured report with unique issue IDs, severity, manuscript location, finding, evidence/reason, and actionable recommendation. Separate major and minor issues. State overall recommendation and unavailable evidence.
 

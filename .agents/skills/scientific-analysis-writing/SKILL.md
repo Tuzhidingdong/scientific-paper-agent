@@ -49,5 +49,17 @@ Never collapse these categories. Label uncertainty and alternatives. If evidence
 ## Core academic baseline
 Apply docs/academic_baseline.md and the machine-readable checklist. References must be real and verifiable; every in-text citation must resolve to a bibliography record; bibliographic metadata must be complete to the extent available from the source. Methods must report actual work, figures and results must be traceable, numerical/statistical claims must be consistent with records, and conclusions must not exceed evidence. Journal-dependent styling is handled separately by Worker C.
 
+## Mandatory pre-handoff editorial gate
+
+Before delivering submission-final manuscript text or exporting a DOCX, run `smaf-editorial-audit` on every manuscript-facing file (implementation `smaf.editorial_gates`; normative rules `docs/editorial_integrity_gates.md`). Treat the result as a hard gate:
+
+- no jargon, internal identifiers or unresolved placeholders;
+- every restated number identical to its single source of truth across sections;
+- pure black `#000000` fonts only, no theme colours, in the rendered DOCX;
+- one phi code point only (`φ`, U+03C6), including OMML text;
+- no code-style scientific notation (`1.5e-08`).
+
+On FAIL, fix the source Markdown, rebuild the DOCX and rerun the complete gate set. Never hand-edit the rendered DOCX to make a gate pass. Attach the JSON gate report to the handoff and list unresolved author actions instead of silently accepting them.
+
 ## Output contract
 Produce only outputs required by the Change Request. Depending on scope these may include: data audit, analysis script/result, figure/table, evidence record, claim update, one or more manuscript passages, reference corrections, revision note, author query or dependency/staleness update. Do not force every task to create a complete manuscript.
