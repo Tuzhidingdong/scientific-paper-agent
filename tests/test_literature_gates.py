@@ -324,6 +324,7 @@ class LiteratureGateTests(unittest.TestCase):
     def test_bibliography_verifier_supports_markdown_and_bibtex(self):
         record = fetch_canonical_record(DOI, client=self.client)
         markdown = "## References\n" + render_bibliography([record], style="nature")
+        self.assertIn("12(3)", markdown)
         markdown_report = verify_bibliography(markdown, fmt="markdown", client=self.client)
         self.assertEqual(markdown_report["summary"]["failed"], 0, markdown_report)
         bibtex = render_bibliography([record], style="bibtex")
