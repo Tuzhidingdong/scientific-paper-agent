@@ -279,6 +279,21 @@ class LiteratureGateTests(unittest.TestCase):
         report = verify_bibliography(json.dumps(payload), fmt="csl-json", client=self.client)
         self.assertEqual(report["summary"]["failed"], 0)
 
+    def test_empty_and_unparseable_bibliographies_fail_closed(self):
+        cases = [
+            ("", "markdown"),
+            ("  \n\n", "markdown"),
+            ("[]", "csl-json"),
+            ("@article{broken", "bibtex"),
+        ]
+        for source, fmt in cases:
+            with self.subTest(fmt=fmt, source=source):
+                report = verify_bibliography(source, fmt=fmt, client=self.client)
+                self.assertEqual(report["status"], "FAIL")
+                self.assertEqual(report["error_codes"], ["EMPTY_BIBLIOGRAPHY"])
+                self.assertEqual(report["summary"]["total"], 0)
+                self.assertEqual(report["summary"]["failed"], 1)
+
     def test_cli_exit_codes_pass_zero_fail_one(self):
         payload = [{
             "DOI": DOI,
