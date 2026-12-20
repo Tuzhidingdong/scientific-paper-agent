@@ -35,7 +35,12 @@ def _source_for_work(work: dict[str, Any], client: LiteratureClient) -> dict[str
         # OpenAlex work payloads commonly embed only a compact Source object.
         # Hydrate source-level core/hijack and summary-statistics fields.
         resolved = client.openalex_source(source_id)
-        return {**source, **resolved}
+        merged = {**source, **resolved}
+        # Never let a stale/partial response clear an observed hijack warning.
+        merged["is_suspected_hijacked"] = bool(
+            source.get("is_suspected_hijacked") or resolved.get("is_suspected_hijacked")
+        )
+        return merged
     return source
 
 
