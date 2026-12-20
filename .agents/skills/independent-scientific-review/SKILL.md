@@ -28,3 +28,7 @@ Before recommending submission readiness, confirm that the exact reviewed manusc
 Write a structured report with unique issue IDs, severity, manuscript location, finding, evidence/reason, and actionable recommendation. Separate major and minor issues. State overall recommendation and unavailable evidence.
 
 Do not edit manuscript files. Do not perform journal formatting checks. Do not invent results or imply recommended future work has already been performed.
+
+## Mandatory reference-integrity evidence
+
+Before recommending scientific submission readiness, inspect the bibliography integrity JSON for the exact reviewed manuscript version. The references must have been generated from canonical DOI records and checked with smaf-ref-verify. Require summary.failed == 0 and summary.retracted == 0. A missing, stale, non-zero or unavailable report is a blocking review finding. A suggested DOI or a citation that merely looks plausible is not evidence of verification. Do not silently repair references; report discrepancies for Worker A to resolve from canonical source metadata.

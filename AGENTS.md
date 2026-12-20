@@ -72,3 +72,13 @@ The rules in docs/academic_baseline.md are framework-wide requirements. Enforce 
 
 ## Final handoff
 Deliver what the current Change Request asks for. A task may result in one analysis, one figure, one paragraph or a complete manuscript. Do not force a full-paper handoff after every task. Report changed files, untouched scope, current/stale dependencies and open author decisions.
+
+## Mandatory reference-integrity and selection gate
+
+The document docs/reference_integrity_and_selection.md is normative for every literature-backed manuscript. References must follow this sequence:
+
+1. Select candidates with smaf-ref-select; inspect the returned tier, source journal indicators, DOI and screening metadata. Extend the preferred ISSN list with the relevant field's journals rather than treating the cross-disciplinary seed list as exhaustive.
+2. Lock authoritative metadata by DOI with smaf-ref-render and a versioned canonical registry. The bibliography must be rendered from canonical records; do not let a model or worker manually type, paraphrase or complete citation metadata.
+3. Before review sign-off, compliance sign-off, manuscript handoff or submission packaging, run smaf-ref-verify against the exact bibliography version. Archive its JSON report with that manuscript version. summary.failed must equal 0 and summary.retracted must equal 0; missing, stale, failing or absent reports are MANDATORY FAIL blockers.
+
+A DOI suggestion from title/author reverse lookup is a lead only, never a pass. Any mismatch must be corrected from canonical metadata and the verifier rerun. API credentials and Crossref contact mailto values must come only from environment variables; never commit credentials, private paths or project-specific literature assumptions.

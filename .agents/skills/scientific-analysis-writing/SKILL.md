@@ -63,3 +63,14 @@ On FAIL, fix the source Markdown, rebuild the DOCX and rerun the complete gate s
 
 ## Output contract
 Produce only outputs required by the Change Request. Depending on scope these may include: data audit, analysis script/result, figure/table, evidence record, claim update, one or more manuscript passages, reference corrections, revision note, author query or dependency/staleness update. Do not force every task to create a complete manuscript.
+
+## Mandatory literature selection and reference lock
+
+For every literature-backed writing task, do not compose references from model memory or hand-type bibliographic metadata.
+
+1. Use smaf-ref-select to shortlist primary and relevant high-quality sources. Inspect screening flags, DOI, citation context and the source journal indicators; add field-specific ISSNs with --preferred-issn where appropriate.
+2. Lock every selected DOI using smaf-ref-render and save a canonical registry for the manuscript version. Render the reference list from those canonical records only.
+3. Before handoff, run smaf-ref-verify on the exact rendered bibliography and attach its JSON report. summary.failed and summary.retracted must both be zero. A suggested DOI is not verified until the complete record passes.
+4. If any entry fails, do not patch the citation by memory. Replace it from the canonical record, rerender and rerun the verifier.
+
+The registry and verification report must be version-linked to the manuscript text that cites them.

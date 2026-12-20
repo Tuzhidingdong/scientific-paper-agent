@@ -130,3 +130,14 @@ Choose the least expensive safe lane:
 Batch related files and operations. Default to file references (project-relative path, size, SHA-256), not inline data or chat history. Use a short brief, compact summary and output files for details. Do not create one handoff per file.
 
 Do not use bridge-level polling or intermediate acknowledgements. The bridge does not launch processes or replace the Worker Manager. Actual token usage is optional and must never be estimated or fabricated.
+
+## 11. Version and gate the bibliography
+
+Treat the reference registry, rendered bibliography and verifier report as versioned manuscript dependencies.
+
+- Before literature-backed drafting, require selection through smaf-ref-select and lock the selected DOI metadata with smaf-ref-render.
+- Preserve the canonical registry JSON and its source hashes alongside the relevant manuscript version. Re-render if any DOI or bibliography metadata changes.
+- Before review/compliance sign-off or submission packaging, run smaf-ref-verify against the exact bibliography version. Require summary.failed == 0 and summary.retracted == 0.
+- Missing/stale reports or non-zero failures are MANDATORY FAIL. A bibliography change invalidates the previous report and requires a fresh audit.
+
+Do not let the language model manufacture, complete from memory or manually reformat bibliographic metadata.

@@ -1,6 +1,14 @@
 """SMAF deterministic support utilities."""
 
 from . import editorial_gates
+from . import literature
+from .literature import (
+    fetch_canonical_record,
+    render_bibliography,
+    select_references,
+    verify_bibliography,
+    verify_reference,
+)
 from .editorial_gates import (
     audit_docx,
     audit_docx_colours,
@@ -20,6 +28,12 @@ __version__ = "0.1.0"
 
 __all__ = [
     "editorial_gates",
+    "literature",
+    "select_references",
+    "fetch_canonical_record",
+    "render_bibliography",
+    "verify_reference",
+    "verify_bibliography",
     "audit_docx",
     "audit_docx_colours",
     "audit_docx_typography",

@@ -70,3 +70,12 @@ If a conditional requirement's applicability is unknown, use NEEDS_AUTHOR_INPUT.
 
 ## Output and re-audit
 Produce a compliance report with a source register, exact rule locations, applicability, non-AI check results, severity, affected file, author inputs, and package version/hash. After Worker A revises, re-audit changed files and all dependent files. Never carry a PASS forward across a changed file or changed rule.
+
+## Mandatory bibliography integrity gate
+
+Reference verification is a submission-blocking requirement, separate from journal style:
+
+- Require a canonical bibliography rendered by smaf-ref-render from DOI-locked metadata.
+- Run smaf-ref-verify against the exact bibliography and archive its JSON report with the audited manuscript version.
+- summary.failed == 0 and summary.retracted == 0 are mandatory. A missing, stale or non-zero report is MANDATORY FAIL.
+- Do not manually repair or normalize a citation. Return the canonical correction to Worker A, then rerun verification against the revised files.

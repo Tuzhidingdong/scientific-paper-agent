@@ -1,0 +1,239 @@
+"""Canonical metadata acquisition, immutable registry saving and bibliography rendering."""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterable
+
+from .clients import LiteratureClient, LiteratureHTTPError
+
+
+def _first(value: Any) -> Any:
+    if isinstance(value, list):
+        return value[0] if value else None
+    return value
+
+
+def _year(message: dict[str, Any]) -> int | None:
+    for key in ("published-print", "published-online", "published", "issued", "created"):
+        value = message.get(key) or {}
+        parts = value.get("date-parts") if isinstance(value, dict) else None
+        try:
+            if parts and parts[0]:
+                return int(parts[0][0])
+        except (TypeError, ValueError, IndexError):
+            pass
+    return None
+
+
+def _author_records(authors: Any) -> list[dict[str, str]]:
+    result = []
+    for author in authors or []:
+        if not isinstance(author, dict):
+            continue
+        given = str(author.get("given") or "").strip()
+        family = str(author.get("family") or "").strip()
+        name = str(author.get("name") or " ".join(x for x in (given, family) if x)).strip()
+        result.append({"given": given, "family": family, "name": name})
+    return result
+
+
+def _is_retracted(message: dict[str, Any], openalex: dict[str, Any]) -> tuple[bool, str | None]:
+    if openalex.get("is_retracted") is True:
+        return True, "OpenAlex is_retracted=true"
+    notices = []
+    for item in message.get("update-to") or []:
+        if str(item.get("type") or "").lower() in {
+            "retraction", "retracted", "is-retracted-by", "retraction-notice"
+        }:
+            notices.append(item.get("DOI") or item.get("doi") or item.get("id") or "Crossref update-to")
+    relation = message.get("relation") or {}
+    for relation_type, related in relation.items():
+        if "retract" in relation_type.lower():
+            for item in related if isinstance(related, list) else [related]:
+                notices.append(item.get("id") or item.get("DOI") or relation_type)
+    if notices:
+        return True, "; ".join(str(x) for x in notices)
+    return False, None
+
+
+def fetch_canonical_record(doi: str, *, client: LiteratureClient | None = None) -> dict[str, Any]:
+    """Fetch and lock a normalized record against Crossref/CSL-JSON and OpenAlex."""
+    clean_doi = str(doi or "").strip().removeprefix("https://doi.org/").removeprefix("http://doi.org/")
+    if not clean_doi or not re.match(r"^10\.\d{4,9}/\S+$", clean_doi, re.I):
+        raise ValueError(f"Invalid DOI syntax: {doi!r}")
+    api = client or LiteratureClient()
+    crossref: dict[str, Any] = {}
+    csl: dict[str, Any] = {}
+    try:
+        crossref = api.crossref_work(clean_doi)
+    except LiteratureHTTPError as exc:
+        if exc.status != 404:
+            raise
+    if not crossref:
+        try:
+            csl = api.doi_content_negotiation(clean_doi)
+        except LiteratureHTTPError:
+            raise
+        if not csl:
+            raise LiteratureHTTPError(404, f"https://doi.org/{clean_doi}", "DOI not found")
+        crossref = {
+            "DOI": csl.get("DOI") or clean_doi,
+            "title": csl.get("title") or [],
+            "author": csl.get("author") or [],
+            "container-title": csl.get("container-title") or [],
+            "short-container-title": csl.get("short-container-title") or [],
+            "issued": csl.get("issued") or {},
+            "volume": csl.get("volume"),
+            "issue": csl.get("issue"),
+            "page": csl.get("page"),
+            "article-number": csl.get("article-number"),
+            "type": csl.get("type"),
+            "URL": csl.get("URL"),
+            "relation": csl.get("relation") or {},
+        }
+    try:
+        openalex = api.openalex_work(clean_doi)
+    except (LiteratureHTTPError, RuntimeError, OSError):
+        openalex = {}
+
+    title = str(_first(crossref.get("title")) or _first(csl.get("title")) or "").strip()
+    journal = str(_first(crossref.get("container-title")) or _first(csl.get("container-title")) or "").strip()
+    journal_abbrev = str(
+        _first(crossref.get("short-container-title"))
+        or _first(csl.get("short-container-title"))
+        or journal
+    ).strip()
+    authors = _author_records(crossref.get("author") or csl.get("author"))
+    pages = str(crossref.get("page") or csl.get("page") or "").strip() or None
+    article_number = str(
+        crossref.get("article-number") or csl.get("article-number") or ""
+    ).strip() or None
+    if not article_number and pages and re.fullmatch(r"[A-Za-z]?\d{5,}", pages):
+        article_number, pages = pages, None
+    is_retracted, retraction_notice = _is_retracted(crossref, openalex)
+    work_type = str(openalex.get("type") or crossref.get("type") or csl.get("type") or "").lower()
+    is_preprint = work_type in {"preprint", "posted-content"} or "preprint" in work_type
+    source_payload = {
+        "crossref": crossref,
+        "csl": csl,
+        "openalex": {
+            key: openalex.get(key) for key in ("id", "is_retracted", "type", "primary_location")
+            if key in openalex
+        },
+    }
+    source_sha256 = hashlib.sha256(
+        json.dumps(source_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    record = {
+        "doi": str(crossref.get("DOI") or csl.get("DOI") or clean_doi).lower(),
+        "title": title,
+        "authors": authors,
+        "journal": journal,
+        "journal_abbrev": journal_abbrev,
+        "year": _year(crossref) or _year(csl),
+        "volume": str(crossref.get("volume") or csl.get("volume") or "").strip() or None,
+        "issue": str(crossref.get("issue") or csl.get("issue") or "").strip() or None,
+        "pages": pages,
+        "article_number": article_number,
+        "is_retracted": is_retracted,
+        "retraction_notice": retraction_notice,
+        "is_preprint": is_preprint,
+        "fetched_at": datetime.now(timezone.utc).isoformat(),
+        "source_sha256": source_sha256,
+        "type": work_type,
+        "citation_count": openalex.get("cited_by_count"),
+        "openalex_id": openalex.get("id"),
+    }
+    if not record["title"]:
+        raise ValueError(f"Authoritative metadata for DOI {clean_doi} has no title")
+    return record
+
+
+def save_canonical_registry(records: Iterable[dict[str, Any]], path: str | Path) -> Path:
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    material = {
+        "schema_version": "1.0",
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "records": list(records),
+    }
+    target.write_text(json.dumps(material, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return target
+
+
+def _author_nature(author: dict[str, str]) -> str:
+    family = author.get("family") or author.get("name") or ""
+    given = author.get("given") or ""
+    initials = "".join(part[0] + "." for part in given.replace("-", " ").split() if part)
+    return f"{family}, {initials}".strip(", ")
+
+
+def _author_acs(author: dict[str, str]) -> str:
+    family = author.get("family") or author.get("name") or ""
+    given = author.get("given") or ""
+    initials = " ".join(part[0] + "." for part in given.replace("-", " ").split() if part)
+    return f"{family}, {initials}".strip(", ")
+
+
+def render_bibliography(
+    records: Iterable[dict[str, Any]], style: str = "nature"
+) -> str:
+    """Render bibliography text only from canonical records, never user-authored fields."""
+    items = list(records)
+    style_key = style.lower().replace("-", "").replace("_", "")
+    if style_key not in {"nature", "acs", "bibtex"}:
+        raise ValueError("style must be one of: nature, acs, bibtex")
+    rendered = []
+    for index, record in enumerate(items, 1):
+        authors = record.get("authors") or []
+        if style_key == "bibtex":
+            key_author = (authors[0].get("family") or "reference") if authors else "reference"
+            key = re.sub(r"[^A-Za-z0-9]+", "", key_author) + str(record.get("year") or index)
+            values = {
+                "author": " and ".join(
+                    " ".join(x for x in (a.get("given"), a.get("family")) if x) for a in authors
+                ),
+                "title": record.get("title") or "",
+                "journal": record.get("journal") or "",
+                "year": record.get("year") or "",
+                "volume": record.get("volume") or "",
+                "number": record.get("issue") or "",
+                "pages": record.get("pages") or record.get("article_number") or "",
+                "doi": record.get("doi") or "",
+            }
+            fields = ",\n".join(
+                f"  {field} = {{{value}}}" for field, value in values.items() if value != ""
+            )
+            rendered.append(f"@article{{{key},\n{fields}\n}}")
+            continue
+        if style_key == "acs":
+            names = "; ".join(_author_acs(a) for a in authors)
+            journal = record.get("journal_abbrev") or record.get("journal") or ""
+            tail = f"{journal} {record.get('year') or ''}"
+            if record.get("volume"):
+                tail += f", {record['volume']}"
+            if record.get("issue"):
+                tail += f" ({record['issue']})"
+            locator = record.get("pages") or record.get("article_number")
+            if locator:
+                tail += f", {locator}"
+            rendered.append(f"{names}. {record.get('title', '')}. {tail}. https://doi.org/{record.get('doi', '')}")
+            continue
+        names = "; ".join(_author_nature(a) for a in authors)
+        if len(authors) > 6:
+            names = "; ".join(_author_nature(a) for a in authors[:6]) + " et al."
+        journal = record.get("journal_abbrev") or record.get("journal") or ""
+        tail = f"{journal}"
+        if record.get("volume"):
+            tail += f" {record['volume']}"
+        locator = record.get("pages") or record.get("article_number")
+        if locator:
+            tail += f", {locator}"
+        if record.get("year"):
+            tail += f" ({record['year']})"
+        rendered.append(f"{index}. {names}. {record.get('title', '')}. {tail}. https://doi.org/{record.get('doi', '')}")
+    return "\n".join(rendered)
