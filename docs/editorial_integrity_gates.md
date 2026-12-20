@@ -54,6 +54,7 @@ supplementary tables.
 | Code-style notation | No `1.5e-08` in prose, tables or figure text; write `1.5 × 10⁻⁸`. A leading mantissa is required, so DOI suffixes such as `e0117722` are not flagged. |
 | Phi glyph | One code point only: `φ` U+03C6. `ϕ` U+03D5 is normalized away, including inside OMML text. |
 | Citation superscript | No space before the marker; the marker follows punctuation (`word.¹,²`), never precedes it. Numeric exponents (`10⁻³`) are excluded by requiring the preceding character not to be a digit. |
+| Citation order | First appearances of reference numbers are monotonic `1, 2, …, N`; later repeats are allowed. The reference list after a `References` heading is excluded, ranges (`1, 3–5`) are expanded, and a jump is reported with its skipped numbers while a late first appearance is reported with the highest number already seen. |
 | Journal abbreviations | Standard abbreviated journal titles in italics; full titles only where a journal has no abbreviation. |
 | Equation numbering | Displayed equations are numbered `(1)`, `(2)`, … in order; supplementary equations use `(S1)`, `(S2)`, … |
 | Constant names | One symbol must not denote two constants (`K` as equilibrium constant and as kelvin is a collision). |
@@ -83,6 +84,7 @@ Math is converted by Pandoc itself (`$...$` and `$$...$$` become `m:oMath` and
 | `find_code_scientific_notation` | code-style exponents |
 | `phi_glyph_report` | mixed phi code points |
 | `citation_superscript_report` | leading space, citation before punctuation |
+| `citation_order_monotonic_gate` | monotonic first appearances, jump-ahead, late first appearance |
 | `equation_numbering_report` | continuous display numbering |
 | `constant_collision_report` | one symbol, two constants |
 | `audit_docx_colours` | non-black or theme colours |

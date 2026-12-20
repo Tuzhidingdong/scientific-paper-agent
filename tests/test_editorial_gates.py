@@ -1,3 +1,6 @@
+import contextlib
+import io
+import json
 import tempfile
 import unittest
 import zipfile
@@ -8,11 +11,13 @@ from smaf.editorial_gates import (
     audit_docx_colours,
     audit_docx_typography,
     check_cross_section_consistency,
+    citation_order_monotonic_gate,
     citation_superscript_report,
     constant_collision_report,
     docx_text,
     equation_numbering_report,
     find_code_scientific_notation,
+    main,
     phi_glyph_report,
     scan_jargon,
 )
@@ -91,6 +96,49 @@ class EditorialTextGateTests(unittest.TestCase):
         self.assertEqual(list(report["collisions"]), ["K"])
 
 
+class CitationOrderGateTests(unittest.TestCase):
+    def test_monotonic_order_with_later_repeats(self):
+        text = "A<sup>1</sup> B<sup>2,3</sup> C<sup>1</sup> D<sup>3\u20134</sup>"
+        report = citation_order_monotonic_gate(text)
+        self.assertTrue(report["ok"], report["violations"])
+        self.assertEqual(report["first_appearance_order"], [1, 2, 3, 4])
+        self.assertEqual(report["citation_stream"], [1, 2, 3, 1, 3, 4])
+
+    def test_jump_ahead_reports_the_skipped_numbers(self):
+        early = ", ".join(str(number) for number in range(1, 33))
+        text = f"<sup>{early}</sup> <sup>36</sup> <sup>33\u201335</sup>"
+        report = citation_order_monotonic_gate(text)
+        self.assertFalse(report["ok"])
+        first = report["violations"][0]
+        self.assertEqual(first["kind"], "jump-ahead")
+        self.assertEqual(first["number"], 36)
+        self.assertEqual(first["skipped"], [33, 34, 35])
+        late = [item for item in report["violations"]
+                if item["kind"] == "late-first-appearance"]
+        self.assertEqual([item["number"] for item in late], [33, 34, 35])
+
+    def test_scientific_notation_and_reference_list_are_ignored(self):
+        text = ("A value of 10<sup>-3</sup> and Fe<sup>3+</sup>.\n"
+                "## References\n"
+                "1. Ref one.\n"
+                "9. Out-of-order marker <sup>9</sup> in the list.\n")
+        report = citation_order_monotonic_gate(text)
+        self.assertTrue(report["ok"])
+        self.assertEqual(report["marker_count"], 0)
+        self.assertTrue(report["references_section_truncated"])
+
+    def test_cli_exit_code_reflects_the_gate(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            good = root / "good.md"
+            bad = root / "bad.md"
+            good.write_text("A<sup>1</sup> B<sup>2</sup>", encoding="utf-8")
+            bad.write_text("A<sup>2</sup> B<sup>1</sup>", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(main([str(good)]), 0)
+                self.assertEqual(main([str(bad)]), 1)
+
+
 class EditorialDocxGateTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -160,6 +208,7 @@ class PackageExportTests(unittest.TestCase):
         for name in (
             "scan_jargon",
             "check_cross_section_consistency",
+            "citation_order_monotonic_gate",
             "find_code_scientific_notation",
             "phi_glyph_report",
             "citation_superscript_report",

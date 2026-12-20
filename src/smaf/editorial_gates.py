@@ -36,6 +36,10 @@ PHI_CANONICAL = "\u03c6"
 PHI_SYMBOL = "\u03d5"
 
 CODE_SCIENTIFIC = re.compile(r"\b\d+(?:\.\d+)?[eE][+-]?\d+\b")
+REFERENCES_HEADING = re.compile(r"^#{1,3}\s+references\b.*$", re.IGNORECASE | re.MULTILINE)
+CITATION_SUPERSCRIPT = re.compile(r"<sup>([^<]*)</sup>")
+CITATION_MARKER_CHARS = re.compile(r"[\d,\s\u2013\u2014-]+")
+CITATION_RANGE = re.compile(r"(\d+)(?:\s*[-\u2013\u2014]\s*(\d+))?")
 PLACEHOLDER = re.compile(
     r"\[(?=[^\]\n]*(?:TODO|TBD|FIXME|INSERT|PLACEHOLDER|XXX|\bDOI\b|\bLINK\b))[^\]\n]{2,120}\]",
     re.IGNORECASE,
@@ -145,6 +149,92 @@ def citation_superscript_report(markdown: str) -> list[dict[str, Any]]:
             violations.append({"kind": "citation-before-punctuation", "marker": content,
                                "context": markdown[max(0, match.start() - 30):match.end() + 5]})
     return violations
+
+
+def _expand_citation_marker(content: str) -> list[int] | None:
+    """Expand ``1, 3-5`` (hyphen, en dash or em dash) into ``[1, 3, 4, 5]``.
+
+    Returns ``None`` when the superscript is not a pure citation marker, so a
+    chemistry charge (``Fe<sup>3+</sup>``) or a unit exponent is ignored rather
+    than misread as a reference number.
+    """
+    stripped = content.strip()
+    if not stripped or not CITATION_MARKER_CHARS.fullmatch(stripped):
+        return None
+    numbers: list[int] = []
+    for part in stripped.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        match = CITATION_RANGE.fullmatch(part)
+        if match is None:
+            return None
+        start = int(match.group(1))
+        end = int(match.group(2)) if match.group(2) is not None else start
+        step = 1 if end >= start else -1
+        numbers.extend(range(start, end + step, step))
+    return numbers
+
+
+def citation_order_monotonic_gate(markdown: str) -> dict[str, Any]:
+    """First appearances of cited references must be ``1, 2, ..., N``.
+
+    Only superscript citation markers in the body are scanned; the reference
+    list after a ``# References``-style heading is truncated. A marker directly
+    after a digit (``10<sup>-3</sup>``) is scientific notation and is skipped.
+    Re-citing an already seen number is allowed. Two violations are reported:
+
+    * ``jump-ahead``: a new number is greater than ``max_seen + 1``; the
+      ``skipped`` field lists the numbers that have not appeared yet.
+    * ``late-first-appearance``: a new number is lower than the highest number
+      already seen.
+    """
+    heading = REFERENCES_HEADING.search(markdown)
+    body = markdown[:heading.start()] if heading else markdown
+    seen: set[int] = set()
+    stream: list[int] = []
+    first_appearance: list[int] = []
+    violations: list[dict[str, Any]] = []
+    max_seen = 0
+    marker_count = 0
+    for match in CITATION_SUPERSCRIPT.finditer(body):
+        before = body[match.start() - 1] if match.start() else ""
+        if before.isdigit():
+            continue
+        numbers = _expand_citation_marker(match.group(1))
+        if numbers is None:
+            continue
+        marker_count += 1
+        line = body.count("\n", 0, match.start()) + 1
+        context = body[max(0, match.start() - 30):match.end() + 30]
+        for number in numbers:
+            if number <= 0:
+                continue
+            stream.append(number)
+            if number in seen:
+                continue
+            if number > max_seen + 1:
+                violations.append({
+                    "kind": "jump-ahead", "number": number, "after": max_seen,
+                    "skipped": list(range(max_seen + 1, number)),
+                    "line": line, "context": context,
+                })
+            elif number <= max_seen:
+                violations.append({
+                    "kind": "late-first-appearance", "number": number,
+                    "max_seen": max_seen, "line": line, "context": context,
+                })
+            seen.add(number)
+            first_appearance.append(number)
+            max_seen = max(max_seen, number)
+    return {
+        "ok": not violations,
+        "marker_count": marker_count,
+        "first_appearance_order": first_appearance,
+        "citation_stream": stream,
+        "violations": violations,
+        "references_section_truncated": heading is not None,
+    }
 
 
 def equation_numbering_report(markdown: str, *, prefix: str = "") -> dict[str, Any]:
@@ -259,11 +349,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         entry = {"jargon": scan_jargon(text),
                  "phi_glyph": phi_glyph_report(text),
                  "code_scientific_notation": find_code_scientific_notation(text),
-                 "citation_superscripts": citation_superscript_report(text)}
+                 "citation_superscripts": citation_superscript_report(text),
+                 "citation_order": citation_order_monotonic_gate(text),
+                 "equation_numbering": equation_numbering_report(text)}
         report["markdown"][name] = entry
         report["ok"] &= (not entry["jargon"] and entry["phi_glyph"]["ok"]
                          and not entry["code_scientific_notation"]
-                         and not entry["citation_superscripts"])
+                         and not entry["citation_superscripts"]
+                         and entry["citation_order"]["ok"]
+                         and entry["equation_numbering"]["ok"])
     if args.require_in:
         sections: dict[str, str] = {}
         for pair in args.require_in:

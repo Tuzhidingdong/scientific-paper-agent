@@ -111,6 +111,8 @@ For a narrow task, check affected rules plus inexpensive global consistency cond
 
 ## 9. Close each task with a state update
 
+Before delivering or archiving a manuscript version, verify that the `smaf-editorial-audit` JSON report for that exact version is PASS. A missing report, a report produced for a different manuscript version, or any failing gate blocks sign-off and must be recorded as an open item.
+
 Append the task result, changed artifact IDs, output versions, dependency impact, stale descendants, unresolved questions and baseline-check results with smaf-change transition. Capture a follow-up metadata snapshot with smaf-change snapshot after task integration.
 
 Report what changed and what was deliberately left untouched. Keep the project open unless the author explicitly closes or archives it.
