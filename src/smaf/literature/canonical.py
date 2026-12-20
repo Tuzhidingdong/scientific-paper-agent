@@ -241,6 +241,8 @@ def render_bibliography(
         tail = f"{journal}"
         if record.get("volume"):
             tail += f" {record['volume']}"
+            if record.get("issue"):
+                tail += f"({record['issue']})"
         locator = record.get("pages") or record.get("article_number")
         if locator:
             tail += f", {locator}"
