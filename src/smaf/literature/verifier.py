@@ -438,6 +438,21 @@ def verify_bibliography(
     else:
         raise ValueError("fmt must be auto, markdown, bibtex or csl-json")
 
+    if not entries:
+        return {
+            "status": "FAIL",
+            "format": selected_format,
+            "error_codes": ["EMPTY_BIBLIOGRAPHY"],
+            "items": [],
+            "summary": {
+                "total": 0,
+                "passed": 0,
+                "failed": 1,
+                "retracted": 0,
+                "parse_error": "No bibliography entries were parsed.",
+            },
+        }
+
     audits = [verify_reference(entry, client=api) for entry in entries]
     failed = sum(item.get("status") != "PASS" for item in audits)
     retracted = sum("RETRACTED" in item.get("error_codes", []) for item in audits)
