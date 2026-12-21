@@ -32,3 +32,21 @@ Do not edit manuscript files. Do not perform journal formatting checks. Do not i
 ## Mandatory reference-integrity evidence
 
 Before recommending scientific submission readiness, inspect the bibliography integrity JSON for the exact reviewed manuscript version. The references must have been generated from canonical DOI records and checked with smaf-ref-verify. Require summary.failed == 0 and summary.retracted == 0. A missing, stale, non-zero or unavailable report is a blocking review finding. A suggested DOI or a citation that merely looks plausible is not evidence of verification. Do not silently repair references; report discrepancies for Worker A to resolve from canonical source metadata.
+
+
+## Mandatory Wave 2 editorial zero-leak and citation gates
+
+Run smaf-editorial-audit on the exact manuscript version before sign-off.
+Default English mode requires zero CJK characters, rejects raw decimals with
+more than six places (except explicitly annotated Ha/Hartree energies), empty
+or case-insensitive duplicate headings, and pipeline/editorial residue. The
+DOCX fallback scans body text, tables, headers and footers for raw underscores,
+carets, standalone um/xi, and ASCII (A) residue.
+
+For Supporting Information, use --si-mode: first citation appearances must be
+S1…SK; any main-text citation must have a separate-numbering explanation under
+## References. Use --check-methods-citations to require citations in Methods
+and beside each detected methodology keyword. A configured deprecated
+registry scans the main text, SI, tables and provenance/traceability artifacts;
+any retired value/module hit is a mandatory FAIL. Exemptions must be exact and
+narrowly scoped; methods_allow applies only inside Methods sections.

@@ -82,3 +82,17 @@ The document docs/reference_integrity_and_selection.md is normative for every li
 3. Before review sign-off, compliance sign-off, manuscript handoff or submission packaging, run smaf-ref-verify against the exact bibliography version. Archive its JSON report with that manuscript version. summary.failed must equal 0 and summary.retracted must equal 0; missing, stale, failing or absent reports are MANDATORY FAIL blockers.
 
 A DOI suggestion from title/author reverse lookup is a lead only, never a pass. Any mismatch must be corrected from canonical metadata and the verifier rerun. API credentials and Crossref contact mailto values must come only from environment variables; never commit credentials, private paths or project-specific literature assumptions.
+
+
+## Mandatory Wave 2 editorial zero-leak gates
+
+Run smaf-editorial-audit on the exact manuscript-facing Markdown and DOCX files
+before delivery. Default English mode requires zero CJK characters; it rejects
+raw decimal precision above six places, empty or case-insensitive duplicate
+headings, pipeline/editorial residue and rich-text markup leaks in DOCX body,
+tables, headers and footers. Use --si-mode for SI S1…SK monotonic numbering and
+a cross-document numbering note under ## References when main-text references
+are cited. Use --check-methods-citations for Methods citation completeness.
+When a deprecated registry is supplied, scan manuscript, SI, tables and
+provenance content and treat every retired value/module hit as a blocking FAIL.
+Exemptions must be exact; methods_allow is scoped to Methods sections.

@@ -62,36 +62,6 @@ def _lines(text: str) -> Iterable[tuple[int, str]]:
         yield number, line
 
 
-def scan_jargon(
-    text: str,
-    *,
-    extra_patterns: Sequence[str] = (),
-    allow: Sequence[str] = (),
-) -> list[dict[str, Any]]:
-    """Return jargon, internal-identifier and placeholder hits with line context.
-
-    ``allow`` is a sequence of literal substrings that are exempt (for example a
-    public product name that happens to match a default pattern).
-    """
-    patterns = [*DEFAULT_JARGON_PATTERNS, *extra_patterns]
-    compiled = [(pattern, re.compile(pattern, re.IGNORECASE)) for pattern in patterns]
-    hits: list[dict[str, Any]] = []
-    for number, line in _lines(text):
-        for pattern, regex in compiled:
-            for match in regex.finditer(line):
-                if any(token in match.group(0) for token in allow):
-                    continue
-                hits.append({"kind": "jargon", "term": match.group(0),
-                             "pattern": pattern, "line": number,
-                             "context": line[max(0, match.start() - 30):match.end() + 30]})
-        for match in PLACEHOLDER.finditer(line):
-            if any(token in match.group(0) for token in allow):
-                continue
-            hits.append({"kind": "placeholder", "term": match.group(0),
-                         "pattern": PLACEHOLDER.pattern, "line": number,
-                         "context": line[max(0, match.start() - 30):match.end() + 30]})
-    return hits
-
 
 def check_cross_section_consistency(
     sections: Mapping[str, str],
@@ -176,66 +146,6 @@ def _expand_citation_marker(content: str) -> list[int] | None:
     return numbers
 
 
-def citation_order_monotonic_gate(markdown: str) -> dict[str, Any]:
-    """First appearances of cited references must be ``1, 2, ..., N``.
-
-    Only superscript citation markers in the body are scanned; the reference
-    list after a ``# References``-style heading is truncated. A marker directly
-    after a digit (``10<sup>-3</sup>``) is scientific notation and is skipped.
-    Re-citing an already seen number is allowed. Two violations are reported:
-
-    * ``jump-ahead``: a new number is greater than ``max_seen + 1``; the
-      ``skipped`` field lists the numbers that have not appeared yet.
-    * ``late-first-appearance``: a new number is lower than the highest number
-      already seen.
-    """
-    heading = REFERENCES_HEADING.search(markdown)
-    body = markdown[:heading.start()] if heading else markdown
-    seen: set[int] = set()
-    stream: list[int] = []
-    first_appearance: list[int] = []
-    violations: list[dict[str, Any]] = []
-    max_seen = 0
-    marker_count = 0
-    for match in CITATION_SUPERSCRIPT.finditer(body):
-        before = body[match.start() - 1] if match.start() else ""
-        if before.isdigit():
-            continue
-        numbers = _expand_citation_marker(match.group(1))
-        if numbers is None:
-            continue
-        marker_count += 1
-        line = body.count("\n", 0, match.start()) + 1
-        context = body[max(0, match.start() - 30):match.end() + 30]
-        for number in numbers:
-            if number <= 0:
-                continue
-            stream.append(number)
-            if number in seen:
-                continue
-            if number > max_seen + 1:
-                violations.append({
-                    "kind": "jump-ahead", "number": number, "after": max_seen,
-                    "skipped": list(range(max_seen + 1, number)),
-                    "line": line, "context": context,
-                })
-            elif number <= max_seen:
-                violations.append({
-                    "kind": "late-first-appearance", "number": number,
-                    "max_seen": max_seen, "line": line, "context": context,
-                })
-            seen.add(number)
-            first_appearance.append(number)
-            max_seen = max(max_seen, number)
-    return {
-        "ok": not violations,
-        "marker_count": marker_count,
-        "first_appearance_order": first_appearance,
-        "citation_stream": stream,
-        "violations": violations,
-        "references_section_truncated": heading is not None,
-    }
-
 
 def equation_numbering_report(markdown: str, *, prefix: str = "") -> dict[str, Any]:
     """Check ``\\qquad(N)`` (or ``\\qquad(SN)``) labels are 1..n in order."""
@@ -318,65 +228,541 @@ def audit_docx_typography(
             "normal_style": normal, "bad_sizes": bad_sizes, "bad_line_spacings": bad_lines,
             "normal_ok": normal_ok}
 
+# Wave 2: domain-neutral editorial integrity gates.
 
-def audit_docx(path: str | Path, *, check_text: str | None = None) -> dict[str, Any]:
-    """Combined black-font, typography, phi-glyph and e-notation audit of one DOCX."""
-    text = docx_text(path)
+DEFAULT_METHODS_KEYWORDS: tuple[str, ...] = (
+    "CP2K", "VASP", "ORCA", "MACE", "PBE", "D3", "MOLOPT", "GTH",
+    "Hirshfeld", "ASE", "SciPy", "PyMC", "ArviZ", "Sobol", "Saltelli",
+    "Davies", "Bruggeman",
+)
+_METHODS_TITLES = {
+    "methods", "computational methods", "si methods",
+    "supporting information methods", "experimental methods",
+}
+_CODE_IDENTIFIER_PATTERN = r"\b[a-z]+_[a-z0-9_]+\b"
+DEFAULT_JARGON_PATTERNS = tuple(DEFAULT_JARGON_PATTERNS) + (
+    r"\bsealed\b", r"\bpatched\b", r"\bsmoke\s+test\b",
+    r"\bTO\s+BE\s+COMPLETED\b", r"\bVerified\s+against\b",
+    r"\bin\s+the\s+Markdown\s+view\b", r"^\s*-\s*none\s*$",
+    _CODE_IDENTIFIER_PATTERN,
+)
+_CJK_PATTERN = re.compile(r"[\u4e00-\u9fff]")
+_RAW_FLOAT_PATTERN = re.compile(r"(?<![\w.])[+-]?\d+\.(\d+)(?:[eE][+-]?\d+)?(?![\w.])")
+_MARKDOWN_HEADING_PATTERN = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
+_INLINE_CITATION_PATTERN = re.compile(r"<sup>([^<]*)</sup>|\[([^\[\]]+)\]")
+_METHOD_CITATION_PATTERN = re.compile(
+    r"<sup>[^<]+</sup>|\[(?:S?\d+(?:\s*[,;]\s*S?\d+|\s*[-\u2013\u2014]\s*S?\d+)*)\]"
+)
+_DOCX_URL_DOI_PATTERN = re.compile(
+    r"(?:https?://|www\.)\S+|\b10\.\d{4,9}/[^\s<>()]+|\bdoi:\s*\S+", re.IGNORECASE
+)
+_DOCX_UNIT_PATTERN = re.compile(r"(?<![A-Za-z])(?:um|xi)(?![A-Za-z])")
+_DOCX_ASCII_ANGSTROM_PATTERN = re.compile(r"\(\s*A\s*\)")
+
+def _heading_parts(line: str) -> tuple[int, str] | None:
+    match = _MARKDOWN_HEADING_PATTERN.match(line.strip())
+    if not match:
+        return None
+    return len(match.group(1)), match.group(2).strip().rstrip("#").strip()
+
+def _is_methods_heading(title: str) -> bool:
+    normalized = re.sub(r"^\s*\d+(?:\.\d+)*[.)]?\s*", "", title).strip().casefold()
+    return normalized in _METHODS_TITLES
+
+def _masked_line_for_identifiers(line: str) -> str:
+    masked = list(line)
+    patterns = (
+        re.compile(r"\$\$.*?\$\$|(?<!\$)\$(?!\$)[^$\n]*\$(?!\$)"),
+        re.compile(r"(?:https?://|www\.)\S+|\b10\.\d{4,9}/[^\s<>()]+", re.IGNORECASE),
+    )
+    for pattern in patterns:
+        for match in pattern.finditer(line):
+            for index in range(match.start(), match.end()):
+                if masked[index] != "\n":
+                    masked[index] = " "
+    return "".join(masked)
+
+def scan_jargon(
+    text: str, *, extra_patterns: Sequence[str] = (),
+    allow: Sequence[str] = (), methods_allow: Sequence[str] = (),
+) -> list[dict[str, Any]]:
+    """Scan editorial residue; methods_allow exemptions apply only in Methods sections."""
+    compiled = [(p, re.compile(p, re.IGNORECASE))
+                for p in (*DEFAULT_JARGON_PATTERNS, *extra_patterns)]
+    global_allow = {str(x).casefold() for x in allow}
+    method_allow = {str(x).casefold() for x in methods_allow}
+    hits: list[dict[str, Any]] = []
+    methods_level: int | None = None
+    in_display_math = False
+    for number, line in _lines(text):
+        heading = _heading_parts(line)
+        if heading:
+            level, title = heading
+            if _is_methods_heading(title):
+                methods_level = level
+            elif methods_level is not None and level <= methods_level:
+                methods_level = None
+        in_methods = methods_level is not None
+        display_delimiters = line.count(chr(36) * 2)
+        if in_display_math or display_delimiters % 2:
+            identifier_line = " " * len(line)
+        else:
+            identifier_line = _masked_line_for_identifiers(line)
+        if display_delimiters % 2:
+            in_display_math = not in_display_math
+        for pattern, regex in compiled:
+            candidate = identifier_line if pattern == _CODE_IDENTIFIER_PATTERN else line
+            for match in regex.finditer(candidate):
+                term = match.group(0)
+                folded = term.casefold()
+                if folded in global_allow or (in_methods and folded in method_allow):
+                    continue
+                hits.append({
+                    "kind": "jargon", "term": term, "pattern": pattern, "line": number,
+                    "context": line[max(0, match.start()-30):min(len(line), match.end()+30)],
+                })
+        for match in PLACEHOLDER.finditer(line):
+            if match.group(0).casefold() not in global_allow:
+                hits.append({
+                    "kind": "placeholder", "term": match.group(0),
+                    "pattern": PLACEHOLDER.pattern, "line": number,
+                    "context": line[max(0, match.start()-30):min(len(line), match.end()+30)],
+                })
+    return hits
+
+def cjk_character_gate(text: str) -> dict[str, Any]:
+    """Require zero CJK Unified Ideographs and report line-context for all hits."""
+    hits = []
+    for number, line in _lines(text):
+        for match in _CJK_PATTERN.finditer(line):
+            hits.append({
+                "character": match.group(0), "codepoint": f"U+{ord(match.group(0)):04X}",
+                "line": number,
+                "context": line[max(0, match.start()-24):min(len(line), match.end()+24)],
+            })
+    return {"ok": not hits, "count": len(hits), "hits": hits}
+
+def raw_float_precision_gate(text: str, *, max_decimals: int = 6) -> dict[str, Any]:
+    """Reject raw decimal literals beyond the limit, except Ha/Hartree energies and hashes."""
+    hits = []
+    for number, line in _lines(text):
+        hash_spans = [
+            m.span() for m in re.finditer(r"\b0x[0-9a-f]{8,}\b|\b[0-9a-f]{24,}\b", line, re.I)
+        ]
+        for match in _RAW_FLOAT_PATTERN.finditer(line):
+            decimals = len(match.group(1))
+            if decimals <= max_decimals or any(a <= match.start() < b for a, b in hash_spans):
+                continue
+            context = line[max(0, match.start()-24):min(len(line), match.end()+24)]
+            if re.search(r"\b(?:Ha|Hartree)\b", context, re.IGNORECASE):
+                continue
+            hits.append({
+                "value": match.group(0), "decimal_places": decimals,
+                "line": number, "context": context,
+            })
+    return {"ok": not hits, "max_decimals": max_decimals, "count": len(hits), "hits": hits}
+
+def heading_structure_gate(markdown: str) -> dict[str, Any]:
+    """Reject consecutive/end-empty headings and duplicate titles ignoring case."""
+    lines = markdown.splitlines()
+    headings, empty_sections, duplicates = [], [], []
+    seen: dict[str, dict[str, Any]] = {}
+    for index, line in enumerate(lines):
+        parsed = _heading_parts(line)
+        if not parsed:
+            continue
+        level, title = parsed
+        current = {"title": title, "level": level, "line": index+1}
+        headings.append(current)
+        key = title.casefold()
+        if key in seen:
+            duplicates.append({
+                "title": title, "line": index+1,
+                "first_line": seen[key]["line"], "first_title": seen[key]["title"],
+            })
+        else:
+            seen[key] = current
+        next_index = index+1
+        while next_index < len(lines) and not lines[next_index].strip():
+            next_index += 1
+        if next_index >= len(lines) or _heading_parts(lines[next_index]):
+            empty_sections.append({
+                "title": title, "line": index+1,
+                "kind": "empty-at-end" if next_index >= len(lines) else "consecutive-empty-heading",
+            })
+    return {
+        "ok": not empty_sections and not duplicates,
+        "headings": headings, "empty_sections": empty_sections, "duplicates": duplicates,
+    }
+
+def _citation_numbers(content: str, prefix: str) -> list[int] | None:
+    escaped = re.escape(prefix)
+    range_pattern = (
+        rf"{escaped}(\d+)(?:\s*[-\u2013\u2014]\s*{escaped}(\d+))?"
+        if prefix else r"(\d+)(?:\s*[-\u2013\u2014]\s*(\d+))?"
+    )
+    result: list[int] = []
+    for part in re.split(r"\s*,\s*", content.strip()):
+        match = re.fullmatch(range_pattern, part)
+        if not match:
+            return None
+        first = int(match.group(1))
+        last = int(match.group(2)) if match.group(2) else first
+        step = 1 if last >= first else -1
+        result.extend(range(first, last+step, step))
+    return result
+
+def citation_order_monotonic_gate(
+    markdown: str, *, prefix: str = "", require_cross_doc_note: bool = False,
+) -> dict[str, Any]:
+    """Check sequential first appearances for plain or prefixed citations."""
+    heading = REFERENCES_HEADING.search(markdown)
+    body = markdown[:heading.start()] if heading else markdown
+    reference_text = markdown[heading.end():] if heading else ""
+    seen: set[int] = set()
+    stream: list[Any] = []
+    first: list[Any] = []
+    violations: list[dict[str, Any]] = []
+    max_seen = marker_count = 0
+    saw_main_reference = False
+    for match in _INLINE_CITATION_PATTERN.finditer(body):
+        content = match.group(1) if match.group(1) is not None else match.group(2)
+        numbers = _citation_numbers(content, prefix)
+        if numbers is None:
+            if prefix == "S" and re.fullmatch(r"\s*\d+(?:\s*[,;\-–—]\s*\d+)*\s*", content):
+                saw_main_reference = True
+            continue
+        marker_count += 1
+        line = body.count("\n", 0, match.start()) + 1
+        context = body[max(0, match.start()-30):min(len(body), match.end()+30)]
+        for number in numbers:
+            if number <= 0:
+                continue
+            label: Any = f"{prefix}{number}" if prefix else number
+            stream.append(label)
+            if number in seen:
+                continue
+            if number > max_seen+1:
+                violations.append({
+                    "kind": "jump-ahead", "number": number, "label": label, "after": max_seen,
+                    "skipped": [f"{prefix}{v}" if prefix else v
+                                for v in range(max_seen+1, number)],
+                    "line": line, "context": context,
+                })
+            elif number <= max_seen:
+                violations.append({
+                    "kind": "late-first-appearance", "number": number, "label": label,
+                    "max_seen": max_seen, "line": line, "context": context,
+                })
+            seen.add(number)
+            first.append(label)
+            max_seen = max(max_seen, number)
+    note_found = False
+    if prefix == "S" and saw_main_reference and require_cross_doc_note:
+        paragraphs = [p.strip() for p in re.split(r"\n\s*\n", reference_text) if p.strip()]
+        note_rx = re.compile(
+            r"\b(?:main(?:[- ]text)?|manuscript)\b.*\b(?:supporting information|supplementary information|\bSI\b)\b.*\b(?:references?|citations?|number(?:ed|ing)?)\b"
+            r"|\b(?:supporting information|supplementary information|\bSI\b)\b.*\b(?:main(?:[- ]text)?|manuscript)\b.*\b(?:references?|citations?|number(?:ed|ing)?)\b",
+            re.I | re.S,
+        )
+        note_found = any(note_rx.search(p) for p in paragraphs)
+        if not note_found:
+            violations.append({
+                "kind": "missing_cross_doc_note", "line": None,
+                "context": "References must explain separate main-text and SI numbering.",
+            })
+    return {
+        "ok": not violations, "prefix": prefix, "marker_count": marker_count,
+        "first_appearance_order": first, "citation_stream": stream, "violations": violations,
+        "references_section_truncated": heading is not None,
+        "saw_unprefixed_main_reference": saw_main_reference, "cross_doc_note_found": note_found,
+    }
+
+def methods_citation_completeness_gate(
+    markdown: str, *, keywords: Sequence[str] = DEFAULT_METHODS_KEYWORDS,
+) -> dict[str, Any]:
+    """Require an inline citation in Methods and beside each detected method keyword."""
+    lines = markdown.splitlines()
+    blocks: list[list[tuple[int, str]]] = []
+    active_level: int | None = None
+    active: list[tuple[int, str]] = []
+    for number, line in enumerate(lines, 1):
+        heading = _heading_parts(line)
+        if heading:
+            level, title = heading
+            if active_level is not None and level <= active_level:
+                if active:
+                    blocks.append(active)
+                active, active_level = [], None
+            if _is_methods_heading(title):
+                active_level, active = level, []
+            if active_level is None:
+                continue
+        if active_level is not None:
+            active.append((number, line))
+    if active:
+        blocks.append(active)
+    if not blocks:
+        return {"ok": True, "methods_section_found": False, "citation_count": 0,
+                "keyword_hits": [], "violations": []}
+    citations = 0
+    keyword_hits: list[dict[str, Any]] = []
+    violations: list[dict[str, Any]] = []
+    for block in blocks:
+        paragraphs: list[list[tuple[int, str]]] = []
+        paragraph: list[tuple[int, str]] = []
+        for item in block:
+            if not item[1].strip() or _heading_parts(item[1]):
+                if paragraph:
+                    paragraphs.append(paragraph)
+                    paragraph = []
+            else:
+                paragraph.append(item)
+        if paragraph:
+            paragraphs.append(paragraph)
+        for para_lines in paragraphs:
+            para_text = "\n".join(value for _, value in para_lines)
+            citation_matches = list(_METHOD_CITATION_PATTERN.finditer(para_text))
+            citations += len(citation_matches)
+            for keyword in keywords:
+                if not keyword:
+                    continue
+                for match in re.finditer(r"(?<!\w)"+re.escape(str(keyword))+r"(?!\w)",
+                                         para_text, re.IGNORECASE):
+                    line_no = para_lines[0][0] + para_text.count("\n", 0, match.start())
+                    context = para_text[max(0, match.start()-45):min(len(para_text), match.end()+45)]
+                    keyword_hits.append({
+                        "keyword": str(keyword), "line": line_no, "context": context,
+                        "has_inline_citation": bool(citation_matches),
+                    })
+                    if not citation_matches:
+                        violations.append({
+                            "kind": "uncited-method-keyword", "keyword": str(keyword),
+                            "line": line_no, "context": context,
+                        })
+    if citations == 0:
+        violations.insert(0, {
+            "kind": "missing_methods_citations", "line": None,
+            "context": "A Methods section exists but contains no inline citations.",
+        })
+    return {
+        "ok": not violations, "methods_section_found": True, "citation_count": citations,
+        "keyword_hits": keyword_hits, "violations": violations,
+    }
+
+def load_deprecated_registry(path: str | Path) -> dict[str, list[str]]:
+    """Load JSON arrays for deprecated values and modules."""
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError("Deprecated registry must be a JSON object.")
+    values = payload.get("deprecated_values", payload.get("values", []))
+    modules = payload.get("deprecated_modules", payload.get("modules", []))
+    if isinstance(values, str):
+        values = [values]
+    if isinstance(modules, str):
+        modules = [modules]
+    if not isinstance(values, list) or not isinstance(modules, list):
+        raise ValueError("Deprecated registry entries must be arrays or strings.")
+    return {
+        "deprecated_values": [str(v) for v in values if str(v)],
+        "deprecated_modules": [str(v) for v in modules if str(v)],
+    }
+
+def deprecated_registry_gate(
+    texts_by_file: Mapping[str, str], *,
+    deprecated_values: Sequence[str] = (), deprecated_modules: Sequence[str] = (),
+) -> dict[str, Any]:
+    """Fail on retired literals/modules in content or module filenames."""
+    hits: list[dict[str, Any]] = []
+    tokens = [(str(v), "deprecated-value") for v in deprecated_values if str(v)]
+    tokens += [(str(v), "deprecated-module") for v in deprecated_modules if str(v)]
+    for filename, source in texts_by_file.items():
+        content = str(source)
+        lines = content.splitlines()
+        for token, kind in tokens:
+            for match in re.finditer(re.escape(token), content, re.IGNORECASE):
+                line_no = content.count("\n", 0, match.start()) + 1
+                line_start = content.rfind("\n", 0, match.start()) + 1
+                line_text = lines[line_no-1] if line_no <= len(lines) else ""
+                offset = match.start() - line_start
+                hits.append({
+                    "kind": kind, "term": token, "file": str(filename), "line": line_no,
+                    "context": line_text[max(0, offset-24):min(len(line_text), offset+len(token)+24)],
+                })
+            if kind == "deprecated-module" and re.search(re.escape(token), str(filename), re.I):
+                hits.append({
+                    "kind": "deprecated-module-filename", "term": token,
+                    "file": str(filename), "line": 0, "context": str(filename),
+                })
+    return {"ok": not hits, "status": "PASS" if not hits else "FAIL",
+            "count": len(hits), "hits": hits, "files_scanned": list(texts_by_file)}
+
+def _docx_visible_parts_text(path: str | Path) -> str:
+    paragraphs: list[str] = []
+    with zipfile.ZipFile(Path(path)) as archive:
+        names = [
+            name for name in archive.namelist()
+            if name == "word/document.xml"
+            or re.fullmatch(r"word/(?:header|footer)\d+\.xml", name)
+        ]
+        for name in names:
+            root = ET.fromstring(archive.read(name))
+            for paragraph in root.iter(f"{{{W}}}p"):
+                value = "".join(
+                    node.text or "" for node in paragraph.iter()
+                    if node.tag in (f"{{{W}}}t", f"{{{M}}}t")
+                )
+                if value:
+                    paragraphs.append(value)
+    return "\n".join(paragraphs)
+
+def docx_markup_leak_gate(path: str | Path, *, allow: Sequence[str] = ()) -> dict[str, Any]:
+    """Scan body, tables, headers and footers for raw markup and unit residue."""
+    text = _docx_visible_parts_text(path)
+    masked = [False] * len(text)
+    for match in _DOCX_URL_DOI_PATTERN.finditer(text):
+        for index in range(match.start(), match.end()):
+            masked[index] = True
+    for token in allow:
+        if token:
+            for match in re.finditer(re.escape(str(token)), text, re.IGNORECASE):
+                for index in range(match.start(), match.end()):
+                    masked[index] = True
+    findings: list[dict[str, Any]] = []
+    lines = text.splitlines()
+    def record(kind: str, match: re.Match[str]) -> None:
+        if any(masked[pos] for pos in range(match.start(), match.end())):
+            return
+        line_no = text.count("\n", 0, match.start()) + 1
+        line_text = lines[line_no-1] if line_no <= len(lines) else ""
+        findings.append({
+            "kind": kind, "term": match.group(0), "line": line_no, "context": line_text[:160],
+        })
+    for match in re.finditer(r"_", text):
+        if not masked[match.start()]:
+            record("underscore", match)
+    for match in re.finditer(r"\^", text):
+        record("caret", match)
+    for match in _DOCX_UNIT_PATTERN.finditer(text):
+        record("unit-residue", match)
+    for match in _DOCX_ASCII_ANGSTROM_PATTERN.finditer(text):
+        record("ascii-unit", match)
+    return {"ok": not findings, "count": len(findings), "findings": findings, "allow": list(allow)}
+
+def audit_docx(
+    path: str | Path, *, check_text: str | None = None,
+    english_only: bool = True, max_decimals: int = 6, allow: Sequence[str] = (),
+) -> dict[str, Any]:
+    """Combined DOCX audit with language, precision and rich-text fallback gates."""
+    text = _docx_visible_parts_text(path)
     source = text if check_text is None else f"{text}\n{check_text}"
     colours = audit_docx_colours(path)
     typography = audit_docx_typography(path, normal_size=22, normal_line=360)
     phi = phi_glyph_report(source)
     notation = find_code_scientific_notation(source)
-    ok = colours["ok"] and typography["ok"] and phi["ok"] and not notation
-    return {"file": str(path), "ok": ok,
-            "status": "PASS" if ok else "FAIL",
-            "colours": colours, "typography": typography,
-            "phi_glyph": phi, "code_scientific_notation": notation}
+    cjk = cjk_character_gate(source)
+    cjk = {**cjk, "ok": cjk["ok"] if english_only else True, "enforced": english_only}
+    precision = raw_float_precision_gate(source, max_decimals=max_decimals)
+    markup = docx_markup_leak_gate(path, allow=allow)
+    ok = (colours["ok"] and typography["ok"] and phi["ok"] and not notation
+          and cjk["ok"] and precision["ok"] and markup["ok"])
+    return {
+        "file": str(path), "ok": ok, "status": "PASS" if ok else "FAIL",
+        "colours": colours, "typography": typography, "phi_glyph": phi,
+        "code_scientific_notation": notation, "cjk_characters": cjk,
+        "raw_float_precision": precision, "docx_markup_leaks": markup,
+    }
 
+def _safe_print(value: Any) -> None:
+    """Print JSON safely on Windows legacy console encodings such as GBK."""
+    payload = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, indent=2)
+    try:
+        print(payload)
+    except UnicodeEncodeError:
+        encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+        print(payload.encode(encoding, errors="backslashreplace").decode(encoding))
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Generic editorial gates for Markdown sources and rendered DOCX files.")
+        description="Generic editorial gates for Markdown sources and rendered DOCX files."
+    )
     parser.add_argument("markdown", nargs="*", help="Markdown sources to scan")
     parser.add_argument("--docx", action="append", default=[], help="DOCX file to audit")
-    parser.add_argument("--require-in", action="append", default=[],
-                        metavar="SECTION:LITERAL",
+    parser.add_argument("--require-in", action="append", default=[], metavar="SECTION:LITERAL",
                         help="literal that must appear in a named Markdown section")
+    parser.add_argument("--si-mode", action="store_true",
+                        help="enforce S-prefixed SI citations and cross-document note")
+    parser.add_argument("--deprecated-registry", metavar="JSON",
+                        help="JSON file containing deprecated_values/deprecated_modules")
+    parser.add_argument("--allow-cjk", action="store_true",
+                        help="disable the default English-only CJK zero-tolerance gate")
+    parser.add_argument("--check-methods-citations", action="store_true",
+                        help="require Methods and paragraph-level methodology citations")
     args = parser.parse_args(argv)
     report: dict[str, Any] = {"markdown": {}, "docx": {}, "ok": True}
+    texts_by_file: dict[str, str] = {}
     for name in args.markdown:
-        text = Path(name).read_text(encoding="utf-8")
-        entry = {"jargon": scan_jargon(text),
-                 "phi_glyph": phi_glyph_report(text),
-                 "code_scientific_notation": find_code_scientific_notation(text),
-                 "citation_superscripts": citation_superscript_report(text),
-                 "citation_order": citation_order_monotonic_gate(text),
-                 "equation_numbering": equation_numbering_report(text)}
+        source = Path(name).read_text(encoding="utf-8")
+        texts_by_file[name] = source
+        jargon = scan_jargon(source)
+        phi = phi_glyph_report(source)
+        notation = find_code_scientific_notation(source)
+        citation_shape = citation_superscript_report(source)
+        citation_order = citation_order_monotonic_gate(
+            source, prefix="S" if args.si_mode else "", require_cross_doc_note=args.si_mode,
+        )
+        equations = equation_numbering_report(source)
+        cjk = cjk_character_gate(source)
+        cjk = {**cjk, "ok": cjk["ok"] if not args.allow_cjk else True,
+               "enforced": not args.allow_cjk}
+        precision = raw_float_precision_gate(source)
+        structure = heading_structure_gate(source)
+        entry: dict[str, Any] = {
+            "jargon": jargon, "phi_glyph": phi, "code_scientific_notation": notation,
+            "citation_superscripts": citation_shape, "citation_order": citation_order,
+            "equation_numbering": equations, "cjk_characters": cjk,
+            "raw_float_precision": precision, "heading_structure": structure,
+        }
+        if args.check_methods_citations:
+            entry["methods_citations"] = methods_citation_completeness_gate(source)
         report["markdown"][name] = entry
-        report["ok"] &= (not entry["jargon"] and entry["phi_glyph"]["ok"]
-                         and not entry["code_scientific_notation"]
-                         and not entry["citation_superscripts"]
-                         and entry["citation_order"]["ok"]
-                         and entry["equation_numbering"]["ok"])
+        report["ok"] &= (
+            not jargon and phi["ok"] and not notation and not citation_shape
+            and citation_order["ok"] and equations["ok"] and cjk["ok"]
+            and precision["ok"] and structure["ok"]
+            and entry.get("methods_citations", {}).get("ok", True)
+        )
     if args.require_in:
         sections: dict[str, str] = {}
         for pair in args.require_in:
             section, _, literal = pair.partition(":")
-            for name in args.markdown:
-                text = Path(name).read_text(encoding="utf-8")
-                if f"## {section}" in text:
-                    sections[f"{name}:{section}"] = text.split(f"## {section}", 1)[1]
-        literals = [pair.partition(":")[2] for pair in args.require_in]
-        consistency = check_cross_section_consistency(sections, literals)
+            for name, source in texts_by_file.items():
+                if f"## {section}" in source:
+                    sections[f"{name}:{section}"] = source.split(f"## {section}", 1)[1]
+        consistency = check_cross_section_consistency(
+            sections, [pair.partition(":")[2] for pair in args.require_in]
+        )
         report["cross_section_consistency"] = consistency
         report["ok"] &= consistency["ok"]
     for name in args.docx:
-        entry = audit_docx(name)
+        entry = audit_docx(name, english_only=not args.allow_cjk)
         report["docx"][name] = entry
         report["ok"] &= entry["ok"]
-    print(json.dumps(report, ensure_ascii=False, indent=2))
+        try:
+            texts_by_file[name] = _docx_visible_parts_text(name)
+        except (OSError, zipfile.BadZipFile, KeyError, ET.ParseError) as exc:
+            report["ok"] = False
+            report.setdefault("docx_read_errors", []).append({"file": name, "error": str(exc)})
+    if args.deprecated_registry:
+        registry = load_deprecated_registry(args.deprecated_registry)
+        deprecated = deprecated_registry_gate(
+            texts_by_file, deprecated_values=registry["deprecated_values"],
+            deprecated_modules=registry["deprecated_modules"],
+        )
+        report["deprecated_registry"] = deprecated
+        report["ok"] &= deprecated["ok"]
+    _safe_print(report)
     return 0 if report["ok"] else 1
 
-
-if __name__ == "__main__":  # pragma: no cover - CLI entry point
+if __name__ == "__main__":  # pragma: no cover
     raise SystemExit(main(sys.argv[1:]))

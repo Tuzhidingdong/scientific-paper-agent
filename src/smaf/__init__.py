@@ -22,6 +22,14 @@ from .editorial_gates import (
     find_code_scientific_notation,
     phi_glyph_report,
     scan_jargon,
+    cjk_character_gate,
+    raw_float_precision_gate,
+    heading_structure_gate,
+    docx_markup_leak_gate,
+    deprecated_registry_gate,
+    load_deprecated_registry,
+    methods_citation_completeness_gate,
+    DEFAULT_METHODS_KEYWORDS,
 )
 
 __version__ = "0.1.0"
@@ -46,4 +54,12 @@ __all__ = [
     "find_code_scientific_notation",
     "phi_glyph_report",
     "scan_jargon",
+    "cjk_character_gate",
+    "raw_float_precision_gate",
+    "heading_structure_gate",
+    "docx_markup_leak_gate",
+    "deprecated_registry_gate",
+    "load_deprecated_registry",
+    "methods_citation_completeness_gate",
+    "DEFAULT_METHODS_KEYWORDS",
 ]

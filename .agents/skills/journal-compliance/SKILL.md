@@ -79,3 +79,21 @@ Reference verification is a submission-blocking requirement, separate from journ
 - Run smaf-ref-verify against the exact bibliography and archive its JSON report with the audited manuscript version.
 - summary.failed == 0 and summary.retracted == 0 are mandatory. A missing, stale or non-zero report is MANDATORY FAIL.
 - Do not manually repair or normalize a citation. Return the canonical correction to Worker A, then rerun verification against the revised files.
+
+
+## Mandatory Wave 2 editorial zero-leak and citation gates
+
+Run smaf-editorial-audit on the exact manuscript version before sign-off.
+Default English mode requires zero CJK characters, rejects raw decimals with
+more than six places (except explicitly annotated Ha/Hartree energies), empty
+or case-insensitive duplicate headings, and pipeline/editorial residue. The
+DOCX fallback scans body text, tables, headers and footers for raw underscores,
+carets, standalone um/xi, and ASCII (A) residue.
+
+For Supporting Information, use --si-mode: first citation appearances must be
+S1…SK; any main-text citation must have a separate-numbering explanation under
+## References. Use --check-methods-citations to require citations in Methods
+and beside each detected methodology keyword. A configured deprecated
+registry scans the main text, SI, tables and provenance/traceability artifacts;
+any retired value/module hit is a mandatory FAIL. Exemptions must be exact and
+narrowly scoped; methods_allow applies only inside Methods sections.

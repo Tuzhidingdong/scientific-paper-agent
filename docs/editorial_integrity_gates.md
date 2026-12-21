@@ -1,6 +1,6 @@
 # Editorial Integrity Gates
 
-Version: 1.0.0  
+Version: 2.0.0  
 Status: normative for manuscript text and rendered Word output  
 Implementation: `src/smaf/editorial_gates.py` (`smaf-editorial-audit`)
 
@@ -97,3 +97,45 @@ A failing gate blocks the change that introduced it. Fix the source, rebuild,
 and rerun the complete gate set; do not edit the rendered DOCX by hand. When a
 gate cannot pass because the underlying value is genuinely unavailable, record
 the open action and report it as unresolved instead of weakening the gate.
+
+
+## 8. Zero-leak language, precision and structure
+
+English manuscripts require zero CJK Unified Ideographs unless --allow-cjk is
+explicitly selected. The jargon scanner blocks editorial/pipeline residue:
+sealed, patched, smoke test, TO BE COMPLETED, Verified against, in the Markdown
+view, isolated - none entries and code-style underscore identifiers. Inline or
+display math and URL/DOI spans are excluded from identifier matching. Global
+allow entries must exactly match a token; methods_allow applies only in Methods,
+Computational Methods or SI Methods sections.
+
+The CJK gate reports each character with line and context. The raw-float gate
+rejects unannotated decimal literals with more than six decimal places; explicit
+Ha/Hartree total energies and hexadecimal hashes are excluded. The heading gate
+rejects body-less consecutive/end headings and duplicate titles ignoring case.
+
+## 9. DOCX rich-text fallback
+
+DOCX audit covers body paragraphs, tables, headers and footers. It additionally
+applies CJK and raw-float checks and rejects unapproved raw underscores, carets,
+standalone um/xi and ASCII (A) unit residue. URL/DOI spans and exact allow
+entries are exempt. Set english_only=False in the API, or pass --allow-cjk,
+only for a deliberately non-English document.
+
+## 10. Deprecated-value and module registry
+
+A JSON registry contains deprecated_values and deprecated_modules string
+arrays. load_deprecated_registry validates it; deprecated_registry_gate scans
+every supplied artifact, including main text, SI, tables and provenance
+records. Retired values/modules in content, or a retired module in a filename,
+are FAIL findings with file, line and context. CLI option: --deprecated-registry.
+
+## 11. Main/SI numbering and Methods references
+
+SI mode accepts <sup>S1,S2</sup>, [S1], [S1-S3] and [S1–S3]. First appearances
+must be S1, S2, …, SK. If an SI source cites an unprefixed main-text reference,
+--si-mode requires a sentence under ## References explaining the separate
+main-text/SI numbering. Methods citation completeness requires at least one
+citation in an existing Methods section and a citation in the same paragraph as
+every detected methodology keyword. Callers may pass a custom keyword list.
+

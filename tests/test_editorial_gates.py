@@ -222,5 +222,174 @@ class PackageExportTests(unittest.TestCase):
         self.assertIn("editorial_gates", smaf.__all__)
 
 
+class WaveTwoEditorialGateTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_new_jargon_and_exact_allow_scopes(self):
+        from smaf.editorial_gates import scan_jargon
+        text = ("sealed; patched; smoke test; TO BE COMPLETED; Verified against; "
+                "in the Markdown view\n- none\nmodel_name\n$math_name$ "
+                "https://example.org/url_name\n"
+                + chr(36) * 2 + "\nformula_name\n" + chr(36) * 2 + "\n"
+                + "## Methods\n### Software\npymc_adapter\n"
+                "## Results\npymc_adapter\n")
+        hits = scan_jargon(text, methods_allow=("pymc_adapter",))
+        terms = [hit["term"].casefold() for hit in hits]
+        for term in ("sealed", "patched", "smoke test", "to be completed",
+                     "verified against", "in the markdown view", "- none"):
+            self.assertIn(term, terms)
+        self.assertEqual(terms.count("pymc_adapter"), 1)
+        self.assertEqual(terms.count("model_name"), 1)
+        self.assertNotIn("math_name", terms)
+        self.assertNotIn("url_name", terms)
+        self.assertNotIn("formula_name", terms)
+        self.assertFalse(scan_jargon("model_name", allow=("model_name",)))
+
+    def test_cjk_float_and_heading_gates(self):
+        from smaf.editorial_gates import cjk_character_gate, raw_float_precision_gate, heading_structure_gate
+        self.assertFalse(cjk_character_gate("Text 中文")["ok"])
+        self.assertEqual(cjk_character_gate("Text 中文")["count"], 2)
+        self.assertTrue(cjk_character_gate("English only")["ok"])
+        floats = raw_float_precision_gate(
+            "bad 1.1234567; energy -123.123456789 Ha; hash 0x1234567890abcdef"
+        )
+        self.assertEqual([hit["value"] for hit in floats["hits"]], ["1.1234567"])
+        self.assertTrue(raw_float_precision_gate("1.123456")["ok"])
+        headings = heading_structure_gate(
+            "## Supporting Information\n## Supporting information\nBody\n## End\n"
+        )
+        self.assertFalse(headings["ok"])
+        self.assertEqual(len(headings["duplicates"]), 1)
+        self.assertEqual([x["kind"] for x in headings["empty_sections"]],
+                         ["consecutive-empty-heading", "empty-at-end"])
+        self.assertTrue(heading_structure_gate("## Methods\nBody text\n")["ok"])
+
+    def test_si_citations_and_methods_completeness(self):
+        from smaf.editorial_gates import citation_order_monotonic_gate, methods_citation_completeness_gate
+        good = ("Text<sup>S1,S2</sup> [S3–S4] [S2].\n## References\n"
+                "Main-text references and Supporting Information references are numbered separately.\n")
+        report = citation_order_monotonic_gate(good, prefix="S")
+        self.assertTrue(report["ok"], report["violations"])
+        self.assertEqual(report["first_appearance_order"], ["S1", "S2", "S3", "S4"])
+        bad = citation_order_monotonic_gate(
+            "Text [2] and SI [S2].\n## References\n1. Ref\n",
+            prefix="S", require_cross_doc_note=True,
+        )
+        self.assertTrue(any(x["kind"] == "missing_cross_doc_note" for x in bad["violations"]))
+        methods = methods_citation_completeness_gate(
+            "## Computational Methods\nCP2K and PBE [1].\nSobol sampling [2].\n## Results\nStable.\n"
+        )
+        self.assertTrue(methods["ok"], methods["violations"])
+        self.assertFalse(methods_citation_completeness_gate(
+            "## Methods\nCP2K and PBE used.\n"
+        )["ok"])
+
+    def test_deprecated_registry_and_docx_markup(self):
+        from smaf.editorial_gates import deprecated_registry_gate, load_deprecated_registry, docx_markup_leak_gate
+        dep = deprecated_registry_gate(
+            {"manuscript.md": "Old value 7.25", "retired_engine.py": "removed_adapter"},
+            deprecated_values=("7.25",), deprecated_modules=("retired_engine", "removed_adapter"),
+        )
+        self.assertFalse(dep["ok"])
+        self.assertTrue(deprecated_registry_gate(
+            {"manuscript.md": "No retired entries here."},
+            deprecated_values=("7.25",), deprecated_modules=("retired_engine",),
+        )["ok"])
+        registry = self.root / "registry.json"
+        registry.write_text(json.dumps({"deprecated_values": ["7.25"],
+                                        "deprecated_modules": ["retired_engine"]}), encoding="utf-8")
+        loaded = load_deprecated_registry(registry)
+        self.assertEqual(loaded["deprecated_values"], ["7.25"])
+        self.assertEqual(loaded["deprecated_modules"], ["retired_engine"])
+        docx = _fake_docx(
+            self.root / "leak.docx",
+            '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>table text</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
+        )
+        with zipfile.ZipFile(docx, "a") as archive:
+            archive.writestr("word/header1.xml",
+                f'<w:hdr xmlns:w="{W}"><w:p><w:r><w:t>model_name</w:t></w:r></w:p></w:hdr>')
+            archive.writestr("word/footer1.xml",
+                f'<w:ftr xmlns:w="{W}"><w:p><w:r><w:t>x^2 um (A)</w:t></w:r></w:p></w:ftr>')
+        clean_docx = _fake_docx(
+            self.root / "clean-markup.docx",
+            '<w:p><w:r><w:t>Plain publication text</w:t></w:r></w:p>',
+        )
+        self.assertTrue(docx_markup_leak_gate(clean_docx)["ok"])
+        leaks = docx_markup_leak_gate(docx)
+        self.assertFalse(leaks["ok"])
+        self.assertEqual({x["kind"] for x in leaks["findings"]},
+                         {"underscore", "caret", "unit-residue", "ascii-unit"})
+        self.assertTrue(docx_markup_leak_gate(docx, allow=("model_name",))["count"] < leaks["count"])
+
+    def test_docx_audit_wires_language_precision_and_cli_codes(self):
+        path = _fake_docx(
+            self.root / "combined.docx",
+            '<w:p><w:r><w:t>正文 1.12345678</w:t></w:r></w:p>',
+            styles='<w:style w:type="paragraph" w:styleId="Normal"><w:rPr>'
+                   '<w:sz w:val="22"/></w:rPr><w:pPr><w:spacing w:line="360"/>'
+                   '</w:pPr></w:style>',
+        )
+        report = audit_docx(path)
+        self.assertFalse(report["ok"])
+        self.assertEqual(report["cjk_characters"]["count"], 2)
+        self.assertEqual(report["raw_float_precision"]["count"], 1)
+        self.assertTrue(audit_docx(path, english_only=False)["cjk_characters"]["ok"])
+        with tempfile.TemporaryDirectory() as temp:
+            good, bad = Path(temp)/"good.md", Path(temp)/"bad.md"
+            good.write_text("## Methods\nVASP [1].\n", encoding="utf-8")
+            bad.write_text("## Methods\nCP2K used.\n正文 1.12345678\n", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["--check-methods-citations", str(good)]), 0)
+                self.assertEqual(main(["--check-methods-citations", str(bad)]), 1)
+                self.assertEqual(main(["--allow-cjk", str(bad)]), 1)
+                cjk_only = self.root / "cjk-only.md"
+                cjk_only.write_text("A sentence with 中文.\n", encoding="utf-8")
+                self.assertEqual(main([str(cjk_only)]), 1)
+                self.assertEqual(main(["--allow-cjk", str(cjk_only)]), 0)
+
+                si_good = self.root / "si-good.md"
+                si_bad = self.root / "si-bad.md"
+                si_good.write_text(
+                    "Text [S1].\n## References\n"
+                    "The main text and Supporting Information references are numbered separately.\n",
+                    encoding="utf-8",
+                )
+                si_bad.write_text(
+                    "Text [2] and [S2].\n## References\n1. Reference\n",
+                    encoding="utf-8",
+                )
+                self.assertEqual(main(["--si-mode", str(si_good)]), 0)
+                self.assertEqual(main(["--si-mode", str(si_bad)]), 1)
+
+                registry = self.root / "deprecated.json"
+                registry.write_text(json.dumps({
+                    "deprecated_values": ["retired-value"],
+                    "deprecated_modules": ["retired-module"],
+                }), encoding="utf-8")
+                clean = self.root / "clean.md"
+                retired = self.root / "retired.md"
+                clean.write_text("Ordinary text.\n", encoding="utf-8")
+                retired.write_text("The retired-value remains.\n", encoding="utf-8")
+                self.assertEqual(main([
+                    "--deprecated-registry", str(registry), str(clean)
+                ]), 0)
+                self.assertEqual(main([
+                    "--deprecated-registry", str(registry), str(retired)
+                ]), 1)
+
+    def test_wave_two_package_exports(self):
+        import smaf
+        for name in ("cjk_character_gate", "raw_float_precision_gate",
+                     "heading_structure_gate", "docx_markup_leak_gate",
+                     "deprecated_registry_gate", "load_deprecated_registry",
+                     "methods_citation_completeness_gate", "DEFAULT_METHODS_KEYWORDS"):
+            self.assertTrue(hasattr(smaf, name), name)
+            self.assertIn(name, smaf.__all__)
+
 if __name__ == "__main__":
     unittest.main()
