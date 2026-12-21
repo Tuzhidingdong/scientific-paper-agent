@@ -10,7 +10,11 @@ def _normal(value: Any) -> str:
     return re.sub(r"\s+", " ", str(value or "")).strip().casefold()
 
 def _figure_number(figure: Mapping[str, Any]) -> str:
-    raw = figure.get("number", figure.get("id", figure.get("figure", "")))
+    raw = next(
+        (figure[key] for key in ("figure_id", "number", "id", "figure")
+         if figure.get(key) not in (None, "")),
+        "",
+    )
     match = re.search(r"(S?\d+[A-Za-z]?)", str(raw))
     return match.group(1) if match else str(raw)
 
@@ -21,13 +25,26 @@ def _caption_for(figure: Mapping[str, Any], manuscript_text: str, si_text: str) 
     match = pattern.search(source)
     return match.group(1).strip() if match else str(figure.get("caption") or "")
 
+def _panel_letter(value: Any) -> str | None:
+    """Extract a terminal panel letter, not the first letter of a panel label."""
+    text = str(value or "").strip()
+    if not text:
+        return None
+    parenthesized = re.search(r"\(\s*([A-Za-z])\s*\)\s*$", text)
+    if parenthesized:
+        return parenthesized.group(1).lower()
+    terminal = re.search(r"(?:^|[\s_-])([A-Za-z])$", text)
+    return terminal.group(1).lower() if terminal else None
+
+
 def _expected_panels(value: Any) -> set[str]:
-    result = set()
+    result: set[str] = set()
     for item in value or []:
         if isinstance(item, Mapping):
             item = item.get("letter") or item.get("id") or item.get("panel")
-        found = re.search(r"[A-Za-z]", str(item))
-        if found: result.add(found.group(0).lower())
+        letter = _panel_letter(item)
+        if letter:
+            result.add(letter)
     return result
 
 def _caption_panels(caption: str) -> set[str]:
@@ -37,6 +54,134 @@ def _caption_panels(caption: str) -> set[str]:
 def _caption_colours(caption: str) -> set[str]:
     entity_text = re.split(r"Atom\s+colors?\s*:", caption, maxsplit=1, flags=re.I)[0]
     return set(re.findall(r"[a-z]+", entity_text.casefold())) & _COLOURS
+
+
+
+def _displayed_value_strings(value: Any) -> list[str]:
+    """Flatten displayed values without accidentally stringifying mapping keys."""
+    if isinstance(value, Mapping):
+        if "value" in value:
+            raw = value.get("value")
+            unit = value.get("unit")
+            if isinstance(raw, (Mapping, list, tuple)):
+                values = _displayed_value_strings(raw)
+                return [f"{item} {unit}".strip() if unit else item for item in values]
+            rendered = str(raw).strip() if raw is not None else ""
+            return [f"{rendered} {unit}".strip() if unit and rendered else rendered] if rendered else []
+        output: list[str] = []
+        for nested in value.values():
+            output.extend(_displayed_value_strings(nested))
+        return output
+    if isinstance(value, (list, tuple)):
+        output = []
+        for nested in value:
+            output.extend(_displayed_value_strings(nested))
+        return output
+    if isinstance(value, bool) or value is None:
+        return []
+    if isinstance(value, (str, int, float)):
+        rendered = str(value).strip()
+        return [rendered] if rendered else []
+    return []
+
+
+def _expected_entity_colours(entity_colors: Any) -> set[str]:
+    """Only compare named colours; hex values are palette identifiers, not caption words."""
+    if not isinstance(entity_colors, Mapping):
+        return set()
+    return {
+        str(colour).strip().casefold()
+        for colour in entity_colors.values()
+        if str(colour).strip().casefold() in _COLOURS
+    }
+
+
+def _atom_key_requirements(atom_key: Any) -> tuple[list[tuple[str, str]], list[str]]:
+    """Return element/colour pairs and fallback tokens from a molecular colour key."""
+    if isinstance(atom_key, str):
+        pairs = [
+            (match.group(1), match.group(2).casefold())
+            for match in re.finditer(
+                r"(?<![A-Za-z])([A-Z][a-z]?)\s*\(\s*([A-Za-z][A-Za-z-]*)\s*\)",
+                atom_key,
+            )
+        ]
+        return pairs, []
+    if isinstance(atom_key, Mapping):
+        pairs = []
+        tokens = []
+        for element, colour in atom_key.items():
+            element_text, colour_text = str(element).strip(), str(colour).strip()
+            if element_text:
+                tokens.append(element_text)
+            if colour_text:
+                tokens.append(colour_text)
+                if colour_text.casefold() in _COLOURS:
+                    pairs.append((element_text, colour_text.casefold()))
+        return pairs, tokens
+    if isinstance(atom_key, list):
+        return [], [str(token).strip() for token in atom_key if str(token).strip()]
+    return [], []
+
+
+def _audit_atom_color_key(
+    atom_key: Any,
+    figure: Mapping[str, Any],
+    caption: str,
+    figure_id: str,
+    findings: list[dict[str, Any]],
+) -> None:
+    atom_matches = list(re.finditer(r"Atom\s+colors?\s*:", caption, re.I))
+    if not atom_matches:
+        findings.append({"code": "ATOM_COLOR_KEY_MISSING", "figure": figure_id})
+        return
+
+    target_raw = str(figure.get("atom_legend_panel") or "").strip()
+    target = _panel_letter(target_raw) or target_raw.casefold()
+    panel_marker = re.compile(
+        r"\(\s*([A-Za-z])\s*\)|\bpanel\s*(?:\(\s*)?([A-Za-z])(?:\s*\))?",
+        re.I,
+    )
+    for atom in atom_matches:
+        prior = list(panel_marker.finditer(caption[:atom.start()]))
+        actual_panel = next(
+            (group.lower() for group in prior[-1].groups() if group),
+            "",
+        ) if prior else ""
+        expected_panels = _expected_panels(figure.get("panels"))
+        if target and (actual_panel != target or target not in expected_panels):
+            findings.append({
+                "code": "ATOM_LEGEND_PANEL_MISMATCH",
+                "figure": figure_id,
+                "expected": target,
+                "actual": actual_panel or None,
+            })
+            return
+
+        atom_text = caption[atom.end():]
+        next_panel = panel_marker.search(atom_text)
+        if next_panel:
+            atom_text = atom_text[:next_panel.start()]
+        pairs, tokens = _atom_key_requirements(atom_key)
+        missing_tokens = [
+            token for token in tokens
+            if not re.search(r"(?<!\w)" + re.escape(token) + r"(?!\w)", atom_text, re.I)
+        ]
+        missing_pairs = []
+        for element, colour in pairs:
+            element_found = re.search(r"(?<!\w)" + re.escape(element) + r"(?!\w)", atom_text, re.I)
+            colour_found = re.search(r"(?<!\w)" + re.escape(colour) + r"(?!\w)", atom_text, re.I)
+            if not element_found or not colour_found:
+                missing_pairs.append(f"{element} ({colour})")
+        if missing_tokens or missing_pairs:
+            findings.append({
+                "code": "ATOM_COLOR_KEY_MISMATCH",
+                "figure": figure_id,
+                "missing_tokens": missing_tokens,
+                "missing_pairs": missing_pairs,
+            })
+            return
+
 
 def _extract_count(text: str, kind: str) -> int | None:
     if kind == "figure": label = r"figures?"
@@ -68,59 +213,17 @@ def audit_figure_table_contract(contract: Mapping[str, Any], *, manuscript_text:
         actual_panels = _caption_panels(caption)
         if expected_panels != actual_panels:
             findings.append({"code":"PANEL_LETTERS_MISMATCH","figure":fid,"expected":sorted(expected_panels),"actual":sorted(actual_panels)})
-        expected_colours = {str(x).strip().casefold() for x in (figure.get("entity_colors") or {}).values() if str(x).strip()}
+        expected_colours = _expected_entity_colours(figure.get("entity_colors") or {})
         actual_colours = _caption_colours(caption)
-        if expected_colours != actual_colours:
+        if expected_colours and expected_colours != actual_colours:
             findings.append({"code":"ENTITY_COLOURS_MISMATCH","figure":fid,"expected":sorted(expected_colours),"actual":sorted(actual_colours)})
-        if figure.get("atom_color_key"):
-            atom_matches = list(re.finditer(r"Atom\s+colors?\s*:", caption, re.I))
-            if not atom_matches:
-                findings.append({"code":"ATOM_COLOR_KEY_MISSING","figure":fid})
-            else:
-                target = str(figure.get("atom_legend_panel") or "").strip().lower()
-                marker = re.compile(r"\(\s*([A-Za-z])\s*\)|\bpanel\s+([A-Za-z])\b", re.I)
-                for atom in atom_matches:
-                    prior = list(marker.finditer(caption[:atom.start()]))
-                    actual = next((g for g in prior[-1].groups() if g), "").lower() if prior else ""
-                    if target and (actual != target or target not in _expected_panels(figure.get("panels"))):
-                        findings.append({"code":"ATOM_LEGEND_PANEL_MISMATCH","figure":fid,"expected":target,"actual":actual or None})
-                        break
-                    atom_text = caption[atom.end():]
-                    next_panel = marker.search(atom_text)
-                    if next_panel:
-                        atom_text = atom_text[:next_panel.start()]
-                    atom_key = figure.get("atom_color_key")
-                    if isinstance(atom_key, Mapping):
-                        missing_tokens = []
-                        expected_atom_colours = set()
-                        for atom_name, colour in atom_key.items():
-                            for token in (str(atom_name).strip(), str(colour).strip()):
-                                if token and not re.search(r"(?<!\w)" + re.escape(token) + r"(?!\w)", atom_text, re.I):
-                                    missing_tokens.append(token)
-                            if str(colour).strip().casefold() in _COLOURS:
-                                expected_atom_colours.add(str(colour).strip().casefold())
-                        actual_atom_colours = set(re.findall(r"[a-z]+", atom_text.casefold())) & _COLOURS
-                        if missing_tokens or expected_atom_colours != actual_atom_colours:
-                            findings.append({
-                                "code":"ATOM_COLOR_KEY_MISMATCH","figure":fid,
-                                "missing_tokens":missing_tokens,
-                                "expected_colours":sorted(expected_atom_colours),
-                                "actual_colours":sorted(actual_atom_colours),
-                            })
-                            break
-                    elif isinstance(atom_key, list):
-                        missing_tokens = [
-                            str(token) for token in atom_key
-                            if not re.search(r"(?<!\w)" + re.escape(str(token)) + r"(?!\w)", atom_text, re.I)
-                        ]
-                        if missing_tokens:
-                            findings.append({"code":"ATOM_COLOR_KEY_MISMATCH","figure":fid,"missing_tokens":missing_tokens})
-                            break
+        atom_key = figure.get("atom_color_key")
+        if atom_key:
+            _audit_atom_color_key(atom_key, figure, caption, fid, findings)
         coordinate = str(figure.get("coordinate_system") or "").strip()
         if coordinate and _normal(coordinate) not in _normal(caption):
             findings.append({"code":"COORDINATE_SYSTEM_MISMATCH","figure":fid,"expected":coordinate})
-        for value in figure.get("displayed_values") or []:
-            literal = str(value).strip()
+        for literal in _displayed_value_strings(figure.get("displayed_values") or []):
             if literal and literal not in caption:
                 findings.append({"code":"DISPLAYED_VALUE_MISSING","figure":fid,"value":literal})
     counts = contract.get("counts") or {}
