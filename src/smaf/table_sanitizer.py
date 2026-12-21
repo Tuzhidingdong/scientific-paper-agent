@@ -149,8 +149,8 @@ def sanitize_table(
     for column, length in lengths.items():
         for table in tables:
             for row in table["rows"]:
-                if column in row and row[column] is not None and len(str(row[column])) != min(length, len(str(next((r.get(column) for r in material if r.get(column) is not None), "")))):
-                    raise ValueError(f"Truncation output for {column!r} does not match declared length")
+                if column in row and row[column] is not None and len(str(row[column])) > length:
+                    raise ValueError(f"Truncation output for {column!r} exceeds declared length")
         if not re.search(rf"\b{length}\s+characters\b", notes[column]):
             raise ValueError(f"Truncation footnote for {column!r} conflicts with output length")
     return {

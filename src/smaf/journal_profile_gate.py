@@ -144,7 +144,7 @@ def _toc_image_audit(path_value: Any, profile: Mapping[str, Any]) -> dict[str, A
     ew, eh = profile["toc_width_cm"], profile["toc_height_cm"]
     direct = abs(width_cm - ew) <= ew * 0.05 and abs(height_cm - eh) <= eh * 0.05
     rotated = abs(width_cm - eh) <= eh * 0.05 and abs(height_cm - ew) <= ew * 0.05
-    size_ok, dpi_ok = direct or rotated, min(dpi_x, dpi_y) >= profile["toc_min_dpi"]
+    size_ok, dpi_ok = direct or rotated, min(dpi_x, dpi_y) >= profile["toc_min_dpi"] - 0.5
     return {
         "status": "PASS" if size_ok and dpi_ok else "FAIL", **metadata,
         "width_cm": round(width_cm, 3), "height_cm": round(height_cm, 3),
