@@ -115,12 +115,14 @@ class JournalGateTests(unittest.TestCase):
 
 class FigureContractTests(unittest.TestCase):
     def contract(self):
-        return {"version":"1.0.0","figures":[{
-            "id":"1","coordinate_system":"Cartesian coordinates","panels":["a","b"],
+        return {"schema_version":"1.0.0","figures":[{
+            "figure_id":"FIG-1","file_path":"figures/figure-1.png",
+            "coordinate_system":"Cartesian coordinates","panels":["a","b"],
             "entity_colors":{"A":"red","B":"blue"},"atom_color_key":{"carbon":"black"},
-            "atom_legend_panel":"b","displayed_values":["1.25 V"],"preflight_passed":True,
-            "preflight_sha256":"a"*64}],"tables":[{}],
-            "counts":{"si_figures":2,"si_tables":1,"si_references":3}}
+            "atom_legend_panel":"b","displayed_values":{"potential":"1.25 V"},
+            "preflight_passed":True,"preflight_sha256":"a"*64}],"tables":[],
+            "counts":{"figure_count":1,"table_count":0,
+                      "si_figures":2,"si_tables":1,"si_references":3}}
 
     def test_contract_caption_counts_and_dynamic_si_ranges_pass(self):
         caption=("Figure 1. (a) Red and blue profiles in Cartesian coordinates. "
@@ -146,6 +148,87 @@ class FigureContractTests(unittest.TestCase):
         manuscript=caption+"\\nFigures S1–S2; Tables S1–S1; references [S1–S3]."
         report=audit_figure_table_contract(contract,manuscript_text=manuscript)
         self.assertIn("ATOM_COLOR_KEY_MISMATCH",{x["code"] for x in report["findings"]})
+
+
+
+
+    def test_new_contract_identifiers_and_panel_labels_are_parsed_from_the_end(self):
+        contract = self.contract()
+        contract["figures"][0]["figure_id"] = "FIG-1"
+        contract["figures"][0]["number"] = "99"
+        contract["figures"][0]["panels"] = ["panel-a", "Panel (b)", "a"]
+        caption = (
+            "Figure 1. (a) Red profile. (b) Blue profile in Cartesian coordinates. "
+            "(b) Atom colors: carbon black; 1.25 V."
+        )
+        report = audit_figure_table_contract(
+            contract, manuscript_text=caption + "\nFigures S1–S2; Tables S1–S1; references [S1–S3]."
+        )
+        self.assertEqual(report["status"], "PASS", report)
+        self.assertEqual(report["findings"], [])
+
+    def test_mapping_and_list_displayed_values_are_flattened_to_display_strings(self):
+        from smaf.contract_audit import _displayed_value_strings
+
+        displayed = {
+            "peak": {"value": 1.25, "unit": "V"},
+            "statistics": {"mean": "2.50", "maximum": 3},
+            "extras": ["n = 3", {"value": 4.0, "unit": "mA"}],
+        }
+        self.assertEqual(
+            _displayed_value_strings(displayed),
+            ["1.25 V", "2.50", "3", "n = 3", "4.0 mA"],
+        )
+
+    def test_hex_entity_colours_do_not_trigger_caption_colour_mismatch(self):
+        contract = self.contract()
+        figure = contract["figures"][0]
+        figure["entity_colors"] = {"C": "#909090", "O": "#FF0D0D", "P": "#FF8000"}
+        figure["atom_color_key"] = None
+        caption = (
+            "Figure 1. (a) Profile A. (b) Profile B in Cartesian coordinates. "
+            "1.25 V."
+        )
+        manuscript = caption + "\nFigures S1–S2; Tables S1–S1; references [S1–S3]."
+        report = audit_figure_table_contract(contract, manuscript_text=manuscript)
+        self.assertNotIn(
+            "ENTITY_COLOURS_MISMATCH", {item["code"] for item in report["findings"]}
+        )
+
+    def test_string_atom_color_key_checks_each_element_and_colour(self):
+        contract = self.contract()
+        figure = contract["figures"][0]
+        figure["atom_color_key"] = "Atom colors: H (white), O (red), P (orange)"
+        figure["atom_legend_panel"] = "panel-b"
+        figure["panels"] = ["panel-a", "panel-b"]
+        caption = (
+            "Figure 1. (a) Red and blue profiles in Cartesian coordinates. "
+            "(b) Atom colors: H (white), O (red), P (orange); 1.25 V."
+        )
+        manuscript = caption + "\nFigures S1–S2; Tables S1–S1; references [S1–S3]."
+        report = audit_figure_table_contract(contract, manuscript_text=manuscript)
+        self.assertEqual(report["status"], "PASS", report)
+
+        bad_caption = caption.replace("O (red)", "O (blue)")
+        bad = audit_figure_table_contract(
+            contract,
+            manuscript_text=bad_caption + "\nFigures S1–S2; Tables S1–S1; references [S1–S3].",
+        )
+        self.assertIn(
+            "ATOM_COLOR_KEY_MISMATCH", {item["code"] for item in bad["findings"]}
+        )
+
+    def test_legacy_array_displayed_values_remain_supported(self):
+        contract = self.contract()
+        contract["figures"][0]["displayed_values"] = ["1.25 V", "A = 2"]
+        caption = (
+            "Figure 1. (a) Red and blue profiles in Cartesian coordinates. "
+            "(b) Atom colors: carbon black; 1.25 V; A = 2."
+        )
+        report = audit_figure_table_contract(
+            contract, manuscript_text=caption + "\nFigures S1–S2; Tables S1–S1; references [S1–S3]."
+        )
+        self.assertEqual(report["status"], "PASS", report)
 
 
 if __name__ == "__main__":

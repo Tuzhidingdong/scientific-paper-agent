@@ -1,28 +1,175 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://smaf.example/schemas/figure_table_contract.schema.json",
+  "$id": "https://github.com/Tuzhidingdong/Data_analysis/schemas/figure_table_contract.schema.json",
   "title": "SMAF Figure and Table Contract",
   "type": "object",
-  "version": "1.0.0",
-  "required": ["version", "figures", "tables", "counts"],
+  "required": [
+    "schema_version",
+    "figures",
+    "tables",
+    "counts"
+  ],
   "properties": {
-    "version": {"const": "1.0.0"},
-    "figures": {"type":"array","items":{
-      "type":"object",
-      "required":["id","coordinate_system","panels","entity_colors","atom_color_key","atom_legend_panel","displayed_values","preflight_passed","preflight_sha256"],
-      "properties":{
-        "id":{"type":["string","integer"]},"number":{"type":["string","integer"]},"caption":{"type":"string"},
-        "coordinate_system":{"type":"string","minLength":1},
-        "panels":{"type":"array","items":{"oneOf":[{"type":"string"},{"type":"object"}]}},
-        "entity_colors":{"type":"object","additionalProperties":{"type":"string"}},
-        "atom_color_key":{"type":["string","object","null"]},"atom_legend_panel":{"type":["string","null"]},
-        "displayed_values":{"type":"array","items":{"type":["string","number"]}},
-        "preflight_passed":{"type":"boolean"},"preflight_sha256":{"type":"string","pattern":"^[0-9a-fA-F]{64}$"}
-      },"additionalProperties":true
-    }},
-    "tables":{"type":"array","items":{"type":"object"}},
-    "counts":{"type":"object","required":["si_figures","si_tables","si_references"],"properties":{
-      "si_figures":{"type":"integer","minimum":0},"si_tables":{"type":"integer","minimum":0},"si_references":{"type":"integer","minimum":0}
-    },"additionalProperties":false}
-  },"additionalProperties":true
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "figures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "figure_id",
+          "file_path",
+          "coordinate_system",
+          "panels",
+          "entity_colors",
+          "atom_color_key",
+          "atom_legend_panel",
+          "displayed_values",
+          "preflight_passed",
+          "preflight_sha256"
+        ],
+        "properties": {
+          "figure_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "file_path": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?!/)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+          },
+          "number": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "id": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "figure": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "caption": {
+            "type": "string"
+          },
+          "coordinate_system": {
+            "type": "string",
+            "minLength": 1
+          },
+          "panels": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "entity_colors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "atom_color_key": {
+            "type": [
+              "string",
+              "object",
+              "array",
+              "null"
+            ]
+          },
+          "atom_legend_panel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayed_values": {
+            "oneOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "array"
+              }
+            ]
+          },
+          "preflight_passed": {
+            "type": "boolean"
+          },
+          "preflight_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$"
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "tables": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "table_id",
+          "file_path"
+        ],
+        "properties": {
+          "table_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "file_path": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "counts": {
+      "type": "object",
+      "required": [
+        "si_figures",
+        "si_tables",
+        "si_references"
+      ],
+      "properties": {
+        "figure_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "table_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "si_figures": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "si_tables": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "si_references": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
 }
