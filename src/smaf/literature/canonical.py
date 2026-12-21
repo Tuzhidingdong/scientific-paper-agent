@@ -303,7 +303,8 @@ def render_bibliography(
                 tail += f", *{record['volume']}*"
             locator = record.get("pages") or record.get("article_number")
             if locator:
-                tail += f", {re.sub(r'(?<=\w)-(?=\w)', '–', str(locator))}"
+                locator = re.sub(r"(?<=\w)-(?=\w)", "–", str(locator))
+                tail += f", {locator}"
             rendered.append(f"[{index}] {names}. {record.get('title', '')}. {tail}.")
             continue
         if style_key == "acs":
