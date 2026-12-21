@@ -117,7 +117,7 @@ class FigureContractTests(unittest.TestCase):
     def contract(self):
         return {"version":"1.0.0","figures":[{
             "id":"1","coordinate_system":"Cartesian coordinates","panels":["a","b"],
-            "entity_colors":{"A":"red","B":"blue"},"atom_color_key":"atom palette",
+            "entity_colors":{"A":"red","B":"blue"},"atom_color_key":{"carbon":"black"},
             "atom_legend_panel":"b","displayed_values":["1.25 V"],"preflight_passed":True,
             "preflight_sha256":"a"*64}],"tables":[{}],
             "counts":{"si_figures":2,"si_tables":1,"si_references":3}}
@@ -138,6 +138,14 @@ class FigureContractTests(unittest.TestCase):
         self.assertIn("FIGURE_PREFLIGHT_NOT_PASSED",codes)
         self.assertIn("PANEL_LETTERS_MISMATCH",codes)
         self.assertIn("SI_COUNT_MISMATCH",codes)
+
+    def test_atom_colour_mapping_must_match_atom_legend(self):
+        contract=self.contract()
+        caption=("Figure 1. (a) Red and blue profiles in Cartesian coordinates. "
+                 "(b) Atom colors: carbon white; 1.25 V.")
+        manuscript=caption+"\\nFigures S1–S2; Tables S1–S1; references [S1–S3]."
+        report=audit_figure_table_contract(contract,manuscript_text=manuscript)
+        self.assertIn("ATOM_COLOR_KEY_MISMATCH",{x["code"] for x in report["findings"]})
 
 
 if __name__ == "__main__":

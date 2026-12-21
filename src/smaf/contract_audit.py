@@ -82,9 +82,40 @@ def audit_figure_table_contract(contract: Mapping[str, Any], *, manuscript_text:
                 for atom in atom_matches:
                     prior = list(marker.finditer(caption[:atom.start()]))
                     actual = next((g for g in prior[-1].groups() if g), "").lower() if prior else ""
-                    if target and actual != target:
+                    if target and (actual != target or target not in _expected_panels(figure.get("panels"))):
                         findings.append({"code":"ATOM_LEGEND_PANEL_MISMATCH","figure":fid,"expected":target,"actual":actual or None})
                         break
+                    atom_text = caption[atom.end():]
+                    next_panel = marker.search(atom_text)
+                    if next_panel:
+                        atom_text = atom_text[:next_panel.start()]
+                    atom_key = figure.get("atom_color_key")
+                    if isinstance(atom_key, Mapping):
+                        missing_tokens = []
+                        expected_atom_colours = set()
+                        for atom_name, colour in atom_key.items():
+                            for token in (str(atom_name).strip(), str(colour).strip()):
+                                if token and not re.search(r"(?<!\w)" + re.escape(token) + r"(?!\w)", atom_text, re.I):
+                                    missing_tokens.append(token)
+                            if str(colour).strip().casefold() in _COLOURS:
+                                expected_atom_colours.add(str(colour).strip().casefold())
+                        actual_atom_colours = set(re.findall(r"[a-z]+", atom_text.casefold())) & _COLOURS
+                        if missing_tokens or expected_atom_colours != actual_atom_colours:
+                            findings.append({
+                                "code":"ATOM_COLOR_KEY_MISMATCH","figure":fid,
+                                "missing_tokens":missing_tokens,
+                                "expected_colours":sorted(expected_atom_colours),
+                                "actual_colours":sorted(actual_atom_colours),
+                            })
+                            break
+                    elif isinstance(atom_key, list):
+                        missing_tokens = [
+                            str(token) for token in atom_key
+                            if not re.search(r"(?<!\w)" + re.escape(str(token)) + r"(?!\w)", atom_text, re.I)
+                        ]
+                        if missing_tokens:
+                            findings.append({"code":"ATOM_COLOR_KEY_MISMATCH","figure":fid,"missing_tokens":missing_tokens})
+                            break
         coordinate = str(figure.get("coordinate_system") or "").strip()
         if coordinate and _normal(coordinate) not in _normal(caption):
             findings.append({"code":"COORDINATE_SYSTEM_MISMATCH","figure":fid,"expected":coordinate})
@@ -98,6 +129,8 @@ def audit_figure_table_contract(contract: Mapping[str, Any], *, manuscript_text:
         if key not in counts:
             findings.append({"code":"CONTRACT_COUNT_MISSING","count":key}); continue
         actual = _extract_count(combined, kind)
+        if actual is None and int(counts[key]) == 0:
+            actual = 0
         if actual != int(counts[key]):
             findings.append({"code":"SI_COUNT_MISMATCH","count":key,"expected":int(counts[key]),"actual":actual})
     return {"status":"FAIL" if findings else "PASS","figure_count":len(figures),"table_count":len(contract.get("tables") or []),"counts":dict(counts),"findings":findings}
