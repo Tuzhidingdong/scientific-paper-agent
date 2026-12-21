@@ -97,3 +97,12 @@ and beside each detected methodology keyword. A configured deprecated
 registry scans the main text, SI, tables and provenance/traceability artifacts;
 any retired value/module hit is a mandatory FAIL. Exemptions must be exact and
 narrowly scoped; methods_allow applies only inside Methods sections.
+
+
+## Publication-output and cross-project contract gates (Wave 3 / 4B)
+
+Before submission, clean every SI table with the standard-library `smaf.table_sanitizer.sanitize_table` API. Supply a display label for every field; expose no raw underscore identifiers. Enforce six-place numeric rounding, logical portrait/landscape splitting, and exact hash truncation/footnote agreement.
+
+Normalize DOI records before counting references. Wiley `10.1002/ange.*` and `10.1002/anie.*` with matching suffixes are translated-edition aliases. Use the formal print publication year where available and retain `year_source`. Treat `PREPRINT_CONFIRMATION_REQUIRED` as a blocking confirmation finding. Supported bibliography styles include `angew` and `jacs` in addition to existing renderers.
+
+Run `smaf-journal-profile-audit` for journal word limits, TOC artwork metadata, keyword ordering, SI pagination and single-author voice in both manuscript and cover letter. Run `smaf-contract-audit` before release. This audit is read-only: preflight, caption panels, entity colours, atom-colour legend ownership, coordinate system, displayed values and SI counts must match the contract. Inject SI ranges from counts; never hard-code endpoints.

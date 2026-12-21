@@ -82,7 +82,7 @@ def render_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--doi", action="append", default=[])
     parser.add_argument("--registry", help="Existing canonical registry JSON")
     parser.add_argument("--registry-out", help="Write/lock fetched canonical records to this JSON path")
-    parser.add_argument("--style", choices=("nature", "acs", "bibtex"), default="nature")
+    parser.add_argument("--style", choices=("nature", "acs", "bibtex", "angew", "jacs"), default="nature")
     parser.add_argument("--output", help="Write bibliography to a file instead of stdout")
     parser.add_argument("--cache-dir")
     args = parser.parse_args(argv)

@@ -96,3 +96,12 @@ are cited. Use --check-methods-citations for Methods citation completeness.
 When a deprecated registry is supplied, scan manuscript, SI, tables and
 provenance content and treat every retired value/module hit as a blocking FAIL.
 Exemptions must be exact; methods_allow is scoped to Methods sections.
+
+
+## Wave 3 / 4B publication-output and cross-repository gates
+
+- SI tables must pass `smaf.table_sanitizer.sanitize_table`: every programmatic field has an explicit display label, numeric output is limited to six decimal places (except opaque hash values), wide tables split by logical groups, and truncation annotations agree with emitted cells.
+- Normalize DOI records before counting references. Wiley `10.1002/ange.*` and `10.1002/anie.*` records with the same suffix are translated-edition aliases. Use the formal print year when present and preserve `year_source`; known preprint DOI prefixes/domains require explicit author confirmation.
+- Render bibliography styles with `nature`, `acs`, `bibtex`, `angew` or `jacs`. Angew output uses bracketed upright numbering, ISO4 italic journal name, bold year, italic volume, en-dash page ranges and no redundant DOI URL.
+- Run `smaf-journal-profile-audit` on structured manuscript and cover-letter content. For a single author, unquoted first-person plural pronouns are a hard fail. Run `smaf-contract-audit` read-only against figure/table evidence; panel letters, entity colours, atom-legend panel, coordinate system and displayed values must match.
+- Generate SI ranges from contract counts using `{{SI_FIG_RANGE}}`, `{{SI_TABLE_RANGE}}` and `{{SI_REF_RANGE}}`; do not hand-maintain numeric endpoints.

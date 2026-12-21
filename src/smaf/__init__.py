@@ -4,6 +4,7 @@ from . import editorial_gates
 from . import literature
 from .literature import (
     fetch_canonical_record,
+    normalize_and_deduplicate_dois,
     render_bibliography,
     select_references,
     verify_bibliography,
@@ -32,6 +33,10 @@ from .editorial_gates import (
     DEFAULT_METHODS_KEYWORDS,
 )
 
+from .table_sanitizer import sanitize_table, round_numeric
+from .journal_profile_gate import author_voice_gate, journal_profile_audit
+from .contract_audit import audit_figure_table_contract, inject_dynamic_si_counts
+
 __version__ = "0.1.0"
 
 __all__ = [
@@ -39,7 +44,14 @@ __all__ = [
     "literature",
     "select_references",
     "fetch_canonical_record",
+    "normalize_and_deduplicate_dois",
     "render_bibliography",
+    "sanitize_table",
+    "round_numeric",
+    "author_voice_gate",
+    "journal_profile_audit",
+    "audit_figure_table_contract",
+    "inject_dynamic_si_counts",
     "verify_reference",
     "verify_bibliography",
     "audit_docx",

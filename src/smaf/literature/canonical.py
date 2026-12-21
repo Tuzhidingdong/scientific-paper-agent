@@ -17,16 +17,71 @@ def _first(value: Any) -> Any:
     return value
 
 
-def _year(message: dict[str, Any]) -> int | None:
-    for key in ("published-print", "published-online", "published", "issued", "created"):
+def _year_with_source(message: dict[str, Any]) -> tuple[int | None, str | None]:
+    """Prefer the formal print year; retain the source field for auditability."""
+    def read(key: str) -> int | None:
         value = message.get(key) or {}
         parts = value.get("date-parts") if isinstance(value, dict) else None
         try:
-            if parts and parts[0]:
-                return int(parts[0][0])
+            return int(parts[0][0]) if parts and parts[0] else None
         except (TypeError, ValueError, IndexError):
-            pass
-    return None
+            return None
+
+    year = read("published-print")
+    if year:
+        return year, "published-print"
+    if message.get("volume"):
+        year = read("issued")
+        if year:
+            return year, "issued_volume"
+    for key in ("published-online", "published", "issued", "created"):
+        year = read(key)
+        if year:
+            return year, key
+    return None, None
+
+
+def _year(message: dict[str, Any]) -> int | None:
+    return _year_with_source(message)[0]
+
+
+def normalize_and_deduplicate_dois(dois_or_records: Iterable[Any]) -> dict[str, Any]:
+    """Normalize DOI aliases and merge Wiley Angew./Anie. translated editions."""
+    def extract(item: Any) -> tuple[str, Any]:
+        raw = item.get("doi") or item.get("DOI") or item.get("url") or "" if isinstance(item, dict) else item
+        doi = re.sub(r"^https?://(?:dx\.)?doi\.org/", "", str(raw or "").strip(), flags=re.I)
+        return doi.rstrip(" .;,").lower(), item
+
+    def identity(doi: str) -> str:
+        return re.sub(r"^10\.1002/(?:ange|anie)\.", "10.1002/wiley-bilingual.", doi, flags=re.I)
+
+    groups: dict[str, list[tuple[str, Any]]] = {}
+    for item in dois_or_records:
+        doi, original = extract(item)
+        if doi:
+            groups.setdefault(identity(doi), []).append((doi, original))
+    retained: list[Any] = []
+    mapping: dict[str, str] = {}
+    warnings: list[dict[str, Any]] = []
+    for members in groups.values():
+        canonical_doi, first = members[0]
+        retained_item = dict(first) if isinstance(first, dict) else canonical_doi
+        if isinstance(retained_item, dict):
+            retained_item["doi"] = canonical_doi
+            aliases = list(dict.fromkeys(doi for doi, _ in members[1:]))
+            if aliases:
+                retained_item["alternate_dois"] = aliases
+        retained.append(retained_item)
+        for doi, _ in members:
+            mapping[doi] = canonical_doi
+        for duplicate, _ in members[1:]:
+            warnings.append({
+                "code": "DUPLICATE_DOI_VERSION",
+                "canonical_doi": canonical_doi,
+                "duplicate_doi": duplicate,
+                "message": "Wiley Angew./Anie. translated editions share the same DOI suffix.",
+            })
+    return {"records": retained, "mapping": mapping, "warnings": warnings}
 
 
 def _author_records(authors: Any) -> list[dict[str, str]]:
@@ -145,7 +200,8 @@ def fetch_canonical_record(doi: str, *, client: LiteratureClient | None = None) 
         "authors": authors,
         "journal": journal,
         "journal_abbrev": journal_abbrev,
-        "year": _year(crossref) or _year(csl),
+        "year": _year_with_source(crossref)[0] or _year_with_source(csl)[0],
+        "year_source": _year_with_source(crossref)[1] or ("csl_issued" if _year_with_source(csl)[0] else None),
         "volume": str(crossref.get("volume") or csl.get("volume") or "").strip() or None,
         "issue": str(crossref.get("issue") or csl.get("issue") or "").strip() or None,
         "pages": pages,
@@ -196,8 +252,8 @@ def render_bibliography(
     """Render bibliography text only from canonical records, never user-authored fields."""
     items = list(records)
     style_key = style.lower().replace("-", "").replace("_", "")
-    if style_key not in {"nature", "acs", "bibtex"}:
-        raise ValueError("style must be one of: nature, acs, bibtex")
+    if style_key not in {"nature", "acs", "bibtex", "angew", "jacs"}:
+        raise ValueError("style must be one of: nature, acs, bibtex, angew, jacs")
     rendered = []
     for index, record in enumerate(items, 1):
         authors = record.get("authors") or []
@@ -220,6 +276,35 @@ def render_bibliography(
                 f"  {field} = {{{value}}}" for field, value in values.items() if value != ""
             )
             rendered.append(f"@article{{{key},\n{fields}\n}}")
+            continue
+        if style_key == "angew":
+            names = "; ".join(_author_nature(a).rstrip(".") for a in authors[:10])
+            if len(authors) > 10:
+                names += ", et al."
+            journal = record.get("journal_abbrev") or record.get("journal") or ""
+            locator = record.get("pages") or record.get("article_number") or ""
+            locator = re.sub(r"(?<=\w)-(?=\w)", "–", str(locator))
+            parts = [f"[{index}] {names}. {record.get('title', '')}. *{journal}*"]
+            if record.get("year"):
+                parts.append(f"**{record['year']}**")
+            if record.get("volume"):
+                parts.append(f"*{record['volume']}*")
+            if locator:
+                parts.append(locator)
+            rendered.append(". ".join(parts) + ".")
+            continue
+        if style_key == "jacs":
+            names = "; ".join(_author_acs(a).rstrip(".") for a in authors)
+            journal = record.get("journal_abbrev") or record.get("journal") or ""
+            tail = f"*{journal}*"
+            if record.get("year"):
+                tail += f" **{record['year']}**"
+            if record.get("volume"):
+                tail += f", *{record['volume']}*"
+            locator = record.get("pages") or record.get("article_number")
+            if locator:
+                tail += f", {re.sub(r'(?<=\w)-(?=\w)', '–', str(locator))}"
+            rendered.append(f"[{index}] {names}. {record.get('title', '')}. {tail}.")
             continue
         if style_key == "acs":
             names = "; ".join(_author_acs(a).rstrip(".") for a in authors)

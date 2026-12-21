@@ -204,6 +204,17 @@ def verify_reference(
 
     errors: list[str] = []
     diffs: dict[str, Any] = {}
+    identifier_text = " ".join(str(candidate.get(key) or "") for key in ("doi", "DOI", "url", "URL", "repository"))
+    preprint_patterns = (
+        r"ssrn", r"arxiv", r"chemrxiv", r"biorxiv", r"medrxiv",
+        r"10\.2139/ssrn", r"10\.48550/arxiv", r"10\.26434/chemrxiv", r"10\.1101/",
+    )
+    if any(re.search(pattern, identifier_text, re.I) for pattern in preprint_patterns):
+        errors.append("PREPRINT_CONFIRMATION_REQUIRED")
+        diffs["preprint_confirmation"] = {
+            "required": True,
+            "message": "Confirm formal journal publication before treating this repository/preprint identifier as a published reference.",
+        }
     supplied_title = _normalise(_get(candidate, "title"))
     canonical_title = _normalise(canonical.get("title"))
     if supplied_title != canonical_title:
@@ -253,6 +264,7 @@ def verify_reference(
         "status": "FAIL" if errors else "PASS",
         "error_codes": list(dict.fromkeys(errors)),
         "doi": doi,
+        "year_source": canonical.get("year_source"),
         "diff": diffs,
         "canonical_fix": canonical,
     }
