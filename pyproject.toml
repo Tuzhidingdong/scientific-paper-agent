@@ -32,6 +32,10 @@ smaf-ref-render = "smaf.literature.cli:render_main"
 smaf-ref-verify = "smaf.literature.cli:verify_main"
 smaf-contract-audit = "smaf.contract_audit:main"
 smaf-journal-profile-audit = "smaf.journal_profile_gate:main"
+smaf-delivery-gate = "smaf.delivery_gate:main"
+smaf-manuscript-insert-figure = "smaf.manuscript.formatting:insert_figure_main"
+smaf-manuscript-template = "smaf.manuscript.formatting:template_main"
+smaf-manuscript-qc = "smaf.manuscript.formatting:qc_main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

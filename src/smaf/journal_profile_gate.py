@@ -162,9 +162,139 @@ def _si_page_audit(text: str, prefix: str = "S") -> dict[str, Any]:
     return {"status": status, "pages": unique, "expected": expected}
 
 
+
+ARTICLE_TYPE_MINIMUMS: dict[str, dict[str, int | None]] = {
+    "full_article": {"abstract": 120, "body": 3000, "introduction": 400,
+        "results_discussion": 1500, "methods": 300, "figure_discussion": 150},
+    "communication": {"abstract": 100, "body": 1800, "introduction": 250,
+        "results_discussion": 900, "methods": 150, "figure_discussion": None},
+    "review": {"abstract": 150, "body": 4500, "introduction": None,
+        "results_discussion": None, "methods": None, "figure_discussion": None},
+}
+_METHOD_SECTION_TITLE = re.compile(
+    r"\b(?:methods?|materials\s+and\s+methods|experimental|computational|simulation|methodology|theoretical)\b",
+    re.IGNORECASE,
+)
+_FIGURE_MENTION = re.compile(r"\b(?:figure|fig\.?)\s*(\d+[A-Za-z]?)\b", re.IGNORECASE)
+
+
+def _depth_sections(markdown: str) -> list[dict[str, Any]]:
+    lines = str(markdown or "").splitlines()
+    sections: list[dict[str, Any]] = []
+    stack: list[dict[str, Any]] = []
+    for number, line in enumerate(lines, 1):
+        match = re.match(r"^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$", line)
+        if match:
+            level, title = len(match.group(1)), match.group(2).strip()
+            while stack and stack[-1]["level"] >= level:
+                stack.pop()
+            entry = {"level": level, "title": title, "start_line": number,
+                     "lines": [], "end_line": len(lines)}
+            sections.append(entry)
+            stack.append(entry)
+        elif stack:
+            stack[-1]["lines"].append(line)
+    return sections
+
+
+def manuscript_depth_gate(
+    markdown: str, *, article_type: str = "full_article",
+    overrides: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Enforce article-type minimum word counts and per-figure discussion depth."""
+    if article_type not in ARTICLE_TYPE_MINIMUMS:
+        raise ValueError("article_type must be full_article, communication, or review")
+    limits: dict[str, int | None] = dict(ARTICLE_TYPE_MINIMUMS[article_type])
+    aliases = {
+        "abstract_min_words": "abstract", "body_min_words": "body",
+        "manuscript_min_words": "body", "introduction_min_words": "introduction",
+        "results_discussion_min_words": "results_discussion",
+        "methods_min_words": "methods", "figure_discussion_min_words": "figure_discussion",
+    }
+    for key, value in dict(overrides or {}).items():
+        limits[aliases.get(key, key)] = value
+    sections = _depth_sections(markdown)
+    abstract_parts: list[str] = []
+    body_parts: list[str] = []
+    intro_parts: list[str] = []
+    results_parts: list[str] = []
+    methods_parts: list[str] = []
+    rd_paragraphs: list[str] = []
+    in_references = False
+    for section in sections:
+        title = str(section["title"]).strip()
+        folded = title.casefold()
+        text = "\n".join(section["lines"])
+        if re.match(r"^(?:references|bibliography)\b", folded):
+            in_references = True
+        if in_references:
+            continue
+        if re.match(r"^abstract\b", folded):
+            abstract_parts.append(text)
+            continue
+        if re.match(r"^(?:keywords?|graphical abstract|title|author information|acknowledg(?:e)?ments|funding|conflict of interest|data availability)\b", folded):
+            continue
+        body_parts.append(text)
+        if "introduction" in folded:
+            intro_parts.append(text)
+        if re.search(r"\b(?:results?|discussion)\b", folded):
+            results_parts.append(text)
+            rd_paragraphs.extend(p.strip() for p in re.split(r"\n\s*\n", text) if p.strip())
+        if _METHOD_SECTION_TITLE.search(title):
+            methods_parts.append(text)
+    if not sections:
+        body_text = re.split(r"(?im)^\s*#{1,6}\s*(?:references|bibliography)\s*$", markdown)[0]
+        body_parts = [body_text]
+    else:
+        body_text = "\n".join(body_parts)
+    abstract_text = "\n".join(abstract_parts)
+    if not abstract_text:
+        match = re.search(r"(?is)^\s*(?:\*\*?abstract\*\*?\s*[:\n])(.+?)(?=^\s*#{1,6}\s+|\n\s*keywords?\s*:|\Z)", markdown, re.M)
+        if match:
+            abstract_text = match.group(1)
+    metrics = {
+        "article_type": article_type,
+        "word_counts": {
+            "abstract": _word_count(abstract_text), "body": _word_count(body_text),
+            "introduction": _word_count("\n".join(intro_parts)),
+            "results_discussion": _word_count("\n".join(results_parts)),
+            "methods": _word_count("\n".join(methods_parts)),
+        },
+        "minimums": limits,
+    }
+    findings: list[dict[str, Any]] = []
+    for key, code in (
+        ("abstract", "ABSTRACT_TOO_SHORT"), ("body", "MANUSCRIPT_TOO_SHORT"),
+        ("introduction", "SECTION_TOO_SHORT"), ("results_discussion", "SECTION_TOO_SHORT"),
+        ("methods", "SECTION_TOO_SHORT"),
+    ):
+        minimum = limits.get(key)
+        actual = metrics["word_counts"][key]
+        if minimum is not None and actual < int(minimum):
+            findings.append({"code": code, "section": key, "actual": actual, "minimum": int(minimum)})
+    figure_min = limits.get("figure_discussion")
+    if figure_min is not None:
+        body_before_refs = re.split(r"(?im)^\s*#{1,6}\s*(?:references|bibliography)\b", markdown)[0]
+        figures = sorted({m.group(1).casefold() for m in _FIGURE_MENTION.finditer(body_before_refs)})
+        figure_counts: dict[str, int] = {}
+        for figure in figures:
+            relevant = [p for p in rd_paragraphs
+                        if re.search(r"\b(?:figure|fig\.?)\s*" + re.escape(figure) + r"\b", p, re.I)]
+            count = _word_count("\n".join(relevant))
+            figure_counts[figure] = count
+            if count < int(figure_min):
+                findings.append({"code": "FIGURE_DISCUSSION_TOO_SHORT", "figure": figure,
+                                 "actual": count, "minimum": int(figure_min)})
+        metrics["figure_discussion_words"] = figure_counts
+    return {"status": "FAIL" if findings else "PASS", "article_type": article_type,
+            "metrics": metrics, "findings": findings}
+
+
 def journal_profile_audit(
     manuscript: Mapping[str, Any], *, journal: str = "angew",
     profile_overrides: Mapping[str, Any] | None = None,
+    article_type: str = "full_article", check_min_length: bool = True,
+    min_length_overrides: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Audit text limits, keywords, artwork metadata, SI pages and author voice."""
     key = journal.lower().replace("-", "_").replace(" ", "_")
@@ -184,9 +314,23 @@ def journal_profile_audit(
         if actual > maximum:
             findings.append({"code": name.upper() + "_LIMIT_EXCEEDED", "actual": actual, "maximum": maximum})
 
+    markdown = str(manuscript.get("markdown") or manuscript.get("body") or manuscript.get("manuscript_text") or "")
     abstract = str(manuscript.get("abstract") or "")
-    body = str(manuscript.get("body") or manuscript.get("manuscript_text") or "")
+    if not abstract:
+        for section in _depth_sections(markdown):
+            if str(section["title"]).strip().casefold() == "abstract":
+                abstract = "
+".join(section["lines"])
+                break
+    body = str(manuscript.get("body") or manuscript.get("manuscript_text") or markdown)
     toc = str(manuscript.get("toc_text") or "")
+    if check_min_length:
+        depth_report = manuscript_depth_gate(
+            markdown or body, article_type=article_type,
+            overrides=min_length_overrides or profile.get("min_length_overrides"),
+        )
+        metrics["manuscript_depth"] = depth_report
+        findings.extend(depth_report["findings"])
     check_limit("abstract", abstract, "abstract_max_words", "words")
     check_limit("body", body, "body_max_words", "words")
     check_limit("toc_words", toc, "toc_max_words", "words")
@@ -239,11 +383,17 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Audit manuscript material against a journal profile")
     parser.add_argument("input", help="UTF-8 JSON with abstract/body/TOC/SI sections")
     parser.add_argument("--journal", choices=tuple(JOURNAL_PROFILES), default="angew")
+    parser.add_argument("--article-type", choices=tuple(ARTICLE_TYPE_MINIMUMS), default="full_article")
+    parser.add_argument("--skip-min-length", action="store_true",
+                        help="Skip article-type minimum word-count checks.")
     parser.add_argument("--output", help="Optional UTF-8 JSON report path")
     args = parser.parse_args(argv)
     try:
         payload = json.loads(Path(args.input).read_text(encoding="utf-8"))
-        report = journal_profile_audit(payload, journal=args.journal)
+        report = journal_profile_audit(
+            payload, journal=args.journal, article_type=args.article_type,
+            check_min_length=not args.skip_min_length,
+        )
         rendered = json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True)
         if args.output:
             Path(args.output).write_text(rendered + "\n", encoding="utf-8")

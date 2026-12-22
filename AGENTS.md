@@ -105,3 +105,16 @@ Exemptions must be exact; methods_allow is scoped to Methods sections.
 - Render bibliography styles with `nature`, `acs`, `bibtex`, `angew` or `jacs`. Angew output uses bracketed upright numbering, ISO4 italic journal name, bold year, italic volume, en-dash page ranges and no redundant DOI URL.
 - Run `smaf-journal-profile-audit` on structured manuscript and cover-letter content. For a single author, unquoted first-person plural pronouns are a hard fail. Run `smaf-contract-audit` read-only against figure/table evidence; panel letters, entity colours, atom-legend panel, coordinate system and displayed values must match.
 - Generate SI ranges from contract counts using `{{SI_FIG_RANGE}}`, `{{SI_TABLE_RANGE}}` and `{{SI_REF_RANGE}}`; do not hand-maintain numeric endpoints.
+
+
+## Wave 6 — mandatory delivery and governance hard gates
+
+Declare exactly one project governance mode:
+- \`full_governance\` requires the latest author-approved blueprint record in \`plans/blueprints/records/\`, its append-only approval event in \`plans/blueprints/events/\`, and at least one persistent Change Request record in \`tasks/change_requests/records/\`.
+- \`streamlined\` must be explicitly recorded as \`"governance_mode": "streamlined"\` in the delivery receipt. It relaxes only project-governance records; all publication, bibliography, editorial, DOCX placement, completeness and contract gates remain mandatory.
+
+Never replace \`smaf-ref-select\`, \`smaf-ref-render\` or \`smaf-ref-verify\` with a self-written Crossref/OpenAlex script or hand-authored reference JSON. The delivery verifier receipt must contain the standard structured \`status\`, \`format\`, \`items[].canonical_fix\`, and zero-failure/zero-retraction summary.
+
+Never use bare \`doc.add_picture()\` to append or cluster figures at the end. Use \`smaf-manuscript-insert-figure\` to place each figure after its first in-text citation with an adjacent caption.
+
+A whole-manuscript handoff is complete only when \`smaf-delivery-gate\` exits with code \`0\` and its JSON receipt is archived against the exact Markdown and DOCX SHA-256 values. Otherwise, do not claim completion or submission readiness.

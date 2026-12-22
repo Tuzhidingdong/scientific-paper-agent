@@ -1,6 +1,7 @@
 """SMAF deterministic support utilities."""
 
 from . import editorial_gates
+from . import delivery_gate
 from . import literature
 from .literature import (
     fetch_canonical_record,
@@ -30,17 +31,21 @@ from .editorial_gates import (
     deprecated_registry_gate,
     load_deprecated_registry,
     methods_citation_completeness_gate,
+    citation_coverage_gate,
+    docx_figure_placement_gate,
     DEFAULT_METHODS_KEYWORDS,
 )
 
 from .table_sanitizer import sanitize_table, round_numeric
-from .journal_profile_gate import author_voice_gate, journal_profile_audit
+from .journal_profile_gate import author_voice_gate, journal_profile_audit, manuscript_depth_gate
 from .contract_audit import audit_figure_table_contract, inject_dynamic_si_counts
+from .delivery_gate import run_delivery_gate, validate_ref_verify_report, governance_mode_gate
 
 __version__ = "0.1.0"
 
 __all__ = [
     "editorial_gates",
+    "delivery_gate",
     "literature",
     "select_references",
     "fetch_canonical_record",
@@ -50,6 +55,12 @@ __all__ = [
     "round_numeric",
     "author_voice_gate",
     "journal_profile_audit",
+    "manuscript_depth_gate",
+    "citation_coverage_gate",
+    "docx_figure_placement_gate",
+    "run_delivery_gate",
+    "validate_ref_verify_report",
+    "governance_mode_gate",
     "audit_figure_table_contract",
     "inject_dynamic_si_counts",
     "verify_reference",

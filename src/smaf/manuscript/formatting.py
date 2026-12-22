@@ -472,6 +472,26 @@ def _figure_citation_pattern(number: int) -> re.Pattern[str]:
     return re.compile(rf"\b(?:Figure|Figures|Fig\.?)\s*{number}[a-z]?\b", re.IGNORECASE)
 
 
+
+def _figure_qc_report_accepted(report: dict[str, Any], image: Path) -> bool:
+    """Accept legacy visual-review QC, preflight PASS, or contract preflight flag."""
+    status = report.get("status")
+    accepted = (
+        status in {"PASS_WITH_VISUAL_REVIEW", "PASS"}
+        or report.get("preflight_passed") is True
+        or (isinstance(report.get("preflight"), dict)
+            and report["preflight"].get("status") == "PASS")
+    )
+    if not accepted:
+        return False
+    files = report.get("files")
+    if not isinstance(files, dict) or not files:
+        return status == "PASS" or report.get("preflight_passed") is True
+    candidates = [files.get(key) for key in ("png", "tif", "tiff", "image", "path", "export")]
+    return any(isinstance(value, str) and value
+               and Path(value).expanduser().resolve() == image for value in candidates)
+
+
 def insert_figure_after_first_citation(
     document_path: str | Path,
     image_path: str | Path,
@@ -503,16 +523,11 @@ def insert_figure_after_first_citation(
         raise FileExistsError(f"Refusing to overwrite {target}. Choose a new output path.")
 
     report = json.loads(report_path.read_text(encoding="utf-8"))
-    if report.get("status") != "PASS_WITH_VISUAL_REVIEW":
-        raise ValueError("Figure insertion blocked: the companion figure QC report is not PASS_WITH_VISUAL_REVIEW.")
-    reported_files = report.get("files", {})
-    matching_export = False
-    for key in ("png", "tif"):
-        value = reported_files.get(key)
-        if value and Path(value).expanduser().resolve() == image:
-            matching_export = True
-    if not matching_export:
-        raise ValueError("The selected image is not listed as a PNG/TIFF output in the supplied QC report.")
+    if not _figure_qc_report_accepted(report, image):
+        raise ValueError(
+            "Figure insertion blocked: QC must be PASS_WITH_VISUAL_REVIEW, preflight status PASS, "
+            "or preflight_passed=true in a figure contract."
+        )
 
     doc = Document(source)
     paragraphs = list(doc.paragraphs)

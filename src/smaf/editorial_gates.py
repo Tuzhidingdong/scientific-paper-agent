@@ -231,14 +231,27 @@ def audit_docx_typography(
 # Wave 2: domain-neutral editorial integrity gates.
 
 DEFAULT_METHODS_KEYWORDS: tuple[str, ...] = (
-    "CP2K", "VASP", "ORCA", "MACE", "PBE", "D3", "MOLOPT", "GTH",
-    "Hirshfeld", "ASE", "SciPy", "PyMC", "ArviZ", "Sobol", "Saltelli",
-    "Davies", "Bruggeman",
+    "CP2K", "VASP", "ORCA", "Gaussian", "Quantum ESPRESSO", "LAMMPS",
+    "PLUMED", "MACE", "ASE", "Multiwfn", "VMD", "VESTA", "COMSOL",
+    "Materials Studio", "GSAS-II", "PBE", "RPBE", "B3LYP", "HSE06",
+    "D3", "D4", "PAW", "MOLOPT", "GTH", "Hirshfeld", "Bader", "AIMD",
+    "NEB", "Rietveld", "SciPy", "NumPy", "scikit-learn", "PyMC", "ArviZ",
+    "Sobol", "Saltelli", "Davies", "Bruggeman", "DFT", "TD-DFT", "MP2",
+    "CCSD", "CCSD(T)", "PBEsol", "SCAN", "optB88", "optB86b", "Grimme",
+    "Becke", "Lee-Yang-Parr", "6-31G", "def2-SVP", "def2-TZVP",
+    "cc-pVDZ", "cc-pVTZ", "LANL2DZ", "pseudopotential", "GPAW",
+    "QuantumATK", "OpenMM", "GROMACS", "AMBER", "CHARMM", "HOOMD-blue",
+    "xTB", "GFN2-xTB", "SIESTA", "WIEN2k", "CASTEP", "ABINIT", "FHI-aims",
+    "CRYSTAL", "Phonopy", "Phono3py", "BoltzTraP", "OriginPro", "ImageJ",
+    "Fiji", "Avogadro", "Matplotlib", "pandas", "statsmodels", "R", "Stan",
+    "JAGS", "MCMC", "bootstrap", "ANOVA", "PCA", "PLS", "XPS", "XRD",
+    "XAS", "XANES", "EXAFS", "FTIR", "Raman", "SEM", "TEM", "AFM",
+    "BET", "GC-MS", "HPLC", "ICP-MS", "UV-Vis", "EIS", "CV", "TGA", "DSC",
 )
-_METHODS_TITLES = {
-    "methods", "computational methods", "si methods",
-    "supporting information methods", "experimental methods",
-}
+_METHODS_HEADING_PATTERN = re.compile(
+    r"\b(?:methods?|materials\s+and\s+methods|experimental|computational|simulation|methodology|theoretical)\b",
+    re.IGNORECASE,
+)
 _CODE_IDENTIFIER_PATTERN = r"\b[a-z]+_[a-z0-9_]+\b"
 DEFAULT_JARGON_PATTERNS = tuple(DEFAULT_JARGON_PATTERNS) + (
     r"\bsealed\b", r"\bpatched\b", r"\bsmoke\s+test\b",
@@ -266,8 +279,8 @@ def _heading_parts(line: str) -> tuple[int, str] | None:
     return len(match.group(1)), match.group(2).strip().rstrip("#").strip()
 
 def _is_methods_heading(title: str) -> bool:
-    normalized = re.sub(r"^\s*\d+(?:\.\d+)*[.)]?\s*", "", title).strip().casefold()
-    return normalized in _METHODS_TITLES
+    normalized = re.sub(r"^\s*\d+(?:\.\d+)*[.)]?\s*", "", title).strip()
+    return bool(_METHODS_HEADING_PATTERN.search(normalized))
 
 def _masked_line_for_identifiers(line: str) -> str:
     masked = list(line)
@@ -481,7 +494,7 @@ def citation_order_monotonic_gate(
 def methods_citation_completeness_gate(
     markdown: str, *, keywords: Sequence[str] = DEFAULT_METHODS_KEYWORDS,
 ) -> dict[str, Any]:
-    """Require an inline citation in Methods and beside each detected method keyword."""
+    """Require inline citations in Methods and beside each methodology keyword."""
     lines = markdown.splitlines()
     blocks: list[list[tuple[int, str]]] = []
     active_level: int | None = None
@@ -524,31 +537,114 @@ def methods_citation_completeness_gate(
             para_text = "\n".join(value for _, value in para_lines)
             citation_matches = list(_METHOD_CITATION_PATTERN.finditer(para_text))
             citations += len(citation_matches)
+            sentences = [m.span() for m in re.finditer(r"[^.!?]+(?:[.!?]+|$)", para_text) if m.group(0).strip()]
             for keyword in keywords:
                 if not keyword:
                     continue
-                for match in re.finditer(r"(?<!\w)"+re.escape(str(keyword))+r"(?!\w)",
+                for match in re.finditer(r"(?<!\w)" + re.escape(str(keyword)) + r"(?!\w)",
                                          para_text, re.IGNORECASE):
+                    sentence_index = next((i for i, span in enumerate(sentences)
+                                           if span[0] <= match.start() < span[1]), None)
+                    allowed = sentences[sentence_index:sentence_index + 2] if sentence_index is not None else []
+                    cited = any(any(span[0] <= citation.start() < span[1] for span in allowed)
+                                for citation in citation_matches)
                     line_no = para_lines[0][0] + para_text.count("\n", 0, match.start())
-                    context = para_text[max(0, match.start()-45):min(len(para_text), match.end()+45)]
-                    keyword_hits.append({
-                        "keyword": str(keyword), "line": line_no, "context": context,
-                        "has_inline_citation": bool(citation_matches),
-                    })
-                    if not citation_matches:
-                        violations.append({
-                            "kind": "uncited-method-keyword", "keyword": str(keyword),
-                            "line": line_no, "context": context,
-                        })
+                    context = para_text[max(0, match.start()-45):min(len(para_text), match.end()+65)]
+                    keyword_hits.append({"keyword": str(keyword), "line": line_no,
+                                         "context": context, "has_inline_citation": cited})
+                    if not cited:
+                        violations.append({"kind": "uncited-method-keyword", "keyword": str(keyword),
+                                           "line": line_no, "context": context})
     if citations == 0:
-        violations.insert(0, {
-            "kind": "missing_methods_citations", "line": None,
-            "context": "A Methods section exists but contains no inline citations.",
-        })
+        violations.insert(0, {"kind": "missing_methods_citations", "line": None,
+                              "context": "A Methods section exists but contains no inline citations."})
+    return {"ok": not violations, "methods_section_found": True, "citation_count": citations,
+            "keyword_hits": keyword_hits, "violations": violations}
+
+
+def _unique_numeric_citations(text: str) -> set[int]:
+    refs: set[int] = set()
+    for marker in _INLINE_CITATION_PATTERN.finditer(text):
+        content = marker.group(1) if marker.group(1) is not None else marker.group(2)
+        if not re.fullmatch(r"\s*S?\d+(?:\s*[,;]\s*S?\d+|\s*[-–—]\s*S?\d+)*\s*", content, re.I):
+            continue
+        for item in re.finditer(r"S?(\d+)(?:\s*[-–—]\s*S?(\d+))?", content, re.I):
+            first = int(item.group(1))
+            last = int(item.group(2)) if item.group(2) else first
+            step = 1 if last >= first else -1
+            refs.update(range(first, last + step, step))
+    return refs
+
+
+def _coverage_sections(markdown: str) -> list[tuple[str, str]]:
+    result: list[tuple[str, str]] = []
+    title = ""
+    content: list[str] = []
+    for line in markdown.splitlines():
+        heading = _heading_parts(line)
+        if heading:
+            if title:
+                result.append((title, "\n".join(content)))
+            title, content = heading[1], []
+        elif title:
+            content.append(line)
+    if title:
+        result.append((title, "\n".join(content)))
+    return result
+
+
+def citation_coverage_gate(
+    markdown: str, *, article_type: str = "full_article",
+    min_total_refs: int | None = None, min_intro_refs: int = 8,
+    min_methods_refs: int = 3,
+) -> dict[str, Any]:
+    """Count unique numeric references in body, Introduction and Methods."""
+    defaults = {"full_article": 25, "communication": 15, "review": 60}
+    if article_type not in defaults:
+        raise ValueError("article_type must be full_article, communication, or review")
+    total_min = defaults[article_type] if min_total_refs is None else int(min_total_refs)
+    sections = _coverage_sections(markdown)
+    body_parts: list[str] = []
+    intro_parts: list[str] = []
+    methods_parts: list[str] = []
+    if sections:
+        in_body = True
+        for title, content in sections:
+            folded = title.casefold()
+            if re.match(r"^(?:references|bibliography)\b", folded):
+                in_body = False
+            if not in_body or re.match(r"^(?:abstract|keywords?)\b", folded):
+                continue
+            body_parts.append(content)
+            if "introduction" in folded:
+                intro_parts.append(content)
+            if _is_methods_heading(title):
+                methods_parts.append(content)
+        body_text = "\n".join(body_parts)
+    else:
+        body_text = re.split(r"(?im)^\s*#{1,6}\s*(?:references|bibliography)\s*$", markdown)[0]
+    total = _unique_numeric_citations(body_text)
+    intro = _unique_numeric_citations("\n".join(intro_parts))
+    methods_refs = _unique_numeric_citations("\n".join(methods_parts))
+    findings = []
+    for actual, minimum, code in (
+        (len(total), total_min, "INSUFFICIENT_TOTAL_CITATIONS"),
+        (len(intro), int(min_intro_refs), "INSUFFICIENT_INTRO_CITATIONS"),
+        (len(methods_refs), int(min_methods_refs), "INSUFFICIENT_METHODS_CITATIONS"),
+    ):
+        if actual < minimum:
+            findings.append({"code": code, "actual": actual, "minimum": minimum})
     return {
-        "ok": not violations, "methods_section_found": True, "citation_count": citations,
-        "keyword_hits": keyword_hits, "violations": violations,
+        "status": "FAIL" if findings else "PASS", "ok": not findings,
+        "article_type": article_type, "counts": {
+            "total": len(total), "introduction": len(intro), "methods": len(methods_refs)},
+        "unique_total_refs": sorted(total), "unique_intro_refs": sorted(intro),
+        "unique_methods_refs": sorted(methods_refs),
+        "minimums": {"total": total_min, "introduction": int(min_intro_refs),
+                     "methods": int(min_methods_refs)},
+        "findings": findings,
     }
+
 
 def load_deprecated_registry(path: str | Path) -> dict[str, list[str]]:
     """Load JSON arrays for deprecated values and modules."""
@@ -649,9 +745,92 @@ def docx_markup_leak_gate(path: str | Path, *, allow: Sequence[str] = ()) -> dic
         record("ascii-unit", match)
     return {"ok": not findings, "count": len(findings), "findings": findings, "allow": list(allow)}
 
+
+def docx_figure_placement_gate(
+    path: str | Path, *, figures_at_end: bool = False, max_paragraph_lag: int = 2,
+) -> dict[str, Any]:
+    """Audit drawing, caption and first-citation placement from word/document.xml."""
+    if isinstance(max_paragraph_lag, bool) or not isinstance(max_paragraph_lag, int) or max_paragraph_lag < 0:
+        raise ValueError("max_paragraph_lag must be a non-negative integer")
+    root = _docx_root(path, "word/document.xml")
+    paragraphs: list[dict[str, Any]] = []
+    for index, node in enumerate(root.iter(f"{{{W}}}p")):
+        text_value = "".join(
+            item.text or "" for item in node.iter()
+            if item.tag in (f"{{{W}}}t", f"{{{M}}}t")
+        )
+        drawing_count = sum(1 for _ in node.iter(f"{{{W}}}drawing"))
+        style_node = node.find(f"./{{{W}}}pPr/{{{W}}}pStyle")
+        style = style_node.get(f"{{{W}}}val", "") if style_node is not None else ""
+        paragraphs.append({"index": index, "text": text_value,
+                           "drawings": drawing_count, "style": style})
+    drawings = [p["index"] for p in paragraphs if p["drawings"]]
+    refs_index = next((p["index"] for p in paragraphs
+        if re.match(r"^\s*(?:references|bibliography)\s*$", p["text"], re.I)
+        or (p["style"].casefold().startswith("heading")
+            and re.match(r"^\s*(?:references|bibliography)\b", p["text"], re.I))), None)
+    findings: list[dict[str, Any]] = []
+    for paragraph in paragraphs:
+        if not paragraph["drawings"]:
+            continue
+        idx = paragraph["index"]
+        following = paragraphs[idx + 1] if idx + 1 < len(paragraphs) else None
+        caption = re.match(r"^\s*(?:Figure|Fig\.?)\s*(\d+[A-Za-z]?)\s*[.:)]",
+                           (following or {}).get("text", ""), re.I)
+        if not caption:
+            findings.append({"code": "FIGURE_CAPTION_DETACHED", "paragraph": idx,
+                             "next_paragraph": (following or {}).get("text", "")[:160]})
+            figure = None
+        else:
+            figure = caption.group(1)
+        if refs_index is not None and idx > refs_index and not figures_at_end:
+            findings.append({"code": "FIGURE_AFTER_REFERENCES", "paragraph": idx,
+                             "references_paragraph": refs_index, "figure": figure})
+        if not figure:
+            continue
+        mention_rx = re.compile(r"\b(?:Figure|Fig\.?)\s*" + re.escape(figure) + r"\b", re.I)
+        mentions = [p["index"] for p in paragraphs
+                    if p["index"] not in {idx, idx + 1} and mention_rx.search(p["text"])]
+        if not mentions or idx < mentions[0]:
+            findings.append({"code": "FIGURE_BEFORE_FIRST_CITATION", "paragraph": idx,
+                             "figure": figure,
+                             "first_citation_paragraph": mentions[0] if mentions else None})
+            continue
+        if not figures_at_end:
+            lag = idx - mentions[0]
+            crossed = any(mentions[0] < p["index"] < idx and (
+                p["style"].casefold().startswith("heading")
+                or re.match(r"^\s*(?:introduction|results?|discussion|methods?|conclusions?)\s*$",
+                            p["text"], re.I)) for p in paragraphs)
+            if lag > max_paragraph_lag or crossed:
+                findings.append({"code": "FIGURE_PLACEMENT_LAG", "paragraph": idx,
+                                 "figure": figure, "first_citation_paragraph": mentions[0],
+                                 "paragraph_lag": lag, "crossed_section_heading": crossed,
+                                 "maximum": max_paragraph_lag})
+    if not figures_at_end and len(drawings) >= 2:
+        body_end = refs_index if refs_index is not None else len(paragraphs)
+        last_caption_idx = drawings[-1] + 1
+        substantive_after = any(
+            p["index"] > last_caption_idx and p["index"] < body_end
+            and p["text"].strip()
+            and not re.match(r"^\s*(?:Figure|Fig\.?)\s*\d+[A-Za-z]?\s*[.:)]", p["text"], re.I)
+            for p in paragraphs
+        )
+        compact = all((b - a) <= 3 for a, b in zip(drawings, drawings[1:]))
+        if compact and not substantive_after:
+            findings.append({"code": "FIGURES_CLUSTERED_AT_END", "paragraphs": drawings,
+                             "body_end": body_end})
+    return {"status": "FAIL" if findings else "PASS", "ok": not findings,
+            "file": str(path), "figure_count": len(drawings),
+            "paragraph_count": len(paragraphs), "references_paragraph": refs_index,
+            "findings": findings, "figures_at_end": figures_at_end,
+            "max_paragraph_lag": max_paragraph_lag}
+
+
 def audit_docx(
     path: str | Path, *, check_text: str | None = None,
     english_only: bool = True, max_decimals: int = 6, allow: Sequence[str] = (),
+    figures_at_end: bool = False, max_paragraph_lag: int = 2,
 ) -> dict[str, Any]:
     """Combined DOCX audit with language, precision and rich-text fallback gates."""
     text = _docx_visible_parts_text(path)
@@ -664,13 +843,17 @@ def audit_docx(
     cjk = {**cjk, "ok": cjk["ok"] if english_only else True, "enforced": english_only}
     precision = raw_float_precision_gate(source, max_decimals=max_decimals)
     markup = docx_markup_leak_gate(path, allow=allow)
+    placement = docx_figure_placement_gate(
+        path, figures_at_end=figures_at_end, max_paragraph_lag=max_paragraph_lag,
+    )
     ok = (colours["ok"] and typography["ok"] and phi["ok"] and not notation
-          and cjk["ok"] and precision["ok"] and markup["ok"])
+          and cjk["ok"] and precision["ok"] and markup["ok"] and placement["ok"])
     return {
         "file": str(path), "ok": ok, "status": "PASS" if ok else "FAIL",
         "colours": colours, "typography": typography, "phi_glyph": phi,
         "code_scientific_notation": notation, "cjk_characters": cjk,
         "raw_float_precision": precision, "docx_markup_leaks": markup,
+        "figure_placement": placement,
     }
 
 def _safe_print(value: Any) -> None:
@@ -697,7 +880,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--allow-cjk", action="store_true",
                         help="disable the default English-only CJK zero-tolerance gate")
     parser.add_argument("--check-methods-citations", action="store_true",
-                        help="require Methods and paragraph-level methodology citations")
+                        help="legacy alias; Methods citation checking is enabled by default")
+    parser.add_argument("--skip-methods-citations", action="store_true",
+                        help="explicitly disable the default Methods citation gate")
+    parser.add_argument("--article-type", choices=("full_article", "communication", "review"),
+                        default="full_article")
+    parser.add_argument("--skip-coverage-gate", action="store_true",
+                        help="skip reference coverage for local or partial drafts")
     args = parser.parse_args(argv)
     report: dict[str, Any] = {"markdown": {}, "docx": {}, "ok": True}
     texts_by_file: dict[str, str] = {}
@@ -723,14 +912,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             "equation_numbering": equations, "cjk_characters": cjk,
             "raw_float_precision": precision, "heading_structure": structure,
         }
-        if args.check_methods_citations:
+        if not args.skip_methods_citations or args.check_methods_citations:
             entry["methods_citations"] = methods_citation_completeness_gate(source)
+        if not args.skip_coverage_gate:
+            entry["citation_coverage"] = citation_coverage_gate(source, article_type=args.article_type)
         report["markdown"][name] = entry
         report["ok"] &= (
             not jargon and phi["ok"] and not notation and not citation_shape
             and citation_order["ok"] and equations["ok"] and cjk["ok"]
             and precision["ok"] and structure["ok"]
             and entry.get("methods_citations", {}).get("ok", True)
+            and entry.get("citation_coverage", {}).get("ok", True)
         )
     if args.require_in:
         sections: dict[str, str] = {}

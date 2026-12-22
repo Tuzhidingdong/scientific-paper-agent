@@ -106,3 +106,16 @@ Before submission, clean every SI table with the standard-library `smaf.table_sa
 Normalize DOI records before counting references. Wiley `10.1002/ange.*` and `10.1002/anie.*` with matching suffixes are translated-edition aliases. Use the formal print publication year where available and retain `year_source`. Treat `PREPRINT_CONFIRMATION_REQUIRED` as a blocking confirmation finding. Supported bibliography styles include `angew` and `jacs` in addition to existing renderers.
 
 Run `smaf-journal-profile-audit` for journal word limits, TOC artwork metadata, keyword ordering, SI pagination and single-author voice in both manuscript and cover letter. Run `smaf-contract-audit` before release. This audit is read-only: preflight, caption panels, entity colours, atom-colour legend ownership, coordinate system, displayed values and SI counts must match the contract. Inject SI ranges from counts; never hard-code endpoints.
+
+
+## Wave 6 — mandatory delivery and governance hard gates
+
+Declare exactly one project governance mode:
+- \`full_governance\` requires the latest author-approved blueprint record in \`plans/blueprints/records/\`, its append-only approval event in \`plans/blueprints/events/\`, and at least one persistent Change Request record in \`tasks/change_requests/records/\`.
+- \`streamlined\` must be explicitly recorded as \`"governance_mode": "streamlined"\` in the delivery receipt. It relaxes only project-governance records; all publication, bibliography, editorial, DOCX placement, completeness and contract gates remain mandatory.
+
+Never replace \`smaf-ref-select\`, \`smaf-ref-render\` or \`smaf-ref-verify\` with a self-written Crossref/OpenAlex script or hand-authored reference JSON. The delivery verifier receipt must contain the standard structured \`status\`, \`format\`, \`items[].canonical_fix\`, and zero-failure/zero-retraction summary.
+
+Never use bare \`doc.add_picture()\` to append or cluster figures at the end. Use \`smaf-manuscript-insert-figure\` to place each figure after its first in-text citation with an adjacent caption.
+
+A whole-manuscript handoff is complete only when \`smaf-delivery-gate\` exits with code \`0\` and its JSON receipt is archived against the exact Markdown and DOCX SHA-256 values. Otherwise, do not claim completion or submission readiness.

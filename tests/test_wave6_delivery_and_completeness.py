@@ -1,0 +1,127 @@
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+from smaf.delivery_gate import governance_mode_gate, validate_ref_verify_report
+from smaf.editorial_gates import citation_coverage_gate, docx_figure_placement_gate, methods_citation_completeness_gate
+from smaf.journal_profile_gate import manuscript_depth_gate
+
+
+W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+
+
+def _words(count):
+    return " ".join(f"word{i}" for i in range(count))
+
+
+def _docx(path, paragraphs):
+    body = "".join(f"<w:p>{part}</w:p>" for part in paragraphs)
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("word/document.xml",
+            f'<?xml version="1.0"?><w:document xmlns:w="{W}"><w:body>{body}</w:body></w:document>')
+    return path
+
+
+class DepthGateTests(unittest.TestCase):
+    def test_article_type_thresholds_and_overrides(self):
+        text = ("# Abstract\n" + _words(10) + "\n# Introduction\n" + _words(20)
+                + "\n# Results and Discussion\n" + _words(30) + "\n# Methods\n" + _words(15))
+        report = manuscript_depth_gate(text, article_type="communication")
+        codes = {item["code"] for item in report["findings"]}
+        self.assertTrue({"ABSTRACT_TOO_SHORT", "MANUSCRIPT_TOO_SHORT", "SECTION_TOO_SHORT"} <= codes)
+        passed = manuscript_depth_gate(text, article_type="communication", overrides={
+            "abstract_min_words": 5, "body_min_words": 5, "introduction_min_words": 5,
+            "results_discussion_min_words": 5, "methods_min_words": 5})
+        self.assertEqual(passed["status"], "PASS")
+
+    def test_per_figure_discussion_depth(self):
+        text = ("# Abstract\n" + _words(120) + "\n# Introduction\n" + _words(400)
+                + "\n# Results and Discussion\nFigure 1 shows the trend. " + _words(10)
+                + "\n# Methods\n" + _words(300))
+        report = manuscript_depth_gate(text, overrides={
+            "abstract": 1, "body": 1, "introduction": 1, "results_discussion": 1, "methods": 1})
+        self.assertIn("FIGURE_DISCUSSION_TOO_SHORT", {x["code"] for x in report["findings"]})
+
+
+class CitationGateTests(unittest.TestCase):
+    def test_sentence_level_method_citations(self):
+        good = "## Computational Methodology\nVASP was used. The settings followed prior work [1]."
+        bad = "## Experimental methods\nCP2K was used. The samples were washed carefully."
+        self.assertTrue(methods_citation_completeness_gate(good)["ok"])
+        report = methods_citation_completeness_gate(bad)
+        self.assertFalse(report["ok"])
+        self.assertTrue(any(x["kind"] == "uncited-method-keyword" for x in report["violations"]))
+
+    def test_unique_citation_coverage(self):
+        text = ("## Introduction\n" + " ".join(f"claim [{i}]" for i in range(1, 9))
+                + "\n## Methods\n" + " ".join(f"method [{i}]" for i in range(8, 11))
+                + "\n## Results\n" + " ".join(f"result [{i}]" for i in range(11, 16))
+                + "\n## References\n" + _words(60))
+        report = citation_coverage_gate(text, article_type="communication", min_total_refs=15)
+        self.assertEqual(report["counts"], {"total": 15, "introduction": 8, "methods": 3})
+        self.assertEqual(report["status"], "PASS")
+
+
+class FigurePlacementTests(unittest.TestCase):
+    def test_clustered_end_figures_fail(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "stacked.docx"
+            _docx(path, [
+                "<w:r><w:t>Introduction. Figure 1 and Figure 2 show the results.</w:t></w:r>",
+                "<w:r><w:t>Additional discussion text.</w:t></w:r>",
+                "<w:r><w:drawing/></w:r>",
+                "<w:r><w:t>Figure 1. Caption one.</w:t></w:r>",
+                "<w:r><w:drawing/></w:r>",
+                "<w:r><w:t>Figure 2. Caption two.</w:t></w:r>",
+                "<w:r><w:t>References</w:t></w:r>",
+            ])
+            report = docx_figure_placement_gate(path)
+            self.assertIn("FIGURES_CLUSTERED_AT_END", {x["code"] for x in report["findings"]})
+
+    def test_detached_caption_fails(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "detached.docx"
+            _docx(path, ["<w:r><w:drawing/></w:r>", "<w:r><w:t>Not a caption.</w:t></w:r>"])
+            self.assertIn("FIGURE_CAPTION_DETACHED",
+                          {x["code"] for x in docx_figure_placement_gate(path)["findings"]})
+
+
+class FigurePreflightCompatibilityTests(unittest.TestCase):
+    def test_legacy_preflight_and_contract_flags(self):
+        try:
+            from smaf.manuscript.formatting import _figure_qc_report_accepted
+        except ImportError:
+            self.skipTest("python-docx is an optional manuscript-formatting dependency")
+        image = Path("synthetic.png")
+        self.assertTrue(_figure_qc_report_accepted(
+            {"status": "PASS_WITH_VISUAL_REVIEW", "files": {"png": str(image)}}, image))
+        self.assertTrue(_figure_qc_report_accepted({"status": "PASS"}, image))
+        self.assertTrue(_figure_qc_report_accepted({"preflight_passed": True}, image))
+
+
+class DeliveryGateTests(unittest.TestCase):
+    def test_handwritten_crossref_shape_is_rejected(self):
+        payload = {"status": "PASS", "format": "crossref", "items": [{"doi": "10.synthetic"}],
+                   "summary": {"failed": 0, "retracted": 0}}
+        report = validate_ref_verify_report(payload)
+        self.assertFalse(report["ok"])
+        self.assertTrue(any("canonical" in reason for reason in report["reasons"]))
+
+    def test_smaf_verifier_shape_is_accepted(self):
+        payload = {"status": "PASS", "format": "markdown",
+                   "items": [{"status": "PASS", "canonical_fix": {"DOI": "10.0000/offline"}}],
+                   "summary": {"total": 1, "passed": 1, "failed": 0, "retracted": 0}}
+        self.assertTrue(validate_ref_verify_report(payload)["ok"])
+
+    def test_governance_modes(self):
+        self.assertEqual(governance_mode_gate("streamlined")["governance_mode"], "streamlined")
+        with tempfile.TemporaryDirectory() as temp:
+            result = governance_mode_gate("full_governance", temp)
+            self.assertEqual(result["status"], "FAIL")
+            codes = {item["code"] for item in result["findings"]}
+            self.assertEqual(codes, {"APPROVED_BLUEPRINT_RECORD_MISSING", "CHANGE_REQUEST_RECORD_MISSING"})
+
+
+if __name__ == "__main__":
+    unittest.main()

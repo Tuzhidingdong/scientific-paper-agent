@@ -50,3 +50,16 @@ and beside each detected methodology keyword. A configured deprecated
 registry scans the main text, SI, tables and provenance/traceability artifacts;
 any retired value/module hit is a mandatory FAIL. Exemptions must be exact and
 narrowly scoped; methods_allow applies only inside Methods sections.
+
+
+## Wave 6 — mandatory delivery and governance hard gates
+
+Declare exactly one project governance mode:
+- \`full_governance\` requires the latest author-approved blueprint record in \`plans/blueprints/records/\`, its append-only approval event in \`plans/blueprints/events/\`, and at least one persistent Change Request record in \`tasks/change_requests/records/\`.
+- \`streamlined\` must be explicitly recorded as \`"governance_mode": "streamlined"\` in the delivery receipt. It relaxes only project-governance records; all publication, bibliography, editorial, DOCX placement, completeness and contract gates remain mandatory.
+
+Never replace \`smaf-ref-select\`, \`smaf-ref-render\` or \`smaf-ref-verify\` with a self-written Crossref/OpenAlex script or hand-authored reference JSON. The delivery verifier receipt must contain the standard structured \`status\`, \`format\`, \`items[].canonical_fix\`, and zero-failure/zero-retraction summary.
+
+Never use bare \`doc.add_picture()\` to append or cluster figures at the end. Use \`smaf-manuscript-insert-figure\` to place each figure after its first in-text citation with an adjacent caption.
+
+A whole-manuscript handoff is complete only when \`smaf-delivery-gate\` exits with code \`0\` and its JSON receipt is archived against the exact Markdown and DOCX SHA-256 values. Otherwise, do not claim completion or submission readiness.
