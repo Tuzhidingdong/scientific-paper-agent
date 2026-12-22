@@ -93,7 +93,7 @@ class FigurePreflightCompatibilityTests(unittest.TestCase):
             from smaf.manuscript.formatting import _figure_qc_report_accepted
         except ImportError:
             self.skipTest("python-docx is an optional manuscript-formatting dependency")
-        image = Path("synthetic.png")
+        image = Path("synthetic.png").resolve()
         self.assertTrue(_figure_qc_report_accepted(
             {"status": "PASS_WITH_VISUAL_REVIEW", "files": {"png": str(image)}}, image, 1))
         self.assertTrue(_figure_qc_report_accepted({"status": "PASS"}, image, 1))
