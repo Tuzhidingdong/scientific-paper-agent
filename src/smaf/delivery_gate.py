@@ -36,17 +36,29 @@ def validate_ref_verify_report(payload: Any) -> dict[str, Any]:
         return {"ok": False, "status": "FAIL", "reasons": ["report is not a JSON object"]}
     if payload.get("status") != "PASS":
         reasons.append("status must be PASS")
-    if not isinstance(payload.get("format"), str) or not payload.get("format"):
-        reasons.append("format field is required")
+    if payload.get("format") not in {"markdown", "bibtex", "csl-json"}:
+        reasons.append("format must be a supported smaf-ref-verify format")
+
     items = payload.get("items")
     if not isinstance(items, list) or not items:
         reasons.append("items must be a non-empty array")
     else:
         for index, item in enumerate(items):
-            if (not isinstance(item, dict) or "canonical_fix" not in item
-                    or item.get("status") != "PASS"
-                    or not isinstance(item.get("canonical_fix"), dict)):
+            canonical = item.get("canonical_fix") if isinstance(item, dict) else None
+            if (not isinstance(item, dict) or item.get("status") != "PASS"
+                    or not isinstance(canonical, dict)):
                 reasons.append(f"items[{index}] is not a canonical PASS record")
+                continue
+            if not re.fullmatch(r"10\.\d{4,9}/\S+", str(canonical.get("doi") or ""), re.I):
+                reasons.append(f"items[{index}].canonical_fix.doi is missing or invalid")
+            if not str(canonical.get("title") or "").strip():
+                reasons.append(f"items[{index}].canonical_fix.title is required")
+            if not isinstance(canonical.get("authors"), list):
+                reasons.append(f"items[{index}].canonical_fix.authors must be an array")
+            if not re.fullmatch(r"[0-9a-f]{64}", str(canonical.get("source_sha256") or ""), re.I):
+                reasons.append(f"items[{index}].canonical_fix.source_sha256 must be a SHA-256 digest")
+            if not str(canonical.get("fetched_at") or "").strip():
+                reasons.append(f"items[{index}].canonical_fix.fetched_at is required")
     summary = payload.get("summary")
     if not isinstance(summary, dict):
         reasons.append("summary object is required")
@@ -54,6 +66,10 @@ def validate_ref_verify_report(payload: Any) -> dict[str, Any]:
         for field in ("failed", "retracted"):
             if summary.get(field) != 0:
                 reasons.append(f"summary.{field} must equal zero")
+        if summary.get("total") != len(items or []):
+            reasons.append("summary.total must match the number of verified items")
+        if summary.get("passed") != len(items or []):
+            reasons.append("summary.passed must match the number of canonical PASS items")
     return {"ok": not reasons, "status": "PASS" if not reasons else "FAIL", "reasons": reasons}
 
 

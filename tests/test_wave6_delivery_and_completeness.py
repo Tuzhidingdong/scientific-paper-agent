@@ -3,7 +3,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from smaf.delivery_gate import governance_mode_gate, validate_ref_verify_report
+from smaf.delivery_gate import governance_mode_gate, run_delivery_gate, validate_ref_verify_report
 from smaf.editorial_gates import citation_coverage_gate, docx_figure_placement_gate, methods_citation_completeness_gate
 from smaf.journal_profile_gate import manuscript_depth_gate
 
@@ -114,7 +114,11 @@ class DeliveryGateTests(unittest.TestCase):
 
     def test_smaf_verifier_shape_is_accepted(self):
         payload = {"status": "PASS", "format": "markdown",
-                   "items": [{"status": "PASS", "canonical_fix": {"DOI": "10.0000/offline"}}],
+                   "items": [{"status": "PASS", "canonical_fix": {
+                       "doi": "10.0000/offline", "title": "Synthetic title",
+                       "authors": [], "source_sha256": "a" * 64,
+                       "fetched_at": "2026-12-22T00:00:00Z",
+                   }}],
                    "summary": {"total": 1, "passed": 1, "failed": 0, "retracted": 0}}
         self.assertTrue(validate_ref_verify_report(payload)["ok"])
 
@@ -125,6 +129,42 @@ class DeliveryGateTests(unittest.TestCase):
             self.assertEqual(result["status"], "FAIL")
             codes = {item["code"] for item in result["findings"]}
             self.assertEqual(codes, {"APPROVED_BLUEPRINT_RECORD_MISSING", "CHANGE_REQUEST_RECORD_MISSING"})
+            root = Path(temp)
+            records = root / "plans" / "blueprints" / "records"
+            events = root / "plans" / "blueprints" / "events"
+            requests = root / "tasks" / "change_requests" / "records"
+            records.mkdir(parents=True)
+            events.mkdir(parents=True)
+            requests.mkdir(parents=True)
+            (records / "MBP-1.json").write_text(json.dumps({
+                "blueprint_id": "MBP-1", "blueprint_version": 1,
+            }), encoding="utf-8")
+            (events / "BPE-1.json").write_text(json.dumps({
+                "blueprint_id": "MBP-1", "new_status": "approved", "recorded_at": "2026-12-22T00:00:00Z",
+            }), encoding="utf-8")
+            (requests / "CR-1.json").write_text("{}", encoding="utf-8")
+            self.assertEqual(governance_mode_gate("full_governance", root)["status"], "PASS")
+
+    def test_run_delivery_gate_rejects_handwritten_crossref_json(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            markdown = root / "manuscript.md"
+            markdown.write_text("# Abstract\nsynthetic text", encoding="utf-8")
+            docx = root / "manuscript.docx"
+            _docx(docx, ["<w:r><w:t>synthetic</w:t></w:r>"])
+            ref_report = root / "crossref.json"
+            ref_report.write_text(json.dumps({
+                "status": "PASS", "format": "crossref",
+                "items": [{"doi": "10.0000/offline"}],
+                "summary": {"failed": 0, "retracted": 0},
+            }), encoding="utf-8")
+            report = run_delivery_gate(
+                manuscript_path=markdown, docx_path=docx,
+                ref_verify_report_path=ref_report, governance_mode="streamlined",
+            )
+            self.assertEqual(report["reference_verification"]["status"], "FAIL")
+            self.assertEqual(report["governance"]["governance_mode"], "streamlined")
+            self.assertEqual(report["exit_code"], 1)
 
 
 if __name__ == "__main__":
