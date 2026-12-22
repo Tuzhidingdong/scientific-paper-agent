@@ -135,8 +135,8 @@ class CitationOrderGateTests(unittest.TestCase):
             good.write_text("A<sup>1</sup> B<sup>2</sup>", encoding="utf-8")
             bad.write_text("A<sup>2</sup> B<sup>1</sup>", encoding="utf-8")
             with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(main([str(good)]), 0)
-                self.assertEqual(main([str(bad)]), 1)
+                self.assertEqual(main(["--skip-coverage-gate", str(good)]), 0)
+                self.assertEqual(main(["--skip-coverage-gate", str(bad)]), 1)
 
 
 class EditorialDocxGateTests(unittest.TestCase):
@@ -344,13 +344,13 @@ class WaveTwoEditorialGateTests(unittest.TestCase):
             good.write_text("## Methods\nVASP [1].\n", encoding="utf-8")
             bad.write_text("## Methods\nCP2K used.\n正文 1.12345678\n", encoding="utf-8")
             with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(main(["--check-methods-citations", str(good)]), 0)
-                self.assertEqual(main(["--check-methods-citations", str(bad)]), 1)
-                self.assertEqual(main(["--allow-cjk", str(bad)]), 1)
+                self.assertEqual(main(["--check-methods-citations", "--skip-coverage-gate", str(good)]), 0)
+                self.assertEqual(main(["--check-methods-citations", "--skip-coverage-gate", str(bad)]), 1)
+                self.assertEqual(main(["--allow-cjk", "--skip-coverage-gate", str(bad)]), 1)
                 cjk_only = self.root / "cjk-only.md"
                 cjk_only.write_text("A sentence with 中文.\n", encoding="utf-8")
-                self.assertEqual(main([str(cjk_only)]), 1)
-                self.assertEqual(main(["--allow-cjk", str(cjk_only)]), 0)
+                self.assertEqual(main(["--skip-coverage-gate", str(cjk_only)]), 1)
+                self.assertEqual(main(["--allow-cjk", "--skip-coverage-gate", str(cjk_only)]), 0)
 
                 si_good = self.root / "si-good.md"
                 si_bad = self.root / "si-bad.md"
@@ -363,8 +363,8 @@ class WaveTwoEditorialGateTests(unittest.TestCase):
                     "Text [2] and [S2].\n## References\n1. Reference\n",
                     encoding="utf-8",
                 )
-                self.assertEqual(main(["--si-mode", str(si_good)]), 0)
-                self.assertEqual(main(["--si-mode", str(si_bad)]), 1)
+                self.assertEqual(main(["--si-mode", "--skip-coverage-gate", str(si_good)]), 0)
+                self.assertEqual(main(["--si-mode", "--skip-coverage-gate", str(si_bad)]), 1)
 
                 registry = self.root / "deprecated.json"
                 registry.write_text(json.dumps({
@@ -376,10 +376,10 @@ class WaveTwoEditorialGateTests(unittest.TestCase):
                 clean.write_text("Ordinary text.\n", encoding="utf-8")
                 retired.write_text("The retired-value remains.\n", encoding="utf-8")
                 self.assertEqual(main([
-                    "--deprecated-registry", str(registry), str(clean)
+                    "--deprecated-registry", str(registry), "--skip-coverage-gate", str(clean)
                 ]), 0)
                 self.assertEqual(main([
-                    "--deprecated-registry", str(registry), str(retired)
+                    "--deprecated-registry", str(registry), "--skip-coverage-gate", str(retired)
                 ]), 1)
 
     def test_wave_two_package_exports(self):

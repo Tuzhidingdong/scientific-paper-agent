@@ -473,16 +473,35 @@ def _figure_citation_pattern(number: int) -> re.Pattern[str]:
 
 
 
-def _figure_qc_report_accepted(report: dict[str, Any], image: Path) -> bool:
-    """Accept legacy visual-review QC, preflight PASS, or contract preflight flag."""
+def _figure_qc_report_accepted(
+    report: dict[str, Any], image: Path, figure_number: int,
+    report_base: Path | None = None,
+) -> bool:
+    """Accept legacy QC, preflight PASS, or the matching passed contract figure."""
     status = report.get("status")
-    accepted = (
-        status in {"PASS_WITH_VISUAL_REVIEW", "PASS"}
-        or report.get("preflight_passed") is True
-        or (isinstance(report.get("preflight"), dict)
-            and report["preflight"].get("status") == "PASS")
-    )
+    accepted = status in {"PASS_WITH_VISUAL_REVIEW", "PASS"} or (
+        isinstance(report.get("preflight"), dict)
+        and report["preflight"].get("status") == "PASS"
+    ) or report.get("preflight_passed") is True
     if not accepted:
+        # figure_table_contract.json normally stores preflight_passed on each figure.
+        for record in report.get("figures", []) if isinstance(report.get("figures"), list) else []:
+            if not isinstance(record, dict) or record.get("preflight_passed") is not True:
+                continue
+            raw_number = record.get("number", record.get("figure_number"))
+            if raw_number is None:
+                match = re.search(r"(\d+[A-Za-z]?)$", str(record.get("figure_id", "")))
+                raw_number = match.group(1) if match else None
+            if str(raw_number).casefold() != str(figure_number).casefold():
+                continue
+            file_value = record.get("file_path") or record.get("image_path")
+            if not file_value:
+                return True
+            candidate = Path(str(file_value)).expanduser()
+            if not candidate.is_absolute() and report_base is not None:
+                candidate = report_base / candidate
+            if candidate.resolve() == image:
+                return True
         return False
     files = report.get("files")
     if not isinstance(files, dict) or not files:
@@ -523,7 +542,7 @@ def insert_figure_after_first_citation(
         raise FileExistsError(f"Refusing to overwrite {target}. Choose a new output path.")
 
     report = json.loads(report_path.read_text(encoding="utf-8"))
-    if not _figure_qc_report_accepted(report, image):
+    if not _figure_qc_report_accepted(report, image, figure_number, report_path.parent):
         raise ValueError(
             "Figure insertion blocked: QC must be PASS_WITH_VISUAL_REVIEW, preflight status PASS, "
             "or preflight_passed=true in a figure contract."

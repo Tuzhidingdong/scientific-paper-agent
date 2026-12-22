@@ -576,21 +576,27 @@ def _unique_numeric_citations(text: str) -> set[int]:
     return refs
 
 
-def _coverage_sections(markdown: str) -> list[tuple[str, str]]:
-    result: list[tuple[str, str]] = []
-    title = ""
-    content: list[str] = []
+def _coverage_sections(markdown: str) -> list[dict[str, Any]]:
+    sections: list[dict[str, Any]] = []
+    current: dict[str, Any] | None = None
     for line in markdown.splitlines():
         heading = _heading_parts(line)
         if heading:
-            if title:
-                result.append((title, "\n".join(content)))
-            title, content = heading[1], []
-        elif title:
-            content.append(line)
-    if title:
-        result.append((title, "\n".join(content)))
-    return result
+            current = {"level": heading[0], "title": heading[1], "lines": []}
+            sections.append(current)
+        elif current is not None:
+            current["lines"].append(line)
+    return sections
+
+
+def _coverage_subtree(sections: list[dict[str, Any]], index: int) -> str:
+    current = sections[index]
+    parts = ["\n".join(current["lines"])]
+    for child in sections[index + 1:]:
+        if child["level"] <= current["level"]:
+            break
+        parts.append("\n".join(child["lines"]))
+    return "\n".join(parts)
 
 
 def citation_coverage_gate(
@@ -609,17 +615,19 @@ def citation_coverage_gate(
     methods_parts: list[str] = []
     if sections:
         in_body = True
-        for title, content in sections:
+        for index, section in enumerate(sections):
+            title = str(section["title"])
             folded = title.casefold()
             if re.match(r"^(?:references|bibliography)\b", folded):
                 in_body = False
             if not in_body or re.match(r"^(?:abstract|keywords?)\b", folded):
                 continue
+            content = "\n".join(section["lines"])
             body_parts.append(content)
             if "introduction" in folded:
-                intro_parts.append(content)
+                intro_parts.append(_coverage_subtree(sections, index))
             if _is_methods_heading(title):
-                methods_parts.append(content)
+                methods_parts.append(_coverage_subtree(sections, index))
         body_text = "\n".join(body_parts)
     else:
         body_text = re.split(r"(?im)^\s*#{1,6}\s*(?:references|bibliography)\s*$", markdown)[0]

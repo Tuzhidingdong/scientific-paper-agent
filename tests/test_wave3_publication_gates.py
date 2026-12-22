@@ -102,11 +102,11 @@ class JournalGateTests(unittest.TestCase):
             image=Path(tmp)/"toc.png"; self._png(image)
             good=journal_profile_audit({"abstract":"word "*200,"body":"word "*5000,
                 "toc_text":"A concise graphic summary","toc_image_path":str(image),
-                "keywords":["Catalysis","Materials","Surface"],"si_text":"S1\ncontent\nS2"},journal="angew")
+                "keywords":["Catalysis","Materials","Surface"],"si_text":"S1\ncontent\nS2"},journal="angew",check_min_length=False)
             self.assertEqual(good["status"],"PASS",good)
             bad=journal_profile_audit({"abstract":"word "*201,"body":"word",
                 "toc_text":"summary","toc_image_path":str(image),
-                "keywords":["Zinc","Battery","Catalysis"],"si_text":"S1\ncontent\nS3"},journal="angew")
+                "keywords":["Zinc","Battery","Catalysis"],"si_text":"S1\ncontent\nS3"},journal="angew",check_min_length=False)
             codes={x["code"] for x in bad["findings"]}
             self.assertIn("ABSTRACT_LIMIT_EXCEEDED",codes)
             self.assertIn("KEYWORDS_NOT_ALPHABETICAL",codes)

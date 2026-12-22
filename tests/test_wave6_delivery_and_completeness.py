@@ -95,9 +95,13 @@ class FigurePreflightCompatibilityTests(unittest.TestCase):
             self.skipTest("python-docx is an optional manuscript-formatting dependency")
         image = Path("synthetic.png")
         self.assertTrue(_figure_qc_report_accepted(
-            {"status": "PASS_WITH_VISUAL_REVIEW", "files": {"png": str(image)}}, image))
-        self.assertTrue(_figure_qc_report_accepted({"status": "PASS"}, image))
-        self.assertTrue(_figure_qc_report_accepted({"preflight_passed": True}, image))
+            {"status": "PASS_WITH_VISUAL_REVIEW", "files": {"png": str(image)}}, image, 1))
+        self.assertTrue(_figure_qc_report_accepted({"status": "PASS"}, image, 1))
+        self.assertTrue(_figure_qc_report_accepted({"preflight_passed": True}, image, 1))
+        contract = {"figures": [{
+            "figure_id": "FIG-1", "file_path": "synthetic.png", "preflight_passed": True,
+        }]}
+        self.assertTrue(_figure_qc_report_accepted(contract, image, 1, Path.cwd()))
 
 
 class DeliveryGateTests(unittest.TestCase):

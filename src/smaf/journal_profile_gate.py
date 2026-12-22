@@ -197,6 +197,16 @@ def _depth_sections(markdown: str) -> list[dict[str, Any]]:
     return sections
 
 
+def _section_subtree_text(sections: list[dict[str, Any]], index: int) -> str:
+    current = sections[index]
+    parts = ["\n".join(current["lines"])]
+    for child in sections[index + 1:]:
+        if child["level"] <= current["level"]:
+            break
+        parts.append("\n".join(child["lines"]))
+    return "\n".join(parts)
+
+
 def manuscript_depth_gate(
     markdown: str, *, article_type: str = "full_article",
     overrides: Mapping[str, Any] | None = None,
@@ -221,7 +231,7 @@ def manuscript_depth_gate(
     methods_parts: list[str] = []
     rd_paragraphs: list[str] = []
     in_references = False
-    for section in sections:
+    for section_index, section in enumerate(sections):
         title = str(section["title"]).strip()
         folded = title.casefold()
         text = "\n".join(section["lines"])
@@ -230,18 +240,19 @@ def manuscript_depth_gate(
         if in_references:
             continue
         if re.match(r"^abstract\b", folded):
-            abstract_parts.append(text)
+            abstract_parts.append(_section_subtree_text(sections, section_index))
             continue
         if re.match(r"^(?:keywords?|graphical abstract|title|author information|acknowledg(?:e)?ments|funding|conflict of interest|data availability)\b", folded):
             continue
         body_parts.append(text)
         if "introduction" in folded:
-            intro_parts.append(text)
+            intro_parts.append(_section_subtree_text(sections, section_index))
         if re.search(r"\b(?:results?|discussion)\b", folded):
-            results_parts.append(text)
-            rd_paragraphs.extend(p.strip() for p in re.split(r"\n\s*\n", text) if p.strip())
+            subtree = _section_subtree_text(sections, section_index)
+            results_parts.append(subtree)
+            rd_paragraphs.extend(p.strip() for p in re.split(r"\n\s*\n", subtree) if p.strip())
         if _METHOD_SECTION_TITLE.search(title):
-            methods_parts.append(text)
+            methods_parts.append(_section_subtree_text(sections, section_index))
     if not sections:
         body_text = re.split(r"(?im)^\s*#{1,6}\s*(?:references|bibliography)\s*$", markdown)[0]
         body_parts = [body_text]
