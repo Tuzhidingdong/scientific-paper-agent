@@ -330,8 +330,7 @@ def journal_profile_audit(
     if not abstract:
         for section in _depth_sections(markdown):
             if str(section["title"]).strip().casefold() == "abstract":
-                abstract = "
-".join(section["lines"])
+                abstract = "\n".join(section["lines"])
                 break
     body = str(manuscript.get("body") or manuscript.get("manuscript_text") or markdown)
     toc = str(manuscript.get("toc_text") or "")
