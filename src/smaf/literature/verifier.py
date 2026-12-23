@@ -9,7 +9,7 @@ from html import unescape
 from pathlib import Path
 from typing import Any
 
-from .canonical import fetch_canonical_record
+from .canonical import fetch_canonical_record, normalize_and_deduplicate_dois
 from .clients import LiteratureClient, LiteratureHTTPError
 
 
@@ -184,20 +184,32 @@ def verify_reference(
     try:
         canonical = fetch_canonical_record(doi, client=api)
     except LiteratureHTTPError as exc:
+        if exc.status == 404:
+            return {
+                "status": "FAIL",
+                "error_codes": ["MISSING_OR_INVALID_DOI"],
+                "doi": doi,
+                "http_status": exc.status,
+                "suspected_hallucination": True,
+                "diff": {},
+                "canonical_fix": None,
+            }
         return {
-            "status": "FAIL",
-            "error_codes": ["MISSING_OR_INVALID_DOI"],
+            "status": "UNVERIFIED",
+            "error_codes": ["UNVERIFIED_NEEDS_REVIEW"],
             "doi": doi,
             "http_status": exc.status,
+            "manual_review_required": True,
             "diff": {},
             "canonical_fix": None,
         }
     except (ValueError, RuntimeError, OSError) as exc:
         return {
-            "status": "FAIL",
-            "error_codes": ["MISSING_OR_INVALID_DOI"],
+            "status": "UNVERIFIED",
+            "error_codes": ["UNVERIFIED_NEEDS_REVIEW"],
             "doi": doi,
             "error": str(exc),
+            "manual_review_required": True,
             "diff": {},
             "canonical_fix": None,
         }
@@ -401,6 +413,52 @@ def _csl_entries(payload: Any) -> list[dict[str, Any]]:
     return entries
 
 
+def _duplicate_reference_pairs(entries: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[int, int]]:
+    """Find repeated DOI/translated-edition aliases and normalized exact titles."""
+    normalized = normalize_and_deduplicate_dois(entries)
+    doi_mapping = normalized.get("mapping", {})
+    seen_dois: dict[str, int] = {}
+    seen_titles: dict[str, int] = {}
+    pairs: list[dict[str, Any]] = []
+    duplicate_indexes: dict[int, int] = {}
+
+    for index, entry in enumerate(entries):
+        raw_doi = _get(entry, "doi", "DOI", "url")
+        doi_match = DOI_RE.search(_text(raw_doi))
+        doi_key = ""
+        if doi_match:
+            doi = doi_match.group(0).rstrip(".,);]").casefold()
+            doi_key = doi_mapping.get(doi, doi)
+            doi_key = re.sub(
+                r"^10\.1002/(?:ange|anie)\.",
+                "10.1002/wiley-bilingual.", doi_key, flags=re.I,
+            )
+        title = _normalise(_get(entry, "title"))
+        title_key = re.sub(r"[^\w]+", " ", title.casefold(), flags=re.UNICODE).strip()
+
+        prior_index = None
+        reason = None
+        if doi_key and doi_key in seen_dois:
+            prior_index, reason = seen_dois[doi_key], "doi"
+        elif title_key and title_key in seen_titles:
+            prior_index, reason = seen_titles[title_key], "normalized_title"
+
+        if prior_index is not None:
+            duplicate_indexes[index] = prior_index
+            pairs.append({
+                "reference_numbers": [prior_index + 1, index + 1],
+                "reason": reason,
+                "doi": doi_key or None,
+                "title": title or None,
+            })
+        else:
+            if doi_key:
+                seen_dois[doi_key] = index
+            if title_key:
+                seen_titles[title_key] = index
+    return pairs, duplicate_indexes
+
+
 def verify_bibliography(
     source_path_or_text: str | Path, *, fmt: str = "auto", client: LiteratureClient | None = None
 ) -> dict[str, Any]:
@@ -438,6 +496,7 @@ def verify_bibliography(
         except json.JSONDecodeError as exc:
             return {"status": "FAIL", "format": "csl-json", "items": [], "summary": {
                 "total": 0, "passed": 0, "failed": 1, "retracted": 0,
+                "unverified": 0, "duplicates": 0,
                 "parse_error": str(exc),
             }}
     elif selected_format in {"bib", "bibtex"}:
@@ -469,13 +528,48 @@ def verify_bibliography(
                 "passed": 0,
                 "failed": 1,
                 "retracted": 0,
+                "unverified": 0,
+                "duplicates": 0,
                 "parse_error": "No bibliography entries were parsed.",
             },
         }
 
-    audits = [verify_reference(entry, client=api) for entry in entries]
+    duplicate_pairs, duplicate_indexes = _duplicate_reference_pairs(entries)
+    audits: list[dict[str, Any]] = []
+    for index, entry in enumerate(entries):
+        if index in duplicate_indexes:
+            doi_match = DOI_RE.search(_text(_get(entry, "doi", "DOI", "url")))
+            audits.append({
+                "status": "FAIL",
+                "error_codes": ["DUPLICATE_REFERENCE"],
+                "doi": doi_match.group(0).rstrip(".,);]") if doi_match else None,
+                "duplicate_of": duplicate_indexes[index] + 1,
+                "diff": {},
+                "canonical_fix": None,
+            })
+        else:
+            audits.append(verify_reference(entry, client=api))
     failed = sum(item.get("status") != "PASS" for item in audits)
     retracted = sum("RETRACTED" in item.get("error_codes", []) for item in audits)
+    unverified = sum(item.get("status") == "UNVERIFIED" for item in audits)
+    return {
+        "status": "FAIL" if failed or unverified or duplicate_indexes else "PASS",
+        "format": selected_format,
+        "items": audits,
+        "duplicate_pairs": duplicate_pairs,
+        "error_codes": sorted({
+            code for item in audits for code in item.get("error_codes", [])
+        }),
+        "summary": {
+            "total": len(audits),
+            "passed": sum(item.get("status") == "PASS" for item in audits),
+            "failed": failed,
+            "retracted": retracted,
+            "unverified": unverified,
+            "duplicates": len(duplicate_indexes),
+        },
+    }
+
     return {
         "status": "FAIL" if failed else "PASS",
         "format": selected_format,
