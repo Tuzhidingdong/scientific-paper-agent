@@ -542,6 +542,41 @@ class Wave7BibliographyTests(unittest.TestCase):
         self.assertIn("MISSING_OR_INVALID_DOI", report["error_codes"])
         self.assertIs(report["suspected_hallucination"], True)
 
+    def test_missing_doi_title_lookup_network_failure_is_unverified(self):
+        def offline_transport(*args, **kwargs):
+            raise RuntimeError("synthetic Crossref search unavailable")
+
+        client = LiteratureClient(
+            cache_dir=self.temp.name, transport=offline_transport,
+            retries=0, backoff=0, min_interval=0,
+        )
+        entry = {"title": TITLE, "authors": AUTHORS}
+        report = verify_reference(entry, client=client)
+        self.assertEqual(report["status"], "UNVERIFIED")
+        self.assertEqual(report["error_codes"], ["UNVERIFIED_NEEDS_REVIEW"])
+        self.assertIs(report["manual_review_required"], True)
+
+    def test_http_429_and_503_are_unverified_not_missing_doi(self):
+        for status in (429, 503):
+            def transient_transport(url, headers=None, timeout=10, code=status):
+                raise LiteratureHTTPError(code, url, "synthetic transient response")
+
+            client = LiteratureClient(
+                cache_dir=str(Path(self.temp.name) / str(status)),
+                transport=transient_transport,
+                retries=0, backoff=0, min_interval=0,
+            )
+            entry = {
+                "doi": DOI, "title": TITLE, "authors": AUTHORS,
+                "journal": "Journal of Example Research", "year": 2024,
+                "volume": "12", "issue": "3", "pages": "101-110",
+            }
+            with self.subTest(http_status=status):
+                report = verify_reference(entry, client=client)
+                self.assertEqual(report["status"], "UNVERIFIED")
+                self.assertEqual(report["http_status"], status)
+                self.assertEqual(report["error_codes"], ["UNVERIFIED_NEEDS_REVIEW"])
+
     def test_transient_network_failure_is_unverified_and_summary_blocks(self):
         def offline_transport(*args, **kwargs):
             raise RuntimeError("synthetic network unavailable")
