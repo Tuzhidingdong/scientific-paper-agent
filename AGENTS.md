@@ -118,3 +118,25 @@ Never replace `smaf-ref-select`, `smaf-ref-render` or `smaf-ref-verify` with a s
 Never use bare `doc.add_picture()` to append or cluster figures at the end. Use `smaf-manuscript-insert-figure` to place each figure after its first in-text citation with an adjacent caption.
 
 A whole-manuscript handoff is complete only when `smaf-delivery-gate` exits with code `0` and its JSON receipt is archived against the exact Markdown and DOCX SHA-256 values. Otherwise, do not claim completion or submission readiness.
+
+
+## Wave 7 — references and complete Methods citation evidence
+
+For research full articles, require at least 30 unique in-text references
+(communication: 15; review: 60), with at least six cited Methods sources
+(communication: three). Enforce the bidirectional, gap-free closure between
+body citations and numbered ## References entries. Reject DOI/title
+duplicates, including Wiley ange./anie. aliases. Mark definitive DOI 404s
+as suspected hallucinations; mark transient network/timeout/429/5xx lookup
+failures UNVERIFIED_NEEDS_REVIEW and require human or online recheck. A
+delivery report must have zero unverified and duplicate entries, and its
+reference count must equal bibliography-entry count while covering every
+unique body citation.
+
+Every detected method parameter or protocol in Methods must have a citation
+in the same sentence. Include force fields, explicit water models, thermostats,
+barostats, electrostatics, sampling/convergence/solvation, experimental
+preparation and spectral/data-fitting procedures. Protocol-transfer phrases
+("adapted from", "modified from", "according to", "following the procedure",
+"previously reported") also require same-sentence citations. Three or more
+distinct methods with one citation trigger an under-citation warning.
