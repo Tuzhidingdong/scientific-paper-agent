@@ -166,12 +166,21 @@ def verify_reference(
     if not doi:
         title = _normalise(_get(candidate, "title"))
         authors, _ = _author_items(_get(candidate, "authors", "author"))
-        try:
-            matches = api.crossref_search(title, author=authors[0] if authors else None, rows=5) if title else []
+        if title:
+            try:
+                matches = api.crossref_search(title, author=authors[0] if authors else None, rows=5)
+            except Exception as exc:
+                return {
+                    "status": "UNVERIFIED",
+                    "error_codes": ["UNVERIFIED_NEEDS_REVIEW"],
+                    "doi": None,
+                    "error": str(exc),
+                    "manual_review_required": True,
+                    "diff": {},
+                    "canonical_fix": None,
+                }
             if matches:
                 suggested_doi = matches[0].get("DOI")
-        except Exception:
-            suggested_doi = None
         return {
             "status": "FAIL",
             "error_codes": ["MISSING_OR_INVALID_DOI"],
