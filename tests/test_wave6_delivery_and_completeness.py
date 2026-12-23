@@ -118,7 +118,7 @@ class DepthGateTests(unittest.TestCase):
 
 class CitationGateTests(unittest.TestCase):
     def test_sentence_level_method_citations(self):
-        good = "## Computational Methodology\nVASP was used. The settings followed prior work [1]."
+        good = "## Computational Methodology\nVASP was used [1]. The settings followed prior work [1]."
         bad = "## Experimental methods\nCP2K was used. The samples were washed carefully."
         self.assertTrue(methods_citation_completeness_gate(good)["ok"])
         report = methods_citation_completeness_gate(bad)
