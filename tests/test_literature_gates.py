@@ -471,5 +471,103 @@ class LiteratureGateTests(unittest.TestCase):
                 self.assertIn("\\u03c6", stream.value)
                 self.assertIn("\\u2013", stream.value)
 
+
+class Wave7BibliographyTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.transport = MockTransport()
+        self.client = LiteratureClient(
+            cache_dir=self.temp.name, transport=self.transport,
+            retries=0, backoff=0, min_interval=0,
+        )
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def _csl_record(self, doi, title=TITLE):
+        return {
+            "DOI": doi,
+            "title": title,
+            "author": AUTHORS,
+            "container-title": ["Journal of Example Research"],
+            "issued": {"date-parts": [[2024]]},
+            "volume": "12",
+            "issue": "3",
+            "page": "101-110",
+        }
+
+    def test_duplicate_doi_prefix_case_and_normalized_title_are_blocked(self):
+        records = [
+            self._csl_record(DOI),
+            self._csl_record("https://doi.org/10.1234/EXAMPLE"),
+        ]
+        report = verify_bibliography(json.dumps(records), fmt="csl-json", client=self.client)
+        self.assertEqual(report["summary"]["duplicates"], 1)
+        self.assertEqual(report["summary"]["failed"], 1)
+        self.assertIn("DUPLICATE_REFERENCE", report["items"][1]["error_codes"])
+        self.assertEqual(report["duplicate_pairs"][0]["reference_numbers"], [1, 2])
+
+        other = "10.1234/another-doi"
+        title_records = [
+            self._csl_record(DOI),
+            self._csl_record(other, "A PRECISE Example of Reference-Integrity"),
+        ]
+        title_report = verify_bibliography(
+            json.dumps(title_records), fmt="csl-json", client=self.client
+        )
+        self.assertEqual(title_report["summary"]["duplicates"], 1)
+        self.assertEqual(title_report["duplicate_pairs"][0]["reason"], "normalized_title")
+
+    def test_wiley_ange_anie_translated_editions_are_duplicates(self):
+        ange = "10.1002/ange.202612345"
+        anie = "10.1002/anie.202612345"
+        self.transport.works[ange] = dict(CROSSREF, DOI=ange)
+        self.transport.openalex[ange] = dict(OPENALEX, doi="https://doi.org/" + ange)
+        report = verify_bibliography(
+            json.dumps([self._csl_record(ange), self._csl_record(anie)]),
+            fmt="csl-json", client=self.client,
+        )
+        self.assertEqual(report["summary"]["duplicates"], 1)
+        self.assertEqual(report["items"][1]["error_codes"], ["DUPLICATE_REFERENCE"])
+        self.assertEqual(report["duplicate_pairs"][0]["reason"], "doi")
+
+    def test_http_404_is_marked_suspected_hallucination(self):
+        entry = {
+            "doi": "10.1234/definitely-missing", "title": TITLE,
+            "authors": AUTHORS, "journal": "Journal of Example Research",
+            "year": 2024, "volume": "12", "issue": "3", "pages": "101-110",
+        }
+        report = verify_reference(entry, client=self.client)
+        self.assertEqual(report["status"], "FAIL")
+        self.assertIn("MISSING_OR_INVALID_DOI", report["error_codes"])
+        self.assertIs(report["suspected_hallucination"], True)
+
+    def test_transient_network_failure_is_unverified_and_summary_blocks(self):
+        def offline_transport(*args, **kwargs):
+            raise RuntimeError("synthetic network unavailable")
+
+        client = LiteratureClient(
+            cache_dir=self.temp.name, transport=offline_transport,
+            retries=0, backoff=0, min_interval=0,
+        )
+        entry = {
+            "doi": DOI, "title": TITLE, "authors": AUTHORS,
+            "journal": "Journal of Example Research", "year": 2024,
+            "volume": "12", "issue": "3", "pages": "101-110",
+        }
+        item = verify_reference(entry, client=client)
+        self.assertEqual(item["status"], "UNVERIFIED")
+        self.assertEqual(item["error_codes"], ["UNVERIFIED_NEEDS_REVIEW"])
+        self.assertIs(item["manual_review_required"], True)
+
+        report = verify_bibliography(
+            json.dumps([self._csl_record(DOI)]), fmt="csl-json", client=client
+        )
+        self.assertEqual(report["status"], "FAIL")
+        self.assertEqual(report["summary"]["unverified"], 1)
+        self.assertEqual(report["summary"]["failed"], 1)
+
+
+
 if __name__ == "__main__":
     unittest.main()
