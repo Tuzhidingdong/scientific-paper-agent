@@ -1,4 +1,6 @@
+import contextlib
 import hashlib
+import io
 import json
 import struct
 import tempfile
@@ -7,7 +9,9 @@ import zipfile
 import zlib
 from pathlib import Path
 
-from smaf.delivery_gate import governance_mode_gate, run_delivery_gate, validate_ref_verify_report
+from smaf.delivery_gate import (
+    governance_mode_gate, main as delivery_gate_main, run_delivery_gate, validate_ref_verify_report,
+)
 from smaf.editorial_gates import citation_coverage_gate, docx_figure_placement_gate, methods_citation_completeness_gate
 from smaf.journal_profile_gate import manuscript_depth_gate
 
@@ -248,6 +252,36 @@ class DeliveryGateTests(unittest.TestCase):
                 report["inputs"]["toc_image"]["sha256"],
                 hashlib.sha256(toc_image.read_bytes()).hexdigest(),
             )
+
+    def test_delivery_gate_cli_passes_with_and_without_toc_image_flag(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            markdown, docx, ref_report = _valid_delivery_inputs(root)
+            toc_image = _valid_toc_png(root / "toc.png")
+            for image_path in (None, toc_image):
+                arguments = [
+                    "--manuscript", str(markdown), "--docx", str(docx),
+                    "--ref-verify-report", str(ref_report),
+                    "--toc-text", "A concise graphical summary of the reported material response.",
+                    "--keywords", "catalysis", "materials", "reaction",
+                ]
+                if image_path is not None:
+                    arguments.extend(["--toc-image", str(image_path)])
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    exit_code = delivery_gate_main(arguments)
+                receipt = json.loads(output.getvalue())
+                self.assertEqual(exit_code, 0, receipt)
+                self.assertEqual(receipt["exit_code"], 0)
+                if image_path is None:
+                    self.assertEqual(receipt["journal_profile"]["metrics"]["toc_image"]["status"],
+                                     "SKIPPED_NOT_PROVIDED")
+                else:
+                    self.assertEqual(receipt["journal_profile"]["metrics"]["toc_image"]["status"], "PASS")
+                    self.assertEqual(
+                        receipt["inputs"]["toc_image"]["sha256"],
+                        hashlib.sha256(toc_image.read_bytes()).hexdigest(),
+                    )
 
     def test_run_delivery_gate_rejects_handwritten_crossref_json(self):
         with tempfile.TemporaryDirectory() as temp:
