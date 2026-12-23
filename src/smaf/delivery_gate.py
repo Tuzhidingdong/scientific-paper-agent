@@ -12,7 +12,7 @@ from typing import Any, Sequence
 
 from smaf.contract_audit import audit_figure_table_contract
 from smaf.editorial_gates import (
-    audit_docx, citation_coverage_gate, citation_order_monotonic_gate,
+    audit_docx, bibliography_closure_gate, citation_coverage_gate, citation_order_monotonic_gate,
     citation_superscript_report, cjk_character_gate, deprecated_registry_gate,
     equation_numbering_report, find_code_scientific_notation, heading_structure_gate,
     methods_citation_completeness_gate, phi_glyph_report, raw_float_precision_gate,
@@ -63,7 +63,7 @@ def validate_ref_verify_report(payload: Any) -> dict[str, Any]:
     if not isinstance(summary, dict):
         reasons.append("summary object is required")
     else:
-        for field in ("failed", "retracted"):
+        for field in ("failed", "retracted", "unverified", "duplicates"):
             if summary.get(field) != 0:
                 reasons.append(f"summary.{field} must equal zero")
         if summary.get("total") != len(items or []):
@@ -174,8 +174,38 @@ def run_delivery_gate(
         report["inputs"]["toc_image"] = "SKIPPED_NOT_PROVIDED"
 
     ref_check = validate_ref_verify_report(ref_report)
+    closure = bibliography_closure_gate(markdown)
+    coverage = citation_coverage_gate(markdown, article_type=article_type)
+    ref_summary = ref_report.get("summary", {}) if isinstance(ref_report, dict) else {}
+    verified_total = ref_summary.get("total")
+    cited_total = coverage.get("counts", {}).get("total")
+    bibliography_total = closure.get("counts", {}).get("bibliography_entries")
+    count_mismatch = (
+        not isinstance(verified_total, int)
+        or not isinstance(cited_total, int)
+        or not isinstance(bibliography_total, int)
+        or verified_total < cited_total
+        or verified_total != bibliography_total
+    )
+    if count_mismatch:
+        ref_check["ok"] = False
+        ref_check["status"] = "FAIL"
+        ref_check.setdefault("reasons", []).append(
+            "REF_VERIFY_COUNT_MISMATCH: summary.total must be >= unique body citations "
+            "and equal the number of numbered bibliography entries."
+        )
+        ref_check.setdefault("findings", []).append({
+            "code": "REF_VERIFY_COUNT_MISMATCH",
+            "verified_total": verified_total,
+            "unique_body_citations": cited_total,
+            "bibliography_entries": bibliography_total,
+        })
     report["reference_verification"] = ref_check
-    if not ref_check["ok"]:
+    report["reference_count_crosscheck"] = {
+        "ok": not count_mismatch, "verified_total": verified_total,
+        "unique_body_citations": cited_total, "bibliography_entries": bibliography_total,
+    }
+    if not ref_check["ok"] or not closure["ok"]:
         report["status"] = "FAIL"
     editorial = {
         "jargon": scan_jargon(markdown),
@@ -188,7 +218,8 @@ def run_delivery_gate(
         "raw_float_precision": raw_float_precision_gate(markdown),
         "heading_structure": heading_structure_gate(markdown),
         "methods_citations": methods_citation_completeness_gate(markdown),
-        "citation_coverage": citation_coverage_gate(markdown, article_type=article_type),
+        "citation_coverage": coverage,
+        "bibliography_closure": closure,
     }
     si_text = ""
     if si_path:
