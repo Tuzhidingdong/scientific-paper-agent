@@ -1,7 +1,10 @@
+import hashlib
 import json
+import struct
 import tempfile
 import unittest
 import zipfile
+import zlib
 from pathlib import Path
 
 from smaf.delivery_gate import governance_mode_gate, run_delivery_gate, validate_ref_verify_report
@@ -21,7 +24,61 @@ def _docx(path, paragraphs):
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("word/document.xml",
             f'<?xml version="1.0"?><w:document xmlns:w="{W}"><w:body>{body}</w:body></w:document>')
+        archive.writestr("word/styles.xml",
+            f'<?xml version="1.0"?><w:styles xmlns:w="{W}">'
+            '<w:style w:type="paragraph" w:styleId="Normal">'
+            '<w:name w:val="Normal"/><w:rPr><w:sz w:val="22"/></w:rPr>'
+            '<w:pPr><w:spacing w:line="360"/></w:pPr>'
+            '</w:style></w:styles>')
     return path
+
+
+def _png_chunk(kind, payload):
+    return (struct.pack(">I", len(payload)) + kind + payload
+            + struct.pack(">I", zlib.crc32(kind + payload) & 0xFFFFFFFF))
+
+
+def _valid_toc_png(path):
+    width, height = 650, 591
+    pixels = (b"\x00" + b"\xff\xff\xff" * width) * height
+    ppm = round(300 / 0.0254)
+    png = (
+        b"\x89PNG\r\n\x1a\n"
+        + _png_chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + _png_chunk(b"pHYs", struct.pack(">IIB", ppm, ppm, 1))
+        + _png_chunk(b"IDAT", zlib.compress(pixels))
+        + _png_chunk(b"IEND", b"")
+    )
+    path.write_bytes(png)
+    return path
+
+
+def _valid_delivery_inputs(root):
+    markdown = root / "manuscript.md"
+    intro_citations = " ".join(f"[{index}]" for index in range(1, 9))
+    methods_citations = " ".join(f"[{index}]" for index in range(9, 12))
+    results_citations = " ".join(f"[{index}]" for index in range(12, 26))
+    references = "\n".join(f"[{index}] Synthetic reference metadata." for index in range(1, 26))
+    markdown.write_text(
+        "# Abstract\n" + _words(130)
+        + "\n# Introduction\n" + _words(420) + " " + intro_citations
+        + "\n# Methods\n" + _words(320) + " " + methods_citations
+        + "\n# Results and Discussion\n" + _words(1800) + " " + results_citations
+        + "\n# Conclusions\n" + _words(500)
+        + "\n# References\n" + references,
+        encoding="utf-8",
+    )
+    docx = _docx(root / "manuscript.docx", ["<w:r><w:t>Synthetic manuscript.</w:t></w:r>"])
+    ref_report = root / "ref-verify.json"
+    ref_report.write_text(json.dumps({
+        "status": "PASS", "format": "markdown",
+        "items": [{"status": "PASS", "canonical_fix": {
+            "doi": "10.0000/offline", "title": "Synthetic title", "authors": [],
+            "source_sha256": "a" * 64, "fetched_at": "2026-12-22T00:00:00Z",
+        }}],
+        "summary": {"total": 1, "passed": 1, "failed": 0, "retracted": 0},
+    }), encoding="utf-8")
+    return markdown, docx, ref_report
 
 
 class DepthGateTests(unittest.TestCase):
@@ -53,6 +110,15 @@ class CitationGateTests(unittest.TestCase):
         report = methods_citation_completeness_gate(bad)
         self.assertFalse(report["ok"])
         self.assertTrue(any(x["kind"] == "uncited-method-keyword" for x in report["violations"]))
+
+    def test_chemistry_symbols_do_not_trigger_single_letter_software_keyword(self):
+        text = ("## Methods\n"
+                "The radial distribution function g(r) was evaluated. "
+                "The gas constant R = 8.314 was applied. "
+                "The procedure followed prior work [1].")
+        report = methods_citation_completeness_gate(text)
+        self.assertTrue(report["ok"], report["violations"])
+        self.assertEqual(report["keyword_hits"], [])
 
     def test_unique_citation_coverage(self):
         text = ("## Introduction\n" + " ".join(f"claim [{i}]" for i in range(1, 9))
@@ -145,6 +211,43 @@ class DeliveryGateTests(unittest.TestCase):
             }), encoding="utf-8")
             (requests / "CR-1.json").write_text("{}", encoding="utf-8")
             self.assertEqual(governance_mode_gate("full_governance", root)["status"], "PASS")
+
+    def test_run_delivery_gate_passes_without_toc_image(self):
+        with tempfile.TemporaryDirectory() as temp:
+            markdown, docx, ref_report = _valid_delivery_inputs(Path(temp))
+            report = run_delivery_gate(
+                manuscript_path=markdown, docx_path=docx,
+                ref_verify_report_path=ref_report, governance_mode="streamlined",
+                toc_text="A concise graphical summary of the reported material response.",
+                keywords=["catalysis", "materials", "reaction"],
+            )
+            self.assertEqual(report["status"], "PASS", report)
+            self.assertEqual(report["exit_code"], 0)
+            self.assertEqual(report["inputs"]["toc_image"], "SKIPPED_NOT_PROVIDED")
+            self.assertEqual(report["journal_profile"]["metrics"]["toc_image"]["status"],
+                             "SKIPPED_NOT_PROVIDED")
+
+    def test_run_delivery_gate_passes_with_valid_toc_image_and_hash(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            markdown, docx, ref_report = _valid_delivery_inputs(root)
+            toc_image = _valid_toc_png(root / "toc.png")
+            report = run_delivery_gate(
+                manuscript_path=markdown, docx_path=docx,
+                ref_verify_report_path=ref_report, governance_mode="streamlined",
+                toc_image_path=toc_image,
+                toc_text="A concise graphical summary of the reported material response.",
+                keywords=["catalysis", "materials", "reaction"],
+            )
+            self.assertEqual(report["status"], "PASS", report)
+            self.assertEqual(report["exit_code"], 0)
+            self.assertEqual(report["journal_profile"]["metrics"]["toc_image"]["status"], "PASS")
+            self.assertTrue(report["journal_profile"]["metrics"]["toc_image"]["size_ok"])
+            self.assertTrue(report["journal_profile"]["metrics"]["toc_image"]["dpi_ok"])
+            self.assertEqual(
+                report["inputs"]["toc_image"]["sha256"],
+                hashlib.sha256(toc_image.read_bytes()).hexdigest(),
+            )
 
     def test_run_delivery_gate_rejects_handwritten_crossref_json(self):
         with tempfile.TemporaryDirectory() as temp:
