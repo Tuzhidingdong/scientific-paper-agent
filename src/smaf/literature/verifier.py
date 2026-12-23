@@ -569,15 +569,3 @@ def verify_bibliography(
             "duplicates": len(duplicate_indexes),
         },
     }
-
-    return {
-        "status": "FAIL" if failed else "PASS",
-        "format": selected_format,
-        "items": audits,
-        "summary": {
-            "total": len(audits),
-            "passed": len(audits) - failed,
-            "failed": failed,
-            "retracted": retracted,
-        },
-    }
