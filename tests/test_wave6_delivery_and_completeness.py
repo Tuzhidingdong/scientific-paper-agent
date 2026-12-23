@@ -242,6 +242,21 @@ class DeliveryGateTests(unittest.TestCase):
                    }}
         self.assertTrue(validate_ref_verify_report(payload)["ok"])
 
+    def test_verifier_report_requires_explicit_zero_unverified_and_duplicates(self):
+        payload = {"status": "PASS", "format": "markdown",
+                   "items": [{"status": "PASS", "canonical_fix": {
+                       "doi": "10.0000/offline", "title": "Synthetic title",
+                       "authors": [], "source_sha256": "a" * 64,
+                       "fetched_at": "2026-12-22T00:00:00Z",
+                   }}],
+                   "summary": {
+                       "total": 1, "passed": 1, "failed": 0, "retracted": 0,
+                   }}
+        report = validate_ref_verify_report(payload)
+        self.assertFalse(report["ok"])
+        self.assertTrue(any("unverified" in reason for reason in report["reasons"]))
+        self.assertTrue(any("duplicates" in reason for reason in report["reasons"]))
+
     def test_governance_modes(self):
         self.assertEqual(governance_mode_gate("streamlined")["governance_mode"], "streamlined")
         with tempfile.TemporaryDirectory() as temp:
