@@ -8,7 +8,7 @@ import re
 import sys
 import zipfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 from smaf.contract_audit import audit_figure_table_contract
 from smaf.editorial_gates import (
@@ -140,6 +140,8 @@ def run_delivery_gate(
     journal: str = "angew", article_type: str = "full_article",
     governance_mode: str = "streamlined", project_root: str | Path | None = None,
     n_authors: int | None = None, deprecated_registry_path: str | Path | None = None,
+    toc_image_path: str | Path | None = None, toc_text: str = "",
+    keywords: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     """Run publication gates and bind the receipt to the exact source-file hashes."""
     md_path, docx_file, ref_file = (
@@ -160,6 +162,17 @@ def run_delivery_gate(
             "ref_verify_report": {"path": str(ref_file), "sha256": _sha256(ref_file)},
         },
     }
+    toc_image_file: Path | None = None
+    if toc_image_path is not None:
+        toc_image_file = Path(toc_image_path).expanduser().resolve()
+        if not toc_image_file.is_file():
+            raise FileNotFoundError(toc_image_file)
+        report["inputs"]["toc_image"] = {
+            "path": str(toc_image_file), "sha256": _sha256(toc_image_file),
+        }
+    else:
+        report["inputs"]["toc_image"] = "SKIPPED_NOT_PROVIDED"
+
     ref_check = validate_ref_verify_report(ref_report)
     report["reference_verification"] = ref_check
     if not ref_check["ok"]:
@@ -214,10 +227,23 @@ def run_delivery_gate(
         cover_text = cover_file.read_text(encoding="utf-8")
         report["inputs"]["cover_letter"] = {"path": str(cover_file), "sha256": _sha256(cover_file)}
     profile = journal_profile_audit(
-        {"markdown": markdown, "body": markdown, "abstract": _abstract_from_markdown(markdown),
-         "cover_letter": cover_text, **({"n_authors": n_authors} if n_authors is not None else {})},
-        journal=journal, article_type=article_type, check_min_length=True,
+        {
+            "markdown": markdown, "body": markdown,
+            "abstract": _abstract_from_markdown(markdown), "cover_letter": cover_text,
+            "toc_text": toc_text, "keywords": list(keywords) if keywords is not None else [],
+            **({"toc_image_path": str(toc_image_file)} if toc_image_file is not None else {}),
+            **({"n_authors": n_authors} if n_authors is not None else {}),
+        },
+        journal=journal,
+        profile_overrides=(
+            None if toc_image_file is not None else {
+                "toc_width_cm": None, "toc_height_cm": None, "toc_min_dpi": None,
+            }
+        ),
+        article_type=article_type, check_min_length=True,
     )
+    if toc_image_file is None:
+        profile.setdefault("metrics", {})["toc_image"] = {"status": "SKIPPED_NOT_PROVIDED"}
     report["journal_profile"] = profile
     if profile["status"] != "PASS":
         report["status"] = "FAIL"
@@ -268,6 +294,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--contract")
     parser.add_argument("--si")
     parser.add_argument("--cover-letter")
+    parser.add_argument("--toc-image", help="Optional TOC image; enforce the journal's size and DPI limits when supplied")
+    parser.add_argument("--toc-text", default="")
+    parser.add_argument("--keywords", nargs="*", default=None)
     parser.add_argument("--journal", default="angew")
     parser.add_argument("--article-type", choices=("full_article", "communication", "review"), default="full_article")
     parser.add_argument("--governance-mode", choices=("streamlined", "full_governance"), default="streamlined")
@@ -284,6 +313,7 @@ def main(argv: list[str] | None = None) -> int:
             article_type=args.article_type, governance_mode=args.governance_mode,
             project_root=args.project_root, n_authors=args.n_authors,
             deprecated_registry_path=args.deprecated_registry,
+            toc_image_path=args.toc_image, toc_text=args.toc_text, keywords=args.keywords,
         )
         rendered = json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True)
         if args.output:
