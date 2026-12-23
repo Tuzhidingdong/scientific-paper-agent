@@ -72,3 +72,39 @@ For fully offline tests, inject a transport or fetcher into LiteratureClient. Un
 ## Evidence limitations and conflict handling
 
 Crossref and OpenAlex are external metadata registries. They can be incomplete, delayed or inconsistent, and a DOI's existence alone does not prove that a cited scientific claim is supported. The verifier therefore fails closed when supplied metadata differs from the canonical record; unresolved source conflicts require manual investigation and must not be marked PASS. Human reviewers remain responsible for checking source relevance, article content and claim-to-source support.
+
+
+## Wave 7 — reference closure, duplicate control and review classification
+
+A research full_article manuscript must cite at least **30 unique numbered
+references**. communication retains a minimum of 15 and review a minimum
+of 60. The default minimum for cited Methods sources is six; a communication
+may use three. Overrides must be explicit and must never weaken the delivery
+gate's bibliography closure or verified-report count checks.
+
+The reference list and in-text citations form a bidirectional, gap-free
+contract. Every numeric citation in the manuscript body must resolve to one
+numbered entry under ## References, every numbered bibliography entry must be
+cited in the body, and numbering must be unique and continuous from 1. The
+editorial audit and delivery gate report missing entries, uncited entries,
+duplicate numbers and numbering gaps as blocking findings.
+
+Deduplicate before verification. DOI matching ignores DOI URL prefixes and
+case, and treats same-suffix Wiley 10.1002/ange.* / 10.1002/anie.*
+translated editions as aliases. A repeated normalized title is also a
+duplicate. Every duplicate is a hard DUPLICATE_REFERENCE failure; do not
+count duplicates as independent sources.
+
+Verification distinguishes definitive absence from unavailable evidence:
+- HTTP 404 remains FAIL / MISSING_OR_INVALID_DOI and is marked
+  suspected_hallucination: true.
+- Network failures, timeouts, HTTP 429 and HTTP 5xx are UNVERIFIED with
+  UNVERIFIED_NEEDS_REVIEW and manual_review_required: true.
+  They are not evidence that a DOI is nonexistent, but they block sign-off
+  until a live retry or documented human review resolves the record.
+- Delivery requires summary.unverified == 0 and summary.duplicates == 0.
+  The verifier report total must be at least the number of unique body
+  citations and exactly equal the number of numbered bibliography entries.
+
+Tests must use synthetic records and injected offline transports; never call
+Crossref, DOI.org or OpenAlex during the unit-test suite.
