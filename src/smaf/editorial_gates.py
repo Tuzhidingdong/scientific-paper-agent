@@ -243,7 +243,7 @@ DEFAULT_METHODS_KEYWORDS: tuple[str, ...] = (
     "QuantumATK", "OpenMM", "GROMACS", "AMBER", "CHARMM", "HOOMD-blue",
     "xTB", "GFN2-xTB", "SIESTA", "WIEN2k", "CASTEP", "ABINIT", "FHI-aims",
     "CRYSTAL", "Phonopy", "Phono3py", "BoltzTraP", "OriginPro", "ImageJ",
-    "Fiji", "Avogadro", "Matplotlib", "pandas", "statsmodels", "R", "Stan",
+    "Fiji", "Avogadro", "Matplotlib", "pandas", "statsmodels", "RStudio", "R software", "Stan",
     "JAGS", "MCMC", "bootstrap", "ANOVA", "PCA", "PLS", "XPS", "XRD",
     "XAS", "XANES", "EXAFS", "FTIR", "Raman", "SEM", "TEM", "AFM",
     "BET", "GC-MS", "HPLC", "ICP-MS", "UV-Vis", "EIS", "CV", "TGA", "DSC",
