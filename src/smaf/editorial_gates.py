@@ -754,6 +754,25 @@ def docx_markup_leak_gate(path: str | Path, *, allow: Sequence[str] = ()) -> dic
     return {"ok": not findings, "count": len(findings), "findings": findings, "allow": list(allow)}
 
 
+def _normalise_figure_id(value: Any) -> str:
+    """Normalise ``S01``/``s1``/``1a`` so caption and mention ids compare equally."""
+    match = re.fullmatch(r"\s*(S?)(\d+)([A-Za-z]?)\s*", str(value or ""), re.I)
+    if not match:
+        return str(value or "").strip()
+    prefix, number, suffix = match.groups()
+    return f"{prefix.upper()}{int(number)}{suffix.upper()}"
+
+
+def _figure_mention_pattern(figure: Any) -> str:
+    """Regex body matching a figure id while tolerating leading zeros."""
+    normalised = _normalise_figure_id(figure)
+    match = re.fullmatch(r"(S?)(\d+)([A-Za-z]?)", normalised)
+    if not match:
+        return re.escape(normalised)
+    prefix, number, suffix = match.groups()
+    return re.escape(prefix) + r"0*" + re.escape(number) + re.escape(suffix)
+
+
 def docx_figure_placement_gate(
     path: str | Path, *, figures_at_end: bool = False, max_paragraph_lag: int = 2,
 ) -> dict[str, Any]:
@@ -783,20 +802,23 @@ def docx_figure_placement_gate(
             continue
         idx = paragraph["index"]
         following = paragraphs[idx + 1] if idx + 1 < len(paragraphs) else None
-        caption = re.match(r"^\s*(?:Figure|Fig\.?)\s*(\d+[A-Za-z]?)\s*[.:)]",
+        # Accept both main-text "Figure 1." and SI "Figure S01." captions;
+        # --si-mode explicitly mandates S-prefixed SI figure numbering.
+        caption = re.match(r"^\s*(?:Figure|Fig\.?)\s*(S?\d+[A-Za-z]?)\s*[.:)]",
                            (following or {}).get("text", ""), re.I)
         if not caption:
             findings.append({"code": "FIGURE_CAPTION_DETACHED", "paragraph": idx,
                              "next_paragraph": (following or {}).get("text", "")[:160]})
             figure = None
         else:
-            figure = caption.group(1)
+            figure = _normalise_figure_id(caption.group(1))
         if refs_index is not None and idx > refs_index and not figures_at_end:
             findings.append({"code": "FIGURE_AFTER_REFERENCES", "paragraph": idx,
                              "references_paragraph": refs_index, "figure": figure})
         if not figure:
             continue
-        mention_rx = re.compile(r"\b(?:Figure|Fig\.?)\s*" + re.escape(figure) + r"\b", re.I)
+        mention_rx = re.compile(
+            r"\b(?:Figure|Fig\.?)\s*" + _figure_mention_pattern(figure) + r"\b", re.I)
         mentions = [p["index"] for p in paragraphs
                     if p["index"] not in {idx, idx + 1} and mention_rx.search(p["text"])]
         if not mentions or idx < mentions[0]:
@@ -821,7 +843,7 @@ def docx_figure_placement_gate(
         substantive_after = any(
             p["index"] > last_caption_idx and p["index"] < body_end
             and p["text"].strip()
-            and not re.match(r"^\s*(?:Figure|Fig\.?)\s*\d+[A-Za-z]?\s*[.:)]", p["text"], re.I)
+            and not re.match(r"^\s*(?:Figure|Fig\.?)\s*S?\d+[A-Za-z]?\s*[.:)]", p["text"], re.I)
             for p in paragraphs
         )
         compact = all((b - a) <= 3 for a, b in zip(drawings, drawings[1:]))

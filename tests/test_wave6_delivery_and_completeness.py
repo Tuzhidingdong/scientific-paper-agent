@@ -157,6 +157,42 @@ class FigurePlacementTests(unittest.TestCase):
             self.assertIn("FIGURE_CAPTION_DETACHED",
                           {x["code"] for x in docx_figure_placement_gate(path)["findings"]})
 
+    def test_si_captions_with_optional_prefix_and_leading_zeros_pass(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "si-figures.docx"
+            _docx(path, [
+                "<w:r><w:t>Supporting evidence is summarized in Figure S1.</w:t></w:r>",
+                "<w:r><w:drawing/></w:r>",
+                "<w:r><w:t>Figure S1. First supporting caption.</w:t></w:r>",
+                "<w:r><w:t>Further detail appears in Figure S2.</w:t></w:r>",
+                "<w:r><w:drawing/></w:r>",
+                "<w:r><w:t>Fig. S02. Second supporting caption.</w:t></w:r>",
+                "<w:r><w:t>Closing remarks continue the discussion.</w:t></w:r>",
+            ])
+            report = docx_figure_placement_gate(path)
+            self.assertEqual(report["status"], "PASS", report["findings"])
+            self.assertEqual(report["figure_count"], 2)
+
+    def test_si_figure_before_first_mention_or_detached_caption_fails(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            early = root / "early.docx"
+            _docx(early, [
+                "<w:r><w:drawing/></w:r>",
+                "<w:r><w:t>Figure S1. Caption before mention.</w:t></w:r>",
+                "<w:r><w:t>The first mention of Figure S1 appears later.</w:t></w:r>",
+            ])
+            self.assertIn("FIGURE_BEFORE_FIRST_CITATION",
+                          {x["code"] for x in docx_figure_placement_gate(early)["findings"]})
+            detached = root / "detached-si.docx"
+            _docx(detached, [
+                "<w:r><w:t>Figure S1 is cited first.</w:t></w:r>",
+                "<w:r><w:drawing/></w:r>",
+                "<w:r><w:t>Caption is missing here.</w:t></w:r>",
+            ])
+            self.assertIn("FIGURE_CAPTION_DETACHED",
+                          {x["code"] for x in docx_figure_placement_gate(detached)["findings"]})
+
 
 class FigurePreflightCompatibilityTests(unittest.TestCase):
     def test_legacy_preflight_and_contract_flags(self):
