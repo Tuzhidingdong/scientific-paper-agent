@@ -12,7 +12,10 @@ from pathlib import Path
 from smaf.delivery_gate import (
     governance_mode_gate, main as delivery_gate_main, run_delivery_gate, validate_ref_verify_report,
 )
-from smaf.editorial_gates import citation_coverage_gate, docx_figure_placement_gate, methods_citation_completeness_gate
+from smaf.editorial_gates import (
+    bibliography_closure_gate, citation_coverage_gate, docx_figure_placement_gate,
+    methods_citation_completeness_gate,
+)
 from smaf.journal_profile_gate import manuscript_depth_gate
 
 
@@ -60,9 +63,9 @@ def _valid_toc_png(path):
 def _valid_delivery_inputs(root):
     markdown = root / "manuscript.md"
     intro_citations = " ".join(f"[{index}]" for index in range(1, 9))
-    methods_citations = " ".join(f"[{index}]" for index in range(9, 12))
-    results_citations = " ".join(f"[{index}]" for index in range(12, 26))
-    references = "\n".join(f"[{index}] Synthetic reference metadata." for index in range(1, 26))
+    methods_citations = " ".join(f"[{index}]" for index in range(9, 15))
+    results_citations = " ".join(f"[{index}]" for index in range(15, 31))
+    references = "\n".join(f"[{index}] Synthetic reference metadata." for index in range(1, 31))
     markdown.write_text(
         "# Abstract\n" + _words(130)
         + "\n# Introduction\n" + _words(420) + " " + intro_citations
@@ -76,11 +79,18 @@ def _valid_delivery_inputs(root):
     ref_report = root / "ref-verify.json"
     ref_report.write_text(json.dumps({
         "status": "PASS", "format": "markdown",
-        "items": [{"status": "PASS", "canonical_fix": {
-            "doi": "10.0000/offline", "title": "Synthetic title", "authors": [],
-            "source_sha256": "a" * 64, "fetched_at": "2026-12-22T00:00:00Z",
-        }}],
-        "summary": {"total": 1, "passed": 1, "failed": 0, "retracted": 0},
+        "items": [
+            {"status": "PASS", "canonical_fix": {
+                "doi": f"10.0000/offline-{index}",
+                "title": f"Synthetic title {index}", "authors": [],
+                "source_sha256": "a" * 64, "fetched_at": "2026-12-22T00:00:00Z",
+            }}
+            for index in range(1, 31)
+        ],
+        "summary": {
+            "total": 30, "passed": 30, "failed": 0, "retracted": 0,
+            "unverified": 0, "duplicates": 0,
+        },
     }), encoding="utf-8")
     return markdown, docx, ref_report
 
@@ -226,7 +236,10 @@ class DeliveryGateTests(unittest.TestCase):
                        "authors": [], "source_sha256": "a" * 64,
                        "fetched_at": "2026-12-22T00:00:00Z",
                    }}],
-                   "summary": {"total": 1, "passed": 1, "failed": 0, "retracted": 0}}
+                   "summary": {
+                       "total": 1, "passed": 1, "failed": 0, "retracted": 0,
+                       "unverified": 0, "duplicates": 0,
+                   }}
         self.assertTrue(validate_ref_verify_report(payload)["ok"])
 
     def test_governance_modes(self):
@@ -339,6 +352,109 @@ class DeliveryGateTests(unittest.TestCase):
             self.assertEqual(report["reference_verification"]["status"], "FAIL")
             self.assertEqual(report["governance"]["governance_mode"], "streamlined")
             self.assertEqual(report["exit_code"], 1)
+
+
+
+class Wave7ReferenceClosureAndMethodsTests(unittest.TestCase):
+    def test_bibliography_closure_detects_both_directions_and_numbering(self):
+        matched = (
+            "## Introduction\nThe claims are supported [1] and [2].\n"
+            "## References\n[1] First source.\n[2] Second source.\n"
+        )
+        self.assertTrue(bibliography_closure_gate(matched)["ok"])
+
+        missing = bibliography_closure_gate(
+            "## Introduction\nClaim [1] and claim [2].\n"
+            "## References\n[1] First source.\n"
+        )
+        self.assertIn(
+            "MISSING_BIBLIOGRAPHY_ENTRY",
+            {item["code"] for item in missing["findings"]},
+        )
+
+        ghost = bibliography_closure_gate(
+            "## Introduction\nClaim [1].\n"
+            "## References\n[1] First source.\n[2] Never cited.\n"
+        )
+        self.assertIn(
+            "UNCITED_BIBLIOGRAPHY_ENTRY",
+            {item["code"] for item in ghost["findings"]},
+        )
+
+        malformed = bibliography_closure_gate(
+            "## Introduction\nClaim [1] and claim [3].\n"
+            "## References\n[1] First source.\n[3] Third source.\n"
+        )
+        self.assertIn(
+            "MALFORMED_BIBLIOGRAPHY_NUMBERING",
+            {item["code"] for item in malformed["findings"]},
+        )
+
+        repeated = bibliography_closure_gate(
+            "## Introduction\nClaim [1].\n"
+            "## References\n[1] First source.\n[1] Duplicate number.\n"
+        )
+        self.assertIn(
+            "MALFORMED_BIBLIOGRAPHY_NUMBERING",
+            {item["code"] for item in repeated["findings"]},
+        )
+
+    def test_full_article_defaults_to_30_total_and_6_methods_references(self):
+        text = (
+            "## Introduction\n" + " ".join(f"claim [{i}]" for i in range(1, 9))
+            + "\n## Methods\n" + " ".join(f"method [{i}]" for i in range(9, 15))
+            + "\n## Results\n" + " ".join(f"result [{i}]" for i in range(15, 30))
+            + "\n## References\n" + "\n".join(f"[{i}] source" for i in range(1, 30))
+        )
+        report = citation_coverage_gate(text)
+        self.assertEqual(report["minimums"]["total"], 30)
+        self.assertEqual(report["minimums"]["methods"], 6)
+        self.assertIn("INSUFFICIENT_TOTAL_CITATIONS", {x["code"] for x in report["findings"]})
+        communication = citation_coverage_gate(text, article_type="communication")
+        self.assertEqual(communication["minimums"]["total"], 15)
+        self.assertEqual(communication["minimums"]["methods"], 3)
+
+    def test_full_parameter_keywords_and_adapted_protocols_require_same_sentence_citation(self):
+        uncited = (
+            "## Methods\n"
+            "The UFF force field, Nosé-Hoover thermostat and Savitzky-Golay fitting were used. "
+            "The protocol was adapted from a previously reported procedure.\n"
+            "A citation appears only in the next sentence [1].\n"
+        )
+        report = methods_citation_completeness_gate(uncited)
+        self.assertFalse(report["ok"])
+        kinds = {item["kind"] for item in report["violations"]}
+        self.assertIn("uncited-method-keyword", kinds)
+        self.assertIn("uncited-adapted-protocol", kinds)
+
+    def test_three_method_parameters_with_one_citation_emit_review_warning(self):
+        text = "## Methods\nUFF, OPLS and TIP3P were applied as described [1].\n"
+        report = methods_citation_completeness_gate(
+            text, keywords=("UFF", "OPLS", "TIP3P"),
+        )
+        self.assertTrue(report["ok"], report["violations"])
+        self.assertTrue(any(
+            item["kind"] == "under_cited_method_sentence" for item in report["warnings"]
+        ))
+
+    def test_delivery_gate_rejects_reference_report_count_mismatch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            markdown, docx, ref_report = _valid_delivery_inputs(root)
+            payload = json.loads(ref_report.read_text(encoding="utf-8"))
+            payload["items"] = payload["items"][:5]
+            payload["summary"].update({"total": 5, "passed": 5})
+            ref_report.write_text(json.dumps(payload), encoding="utf-8")
+            report = run_delivery_gate(
+                manuscript_path=markdown, docx_path=docx,
+                ref_verify_report_path=ref_report, governance_mode="streamlined",
+            )
+            codes = {item.get("code") for item in report["reference_verification"].get("findings", [])}
+            self.assertIn("REF_VERIFY_COUNT_MISMATCH", codes)
+            self.assertEqual(report["reference_count_crosscheck"]["verified_total"], 5)
+            self.assertEqual(report["reference_count_crosscheck"]["unique_body_citations"], 30)
+            self.assertEqual(report["exit_code"], 1)
+
 
 
 if __name__ == "__main__":
