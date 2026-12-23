@@ -85,9 +85,9 @@ gate's bibliography closure or verified-report count checks.
 The reference list and in-text citations form a bidirectional, gap-free
 contract. Every numeric citation in the manuscript body must resolve to one
 numbered entry under ## References, every numbered bibliography entry must be
-cited in the body, and numbering must be unique and continuous from 1. The
-editorial audit and delivery gate report missing entries, uncited entries,
-duplicate numbers and numbering gaps as blocking findings.
+cited in the body, and numbering must be unique, ordered and continuous from 1.
+The editorial audit and delivery gate report missing entries, uncited entries,
+duplicate numbers, numbering gaps and out-of-order numbering as blocking findings.
 
 Deduplicate before verification. DOI matching ignores DOI URL prefixes and
 case, and treats same-suffix Wiley 10.1002/ange.* / 10.1002/anie.*
@@ -101,7 +101,10 @@ Verification distinguishes definitive absence from unavailable evidence:
 - Network failures, timeouts, HTTP 429 and HTTP 5xx are UNVERIFIED with
   UNVERIFIED_NEEDS_REVIEW and manual_review_required: true.
   They are not evidence that a DOI is nonexistent, but they block sign-off
-  until a live retry or documented human review resolves the record.
+  until a live retry or documented human review resolves the record. A failed
+  title/author-to-DOI reverse lookup is also UNVERIFIED when the search request
+  itself fails; it is a definitive missing-DOI failure only when the search
+  completes without a candidate.
 - Delivery requires summary.unverified == 0 and summary.duplicates == 0.
   The verifier report total must be at least the number of unique body
   citations and exactly equal the number of numbered bibliography entries.
