@@ -399,6 +399,16 @@ class Wave7ReferenceClosureAndMethodsTests(unittest.TestCase):
             {item["code"] for item in repeated["findings"]},
         )
 
+        out_of_order = bibliography_closure_gate(
+            "## Introduction\nClaim [1] and [2].\n"
+            "## References\n[2] Second source.\n[1] First source.\n"
+        )
+        self.assertIn(
+            "MALFORMED_BIBLIOGRAPHY_NUMBERING",
+            {item["code"] for item in out_of_order["findings"]},
+        )
+        self.assertTrue(out_of_order["numbering_out_of_order"])
+
     def test_full_article_defaults_to_30_total_and_6_methods_references(self):
         text = (
             "## Introduction\n" + " ".join(f"claim [{i}]" for i in range(1, 9))
@@ -413,6 +423,11 @@ class Wave7ReferenceClosureAndMethodsTests(unittest.TestCase):
         communication = citation_coverage_gate(text, article_type="communication")
         self.assertEqual(communication["minimums"]["total"], 15)
         self.assertEqual(communication["minimums"]["methods"], 3)
+
+        full_coverage = text.replace("claim [8]", "claim [8] [30]")
+        full_report = citation_coverage_gate(full_coverage)
+        self.assertEqual(full_report["counts"]["total"], 30)
+        self.assertTrue(full_report["ok"], full_report["findings"])
 
     def test_full_parameter_keywords_and_adapted_protocols_require_same_sentence_citation(self):
         uncited = (
