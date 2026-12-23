@@ -108,3 +108,32 @@ Never replace `smaf-ref-select`, `smaf-ref-render` or `smaf-ref-verify` with a s
 Never use bare `doc.add_picture()` to append or cluster figures at the end. Use `smaf-manuscript-insert-figure` to place each figure after its first in-text citation with an adjacent caption.
 
 A whole-manuscript handoff is complete only when `smaf-delivery-gate` exits with code `0` and its JSON receipt is archived against the exact Markdown and DOCX SHA-256 values. Otherwise, do not claim completion or submission readiness.
+
+
+## Wave 7 reference closure and full-parameter Methods gate
+
+For a research full article, target at least 30 unique numbered in-text
+references (communication: 15; review: 60) and at least six Methods
+references by default (communication: three). Before handoff, require
+bidirectional, ordered and gap-free closure between body citations and
+numbered entries under ## References: no missing entries, uncited
+bibliography records, duplicate numbers, gaps or out-of-order numbering.
+
+Run smaf-ref-verify against the exact bibliography. Reject DOI URL/case
+duplicates, Wiley ange./anie. same-suffix aliases and repeated normalized
+titles. Distinguish definitive DOI HTTP 404 failures (suspected hallucination)
+from temporary DOI or title-search failures (UNVERIFIED_NEEDS_REVIEW,
+manual/online review required). Never hand off while summary.unverified or
+summary.duplicates is nonzero. The delivery verifier total must be at least
+the number of unique body citations and exactly equal the number of numbered
+bibliography entries.
+
+In Methods, every detected software/method keyword and parameter choice must
+have an inline citation in its own sentence. Include force fields, water
+models, thermostat/barostat algorithms, electrostatics, sampling,
+convergence, solvation, experimental preparation, data processing and
+spectral fitting. The phrases "adapted from", "modified from", "according
+to", "following the procedure" and "previously reported" also need a
+same-sentence citation. Treat under_cited_method_sentence warnings
+(three or more distinct method keywords with one citation) as a prompt to
+recover and inspect the original sources.
