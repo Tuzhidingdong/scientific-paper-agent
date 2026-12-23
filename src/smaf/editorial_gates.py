@@ -714,16 +714,21 @@ def bibliography_closure_gate(markdown: str) -> dict[str, Any]:
             duplicates.append(number)
         seen.add(number)
     gaps = sorted(set(range(1, max(bib_set) + 1)) - bib_set) if bib_set else []
+    expected_order = list(range(1, len(bib_numbers) + 1))
+    out_of_order = bib_numbers != expected_order
 
     if missing:
         findings.append({"code": "MISSING_BIBLIOGRAPHY_ENTRY", "numbers": missing})
     if uncited:
         findings.append({"code": "UNCITED_BIBLIOGRAPHY_ENTRY", "numbers": uncited})
-    if duplicates or gaps or not entry_matches:
+    if duplicates or gaps or out_of_order or not entry_matches:
         findings.append({
             "code": "MALFORMED_BIBLIOGRAPHY_NUMBERING",
             "duplicate_numbers": duplicates, "missing_numbers": gaps,
-            "reason": "duplicate numbering, numbering gaps, or no numbered entries",
+            "out_of_order": out_of_order,
+            "expected_sequence": expected_order,
+            "actual_sequence": bib_numbers,
+            "reason": "duplicate numbering, numbering gaps, out-of-order numbering, or no numbered entries",
         })
 
     return {
@@ -732,6 +737,7 @@ def bibliography_closure_gate(markdown: str) -> dict[str, Any]:
         "missing_bibliography_numbers": missing,
         "uncited_bibliography_numbers": uncited,
         "duplicate_bibliography_numbers": duplicates, "numbering_gaps": gaps,
+        "numbering_out_of_order": out_of_order,
         "counts": {
             "cited_unique": len(cited_set), "bibliography_entries": len(bib_numbers),
             "bibliography_unique": len(bib_set),
