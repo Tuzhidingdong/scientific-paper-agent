@@ -63,3 +63,33 @@ Never replace `smaf-ref-select`, `smaf-ref-render` or `smaf-ref-verify` with a s
 Never use bare `doc.add_picture()` to append or cluster figures at the end. Use `smaf-manuscript-insert-figure` to place each figure after its first in-text citation with an adjacent caption.
 
 A whole-manuscript handoff is complete only when `smaf-delivery-gate` exits with code `0` and its JSON receipt is archived against the exact Markdown and DOCX SHA-256 values. Otherwise, do not claim completion or submission readiness.
+
+
+## Wave 7 — reference closure and Methods evidence review
+
+A passing reference-verification report must explicitly show
+summary.failed == 0, summary.retracted == 0, summary.unverified == 0 and
+summary.duplicates == 0. Check duplicate_pairs and item-level
+manual_review_required/suspected_hallucination flags as part of the review;
+a temporary lookup failure is not proof of hallucination, but remains a
+blocking UNVERIFIED_NEEDS_REVIEW item. A definitive DOI HTTP 404 is a
+MISSING_OR_INVALID_DOI suspected-hallucination finding.
+
+Verify bidirectional closure: every numeric in-text citation resolves to a
+numbered ## References entry, every numbered entry is cited, and numbering
+is unique, ordered and gap-free from 1. A full research article ordinarily
+requires at least 30 unique references (communication: 15; review: 60) and at
+least six cited Methods sources (communication: three). The verifier's total
+must be at least the unique body-citation count and equal the bibliography
+entry count.
+
+Independently inspect Methods sentences for source support of every reported
+software and full parameter/protocol choice: force fields and water models,
+thermostats/barostats, electrostatics, sampling/convergence and solvation,
+experimental preparation and data/spectral fitting. A citation in the next
+sentence does not support an uncited method sentence. Protocol-transfer
+phrases such as "adapted from", "modified from", "according to", "following
+the procedure" and "previously reported" need a same-sentence citation.
+Treat under_cited_method_sentence warnings (three or more distinct method
+keywords with one citation) as an author/source-recovery query, not as proof
+that the cited paper supports every parameter.
