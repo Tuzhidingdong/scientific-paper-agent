@@ -247,6 +247,18 @@ DEFAULT_METHODS_KEYWORDS: tuple[str, ...] = (
     "JAGS", "MCMC", "bootstrap", "ANOVA", "PCA", "PLS", "XPS", "XRD",
     "XAS", "XANES", "EXAFS", "FTIR", "Raman", "SEM", "TEM", "AFM",
     "BET", "GC-MS", "HPLC", "ICP-MS", "UV-Vis", "EIS", "CV", "TGA", "DSC",
+    # Force fields and explicit solvent models.
+    "UFF", "OPLS", "GAFF", "ReaxFF", "DREIDING", "TIP3P", "TIP4P", "SPC/E",
+    "OPC", "CL&P",
+    # Thermostats, barostats, electrostatics, sampling, convergence and solvation.
+    "Nosé-Hoover", "Nose-Hoover", "Berendsen", "Parrinello-Rahman", "CSVR",
+    "Langevin", "SHAKE", "RATTLE", "PME", "Ewald", "Monkhorst-Pack",
+    "Hubbard U", "DFT+U", "PCM", "SMD", "VASPsol", "SCCS", "WHAM", "MBAR",
+    "metadynamics", "umbrella sampling",
+    # Experimental preparation, data treatment and spectral fitting.
+    "Hummers", "Stöber", "Stober", "Savitzky-Golay", "Shirley", "Voigt",
+    "pseudo-Voigt", "Scherrer", "Williamson-Hall", "Tauc", "Kubelka-Munk",
+    "Kramers-Kronig", "Randles", "DRT",
 )
 _METHODS_HEADING_PATTERN = re.compile(
     r"\b(?:methods?|materials\s+and\s+methods|experimental|computational|simulation|methodology|theoretical)\b",
@@ -494,7 +506,7 @@ def citation_order_monotonic_gate(
 def methods_citation_completeness_gate(
     markdown: str, *, keywords: Sequence[str] = DEFAULT_METHODS_KEYWORDS,
 ) -> dict[str, Any]:
-    """Require inline citations in Methods and beside each methodology keyword."""
+    """Require an inline citation in the same sentence as every Methods protocol."""
     lines = markdown.splitlines()
     blocks: list[list[tuple[int, str]]] = []
     active_level: int | None = None
@@ -516,11 +528,21 @@ def methods_citation_completeness_gate(
     if active:
         blocks.append(active)
     if not blocks:
-        return {"ok": True, "methods_section_found": False, "citation_count": 0,
-                "keyword_hits": [], "violations": []}
+        return {
+            "ok": True, "methods_section_found": False, "citation_count": 0,
+            "keyword_hits": [], "protocol_hits": [], "violations": [], "warnings": [],
+        }
+
     citations = 0
     keyword_hits: list[dict[str, Any]] = []
+    protocol_hits: list[dict[str, Any]] = []
     violations: list[dict[str, Any]] = []
+    warnings: list[dict[str, Any]] = []
+    protocol_phrases = (
+        "adapted from", "modified from", "according to",
+        "following the procedure", "previously reported",
+    )
+
     for block in blocks:
         paragraphs: list[list[tuple[int, str]]] = []
         paragraph: list[tuple[int, str]] = []
@@ -533,33 +555,90 @@ def methods_citation_completeness_gate(
                 paragraph.append(item)
         if paragraph:
             paragraphs.append(paragraph)
+
         for para_lines in paragraphs:
             para_text = "\n".join(value for _, value in para_lines)
             citation_matches = list(_METHOD_CITATION_PATTERN.finditer(para_text))
             citations += len(citation_matches)
-            sentences = [m.span() for m in re.finditer(r"[^.!?]+(?:[.!?]+|$)", para_text) if m.group(0).strip()]
-            for keyword in keywords:
-                if not keyword:
-                    continue
-                for match in re.finditer(r"(?<!\w)" + re.escape(str(keyword)) + r"(?!\w)",
-                                         para_text, re.IGNORECASE):
-                    sentence_index = next((i for i, span in enumerate(sentences)
-                                           if span[0] <= match.start() < span[1]), None)
-                    allowed = sentences[sentence_index:sentence_index + 2] if sentence_index is not None else []
-                    cited = any(any(span[0] <= citation.start() < span[1] for span in allowed)
-                                for citation in citation_matches)
-                    line_no = para_lines[0][0] + para_text.count("\n", 0, match.start())
-                    context = para_text[max(0, match.start()-45):min(len(para_text), match.end()+65)]
-                    keyword_hits.append({"keyword": str(keyword), "line": line_no,
-                                         "context": context, "has_inline_citation": cited})
-                    if not cited:
-                        violations.append({"kind": "uncited-method-keyword", "keyword": str(keyword),
-                                           "line": line_no, "context": context})
+            sentences: list[tuple[int, int]] = []
+            for sentence_match in re.finditer(r"[^.!?]+(?:[.!?]+|$)", para_text):
+                start, end = sentence_match.span()
+                # A citation immediately after terminal punctuation still belongs
+                # to that sentence (e.g. "The method was used. [1]").
+                while end < len(para_text):
+                    trailing = re.match(r"\s*(?:\[[^\[\]]+\]|<sup>[^<]+</sup>)", para_text[end:])
+                    if not trailing:
+                        break
+                    end += trailing.end()
+                if para_text[start:end].strip():
+                    sentences.append((start, end))
+
+            for start, end in sentences:
+                sentence_citations = [
+                    match for match in citation_matches
+                    if start <= match.start() < end
+                ]
+                sentence_keywords: dict[str, str] = {}
+                for keyword in keywords:
+                    if not keyword:
+                        continue
+                    for match in re.finditer(
+                        r"(?<!\w)" + re.escape(str(keyword)) + r"(?!\w)",
+                        para_text[start:end], re.IGNORECASE,
+                    ):
+                        sentence_keywords.setdefault(str(keyword).casefold(), match.group(0))
+                        absolute_start = start + match.start()
+                        line_no = para_lines[0][0] + para_text.count("\n", 0, absolute_start)
+                        context = para_text[max(0, absolute_start-45):min(len(para_text), absolute_start+len(match.group(0))+65)]
+                        keyword_hits.append({
+                            "keyword": str(keyword), "line": line_no, "context": context,
+                            "has_inline_citation": bool(sentence_citations),
+                        })
+                        if not sentence_citations:
+                            violations.append({
+                                "kind": "uncited-method-keyword", "keyword": str(keyword),
+                                "line": line_no, "context": context,
+                            })
+
+                for phrase in protocol_phrases:
+                    phrase_match = re.search(re.escape(phrase), para_text[start:end], re.I)
+                    if not phrase_match:
+                        continue
+                    absolute_start = start + phrase_match.start()
+                    line_no = para_lines[0][0] + para_text.count("\n", 0, absolute_start)
+                    context = para_text[max(0, absolute_start-45):min(len(para_text), absolute_start+len(phrase)+65)]
+                    hit = {
+                        "phrase": phrase, "line": line_no, "context": context,
+                        "has_inline_citation": bool(sentence_citations),
+                    }
+                    protocol_hits.append(hit)
+                    if not sentence_citations:
+                        violations.append({
+                            "kind": "uncited-adapted-protocol", "phrase": phrase,
+                            "line": line_no, "context": context,
+                        })
+
+                if len(sentence_keywords) >= 3 and len(sentence_citations) == 1:
+                    warnings.append({
+                        "kind": "under_cited_method_sentence",
+                        "keywords": list(sentence_keywords.values()),
+                        "keyword_count": len(sentence_keywords),
+                        "citation_count": 1,
+                        "line": para_lines[0][0] + para_text.count("\n", 0, start),
+                        "context": para_text[start:end].strip()[:240],
+                    })
+
     if citations == 0:
-        violations.insert(0, {"kind": "missing_methods_citations", "line": None,
-                              "context": "A Methods section exists but contains no inline citations."})
-    return {"ok": not violations, "methods_section_found": True, "citation_count": citations,
-            "keyword_hits": keyword_hits, "violations": violations}
+        violations.insert(0, {
+            "kind": "missing_methods_citations", "line": None,
+            "context": "A Methods section exists but contains no inline citations.",
+        })
+    return {
+        "ok": not violations, "methods_section_found": True, "citation_count": citations,
+        "keyword_hits": keyword_hits, "protocol_hits": protocol_hits,
+        "violations": violations, "warnings": warnings,
+    }
+
 
 
 def _unique_numeric_citations(text: str) -> set[int]:
@@ -599,16 +678,79 @@ def _coverage_subtree(sections: list[dict[str, Any]], index: int) -> str:
     return "\n".join(parts)
 
 
+def bibliography_closure_gate(markdown: str) -> dict[str, Any]:
+    """Require a one-to-one, gap-free closure between body citations and bibliography entries."""
+    heading = REFERENCES_HEADING.search(markdown)
+    findings: list[dict[str, Any]] = []
+    if heading is None:
+        return {
+            "ok": False, "status": "FAIL", "bib_numbers": [], "cited_numbers": [],
+            "missing_bibliography_numbers": [], "uncited_bibliography_numbers": [],
+            "duplicate_bibliography_numbers": [], "numbering_gaps": [],
+            "counts": {"cited_unique": 0, "bibliography_entries": 0, "bibliography_unique": 0},
+            "findings": [{"code": "MALFORMED_BIBLIOGRAPHY_NUMBERING",
+                          "reason": "A References section is required."}],
+        }
+
+    body = markdown[:heading.start()]
+    reference_text = markdown[heading.end():]
+    next_heading = re.search(r"(?m)^#{1,6}\s+\S", reference_text)
+    if next_heading:
+        reference_text = reference_text[:next_heading.start()]
+
+    entry_matches = list(re.finditer(
+        r"(?m)^\s*(?:\[(\d+)\]|(\d+)[.)])\s+",
+        reference_text,
+    ))
+    bib_numbers = [int(match.group(1) or match.group(2)) for match in entry_matches]
+    bib_set = set(bib_numbers)
+    cited_set = _unique_numeric_citations(body)
+    missing = sorted(cited_set - bib_set)
+    uncited = sorted(bib_set - cited_set)
+    seen: set[int] = set()
+    duplicates: list[int] = []
+    for number in bib_numbers:
+        if number in seen and number not in duplicates:
+            duplicates.append(number)
+        seen.add(number)
+    gaps = sorted(set(range(1, max(bib_set) + 1)) - bib_set) if bib_set else []
+
+    if missing:
+        findings.append({"code": "MISSING_BIBLIOGRAPHY_ENTRY", "numbers": missing})
+    if uncited:
+        findings.append({"code": "UNCITED_BIBLIOGRAPHY_ENTRY", "numbers": uncited})
+    if duplicates or gaps or not entry_matches:
+        findings.append({
+            "code": "MALFORMED_BIBLIOGRAPHY_NUMBERING",
+            "duplicate_numbers": duplicates, "missing_numbers": gaps,
+            "reason": "duplicate numbering, numbering gaps, or no numbered entries",
+        })
+
+    return {
+        "ok": not findings, "status": "PASS" if not findings else "FAIL",
+        "bib_numbers": bib_numbers, "cited_numbers": sorted(cited_set),
+        "missing_bibliography_numbers": missing,
+        "uncited_bibliography_numbers": uncited,
+        "duplicate_bibliography_numbers": duplicates, "numbering_gaps": gaps,
+        "counts": {
+            "cited_unique": len(cited_set), "bibliography_entries": len(bib_numbers),
+            "bibliography_unique": len(bib_set),
+        },
+        "findings": findings,
+    }
+
+
 def citation_coverage_gate(
     markdown: str, *, article_type: str = "full_article",
     min_total_refs: int | None = None, min_intro_refs: int = 8,
-    min_methods_refs: int = 3,
+    min_methods_refs: int | None = None,
 ) -> dict[str, Any]:
     """Count unique numeric references in body, Introduction and Methods."""
-    defaults = {"full_article": 25, "communication": 15, "review": 60}
+    defaults = {"full_article": 30, "communication": 15, "review": 60}
     if article_type not in defaults:
         raise ValueError("article_type must be full_article, communication, or review")
     total_min = defaults[article_type] if min_total_refs is None else int(min_total_refs)
+    methods_min = (3 if article_type == "communication" else 6) if min_methods_refs is None else int(min_methods_refs)
     sections = _coverage_sections(markdown)
     body_parts: list[str] = []
     intro_parts: list[str] = []
@@ -638,7 +780,7 @@ def citation_coverage_gate(
     for actual, minimum, code in (
         (len(total), total_min, "INSUFFICIENT_TOTAL_CITATIONS"),
         (len(intro), int(min_intro_refs), "INSUFFICIENT_INTRO_CITATIONS"),
-        (len(methods_refs), int(min_methods_refs), "INSUFFICIENT_METHODS_CITATIONS"),
+        (len(methods_refs), methods_min, "INSUFFICIENT_METHODS_CITATIONS"),
     ):
         if actual < minimum:
             findings.append({"code": code, "actual": actual, "minimum": minimum})
@@ -649,7 +791,7 @@ def citation_coverage_gate(
         "unique_total_refs": sorted(total), "unique_intro_refs": sorted(intro),
         "unique_methods_refs": sorted(methods_refs),
         "minimums": {"total": total_min, "introduction": int(min_intro_refs),
-                     "methods": int(min_methods_refs)},
+                     "methods": methods_min},
         "findings": findings,
     }
 
@@ -946,6 +1088,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             entry["methods_citations"] = methods_citation_completeness_gate(source)
         if not args.skip_coverage_gate:
             entry["citation_coverage"] = citation_coverage_gate(source, article_type=args.article_type)
+            entry["bibliography_closure"] = bibliography_closure_gate(source)
         report["markdown"][name] = entry
         report["ok"] &= (
             not jargon and phi["ok"] and not notation and not citation_shape
@@ -953,6 +1096,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             and precision["ok"] and structure["ok"]
             and entry.get("methods_citations", {}).get("ok", True)
             and entry.get("citation_coverage", {}).get("ok", True)
+            and entry.get("bibliography_closure", {}).get("ok", True)
         )
     if args.require_in:
         sections: dict[str, str] = {}
