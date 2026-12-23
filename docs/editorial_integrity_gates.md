@@ -148,3 +148,37 @@ every detected methodology keyword. Callers may pass a custom keyword list.
 - Render bibliography styles with `nature`, `acs`, `bibtex`, `angew` or `jacs`. Angew output uses bracketed upright numbering, ISO4 italic journal name, bold year, italic volume, en-dash page ranges and no redundant DOI URL.
 - Run `smaf-journal-profile-audit` on structured manuscript and cover-letter content. For a single author, unquoted first-person plural pronouns are a hard fail. Run `smaf-contract-audit` read-only against figure/table evidence; panel letters, entity colours, atom-legend panel, coordinate system and displayed values must match.
 - Generate SI ranges from contract counts using `{{SI_FIG_RANGE}}`, `{{SI_TABLE_RANGE}}` and `{{SI_REF_RANGE}}`; do not hand-maintain numeric endpoints.
+
+
+## 12. Wave 7 — bidirectional references and parameter-level Methods evidence
+
+The default full_article citation-coverage minimum is 30 unique references;
+communication remains 15 and review remains 60. The default Methods minimum
+is six references, with three permitted for a communication. The
+bibliography_closure_gate verifies that body citations and numbered entries
+under ## References match in both directions and that numbering is unique
+and gap-free. Missing entries, never-cited entries, duplicate numbers and
+numbering gaps are hard FAIL findings. --skip-coverage-gate skips both
+coverage and closure checks for deliberately partial/local drafts; the
+delivery gate never skips closure.
+
+Reference verification normalizes DOI URL/case variants and Wiley
+10.1002/ange.* / 10.1002/anie.* translated-edition aliases, and rejects
+same-title duplicates with DUPLICATE_REFERENCE. HTTP 404 is a definitive
+MISSING_OR_INVALID_DOI / suspected-hallucination finding. A network error,
+timeout, HTTP 429 or HTTP 5xx must instead be labelled UNVERIFIED /
+UNVERIFIED_NEEDS_REVIEW, with manual_review_required: true. Unverified
+entries are not silently accepted: delivery requires zero unverified and zero
+duplicate entries and reconciles the verifier count against both body citation
+coverage and bibliography entry count.
+
+Methods citation binding is sentence-local. Every detected software,
+functional, force field, solvent model, thermostat/barostat, electrostatics,
+sampling/convergence/solvation approach, experimental preparation or fitting
+method must carry an inline citation in its own sentence. An immediately
+following sentence's citation does not satisfy the requirement. Sentences with
+three or more distinct method keywords and only one citation produce an
+under_cited_method_sentence warning for editorial review. Protocol-transfer
+phrases such as "adapted from", "modified from", "according to", "following
+the procedure" and "previously reported" also require a citation in that same
+sentence.
