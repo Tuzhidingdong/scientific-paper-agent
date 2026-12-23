@@ -119,3 +119,32 @@ Never replace `smaf-ref-select`, `smaf-ref-render` or `smaf-ref-verify` with a s
 Never use bare `doc.add_picture()` to append or cluster figures at the end. Use `smaf-manuscript-insert-figure` to place each figure after its first in-text citation with an adjacent caption.
 
 A whole-manuscript handoff is complete only when `smaf-delivery-gate` exits with code `0` and its JSON receipt is archived against the exact Markdown and DOCX SHA-256 values. Otherwise, do not claim completion or submission readiness.
+
+
+## Wave 7 reference and Methods citation hard gates
+
+Before sign-off, establish a numbered, bidirectional citation/reference
+closure: every body citation must have a ## References entry, every numbered
+entry must be cited, and the sequence must be unique and gap-free. Require 30
+unique references for a full article (15 for a communication; 60 for a review)
+and six Methods references by default (three for a communication).
+
+Run smaf-ref-verify against the exact bibliography. Normalize DOI
+case/prefix variants and Wiley ange./anie. aliases, reject repeated
+normalized titles, and treat every duplicate as DUPLICATE_REFERENCE.
+Distinguish a definitive HTTP 404 (suspected hallucination) from temporary
+network, timeout, 429 or 5xx failures (UNVERIFIED_NEEDS_REVIEW requiring
+online or human recheck). Never report an unverified item as verified.
+smaf-delivery-gate requires zero summary.unverified, zero
+summary.duplicates, a verifier count at least as large as the unique body
+citation count, and an exact match between verifier total and numbered
+bibliography-entry count.
+
+In Methods, require a citation in the same sentence as every detected method
+or parameter: force field, water model, thermostat/barostat, electrostatics,
+sampling/convergence/solvation method, preparation protocol, data-processing
+or spectral-fitting method. The phrases "adapted from", "modified from",
+"according to", "following the procedure" and "previously reported" also need
+a citation in that sentence. A sentence with three or more distinct method
+keywords and one citation should raise an
+under_cited_method_sentence warning.
