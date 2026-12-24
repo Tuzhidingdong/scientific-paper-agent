@@ -342,6 +342,7 @@ def _enforce_caption_and_bibliography_formatting(
         return {"caption_paragraphs": 0, "caption_runs_sized": 0, "bibliography_paragraphs": 0}
 
     caption_pattern = re.compile(r"^(?:Figure\s+|Fig\.|Table\s+)", re.IGNORECASE)
+    body_paragraph_ids = {id(paragraph) for paragraph in body.findall(_w("p"))}
     caption_paragraphs = caption_runs_sized = bibliography_paragraphs = 0
 
     def set_single_line_spacing(paragraph: ET.Element) -> None:
@@ -367,7 +368,13 @@ def _enforce_caption_and_bibliography_formatting(
         style_node = ppr.find(_w("pStyle")) if ppr is not None else None
         style_id = (style_node.get(_w("val")) or "").casefold() if style_node is not None else ""
         paragraph_text = "".join(node.text or "" for node in paragraph.iter(_w("t"))).lstrip()
-        if style_id in {"caption", "imagecaption"} or caption_pattern.match(paragraph_text):
+        if (
+            style_id in {"caption", "imagecaption"}
+            or (
+                id(paragraph) in body_paragraph_ids
+                and caption_pattern.match(paragraph_text) is not None
+            )
+        ):
             _set_paragraph_alignment(paragraph, "both")
             set_single_line_spacing(paragraph)
             caption_paragraphs += 1
