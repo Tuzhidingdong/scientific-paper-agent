@@ -18,6 +18,7 @@ from smaf.manuscript.docx_builder import (
     build_reference_docx,
     find_pandoc,
     postprocess_docx,
+    prepare_markdown_for_pandoc,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -201,6 +202,126 @@ class PostprocessDocxTests(unittest.TestCase):
             report = postprocess_docx(path)
             self.assertEqual(report["tables_processed"], 0)
             self.assertTrue(audit_docx(path)["ok"])
+
+
+class MarkdownPrebuildNormalisationTests(unittest.TestCase):
+    def _write_bibliography(self, path: Path, count: int = 8) -> Path:
+        path.write_text(
+            json.dumps([{"id": f"id{index}", "type": "article-journal"}
+                        for index in range(1, count + 1)]),
+            encoding="utf-8",
+        )
+        return path
+
+    def test_duplicate_yaml_title_and_adjacent_citations_are_normalised(self):
+        with tempfile.TemporaryDirectory() as temp:
+            bibliography = self._write_bibliography(Path(temp) / "refs.csl.json")
+            tick = chr(96)
+            code_fence = tick * 3
+            source = (
+                "---\ntitle: Synthetic Manuscript\n---\n\n"
+                "#  synthetic manuscript  \n\n"
+                "Text [@a][@b] and [@c] [@d].\n"
+                "Legacy [2][3][4], range [2–5], and list [2,3].\n"
+                f"Inline code {tick}[6]{tick} and math $[7]$ stay untouched.\n"
+                f"{code_fence}text\n[8]\n{code_fence}\n"
+            )
+            prepared = prepare_markdown_for_pandoc(
+                source, csl_json_path=bibliography
+            )
+            self.assertNotIn("#  synthetic manuscript", prepared)
+            self.assertIn("[@a; @b]", prepared)
+            self.assertIn("[@c; @d]", prepared)
+            self.assertIn("[@id2; @id3; @id4]", prepared)
+            self.assertIn("[@id2; @id3; @id4; @id5]", prepared)
+            self.assertIn("[@id2; @id3]", prepared)
+            self.assertIn(f"{tick}[6]{tick}", prepared)
+            self.assertIn("$[7]$", prepared)
+            self.assertIn(f"{code_fence}text\n[8]\n{code_fence}", prepared)
+
+    def test_invalid_numeric_citation_index_is_left_unchanged(self):
+        with tempfile.TemporaryDirectory() as temp:
+            bibliography = self._write_bibliography(Path(temp) / "refs.csl.json", 2)
+            prepared = prepare_markdown_for_pandoc(
+                "Text [1] and out-of-range [2–4].\n",
+                csl_json_path=bibliography,
+            )
+            self.assertIn("[@id1]", prepared)
+            self.assertIn("[2–4]", prepared)
+
+    def test_references_anchor_hint_and_empty_tail_heading(self):
+        source = (
+            "Text citing a source.\n\n"
+            "## References\n\n"
+            "[AUTHOR INPUT REQUIRED: bibliography will be inserted here]\n\n"
+            "## Figure Captions\n"
+        )
+        prepared = prepare_markdown_for_pandoc(source)
+        self.assertIn("## References\n\n::: {#refs}\n:::", prepared)
+        self.assertNotIn("AUTHOR INPUT REQUIRED", prepared)
+        self.assertNotIn("Figure Captions", prepared)
+        self.assertTrue(prepared.rstrip().endswith(":::"))
+
+    def test_existing_refs_anchor_is_not_duplicated(self):
+        source = "## References\n\n::: {#refs}\n:::\n"
+        prepared = prepare_markdown_for_pandoc(source)
+        self.assertEqual(prepared.count("::: {#refs}"), 1)
+
+    def test_pipe_table_integer_columns_and_empty_tail_rows(self):
+        source = (
+            "| Sample | Condition | Count | Ratio |\n"
+            "| --- | --- | ---: | ---: |\n"
+            "| A | fresh | 903636.0 | 2.5 |\n"
+            "| B | aged | 10.0 | 3.0 |\n"
+            "| C | blank |  |  |\n"
+        )
+        prepared = prepare_markdown_for_pandoc(source)
+        self.assertIn("| A | fresh | 903636 | 2.5 |", prepared)
+        self.assertIn("| B | aged | 10 | 3.0 |", prepared)
+        self.assertNotIn("| C | blank |", prepared)
+
+    def test_build_uses_temporary_normalised_markdown_and_preserves_source_bytes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manuscript = Path(temp) / "manuscript.md"
+            bibliography = Path(temp) / "refs.csl.json"
+            bibliography.write_text(
+                json.dumps([{"id": "synthetic-1", "type": "article-journal"}]),
+                encoding="utf-8",
+            )
+            reference = build_reference_docx(Path(temp) / "reference.docx")
+            manuscript.write_text(
+                "---\ntitle: Synthetic manuscript\n---\n\n"
+                "# Synthetic manuscript\n\nBody text.\n",
+                encoding="utf-8",
+            )
+            original = manuscript.read_bytes()
+            output = Path(temp) / "out.docx"
+            captured = {}
+
+            def fake_run(command, **kwargs):
+                captured["markdown_path"] = Path(command[-1])
+                captured["markdown"] = captured["markdown_path"].read_text(
+                    encoding="utf-8"
+                )
+                _write_minimal_docx(output, with_table=False)
+                return SimpleNamespace(stdout="built", stderr="")
+
+            with (
+                mock.patch("smaf.manuscript.docx_builder.find_pandoc", return_value="pandoc"),
+                mock.patch("smaf.manuscript.docx_builder.subprocess.run", side_effect=fake_run),
+                mock.patch("smaf.manuscript.docx_builder.shutil.which", return_value=None),
+            ):
+                report = build_docx(
+                    manuscript, output, csl_json_path=bibliography,
+                    reference_doc=reference, run_audit=False,
+                )
+
+            self.assertNotEqual(captured["markdown_path"], manuscript)
+            self.assertNotIn("# Synthetic manuscript", captured["markdown"])
+            self.assertFalse(captured["markdown_path"].exists())
+            self.assertEqual(manuscript.read_bytes(), original)
+            self.assertEqual(report["status"], "PASS")
+
 
 class PandocBuildTests(unittest.TestCase):
     def _inputs(self, temp: str) -> tuple[Path, Path, Path]:
