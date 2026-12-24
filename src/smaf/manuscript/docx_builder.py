@@ -624,6 +624,32 @@ def _numeric_citation_indices(value: str) -> list[int] | None:
     return indices or None
 
 
+_MIXED_NUMERIC_CITATION_CHAIN_RE = re.compile(
+    r"\[\d+\](?:\d+|\[\d+\])+"
+)
+
+
+def _convert_mixed_numeric_citation_chains(
+    markdown_text: str, reference_ids: list[str]
+) -> str:
+    """Repair citation chains with bracketed and concatenated superscript digits."""
+    def replace(match: re.Match[str]) -> str:
+        parts = re.findall(r"\[(\d+)\]|(\d+)", match.group(0))
+        indices: list[int] = []
+        for bracketed, compact in parts:
+            if bracketed:
+                indices.append(int(bracketed))
+            else:
+                indices.extend(int(digit) for digit in compact)
+        if not indices or any(index < 1 or index > len(reference_ids) for index in indices):
+            return match.group(0)
+        return "[" + "; ".join(
+            f"@{reference_ids[index - 1]}" for index in indices
+        ) + "]"
+
+    return _MIXED_NUMERIC_CITATION_CHAIN_RE.sub(replace, markdown_text)
+
+
 def _convert_numeric_citations(markdown_text: str, reference_ids: list[str]) -> str:
     def replace(match: re.Match[str]) -> str:
         indices = _numeric_citation_indices(match.group(1))
@@ -802,6 +828,7 @@ def prepare_markdown_for_pandoc(
     prepared = _remove_duplicate_front_matter_title(protected_text)
     if csl_json_path is not None:
         reference_ids = _load_csl_reference_ids(csl_json_path)
+        prepared = _convert_mixed_numeric_citation_chains(prepared, reference_ids)
         prepared = _convert_numeric_citations(prepared, reference_ids)
     prepared = _merge_adjacent_pandoc_citations(prepared)
     prepared = _anchor_references_and_remove_empty_tail_headings(prepared)
