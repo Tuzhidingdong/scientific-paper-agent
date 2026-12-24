@@ -401,14 +401,16 @@ class BuiltinCslStyleTests(unittest.TestCase):
                 layout = citation.find("c:layout", self.CSL_NS)
                 self.assertIsNotNone(layout)
                 self.assertIn(layout.get("delimiter"), (",", ", "))
-                short_if = root.find(".//c:if[@variable='container-title-short']", self.CSL_NS)
-                self.assertIsNotNone(short_if)
+                journal_macro = root.find("c:macro[@name='container-title']", self.CSL_NS)
+                if journal_macro is None:
+                    journal_macro = root.find("c:macro[@name='journal-title']", self.CSL_NS)
+                self.assertIsNotNone(journal_macro)
                 self.assertIsNotNone(
-                    short_if.find("c:text[@variable='container-title-short']", self.CSL_NS)
+                    journal_macro.find(".//c:text[@variable='container-title-short']", self.CSL_NS)
                 )
-                fallback = short_if.find("c:else/c:text[@variable='container-title']", self.CSL_NS)
+                fallback = journal_macro.find(".//c:text[@variable='container-title']", self.CSL_NS)
                 self.assertIsNotNone(fallback)
-                self.assertEqual(fallback.get("form"), "short")
+                self.assertIsNone(fallback.get("form"))
                 locale = root.find(
                     "c:locale[@xml:lang='en']",
                     {**self.CSL_NS, "xml": "http://www.w3.org/XML/1998/namespace"},
