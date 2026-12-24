@@ -137,3 +137,28 @@ to", "following the procedure" and "previously reported" also need a
 same-sentence citation. Treat under_cited_method_sentence warnings
 (three or more distinct method keywords with one citation) as a prompt to
 recover and inspect the original sources.
+
+## Wave 8B — canonical Pandoc DOCX publication build
+
+All Word manuscript and Supporting Information deliverables MUST be compiled through
+`smaf-docx-build`. The canonical path is Markdown with YAML front matter, canonical
+CSL-JSON emitted by `smaf-ref-render --style csl-json`, Pandoc `--citeproc`, and the
+standard three-line-table / pure-black OOXML post-processing performed by SMAF.
+
+Example:
+```bash
+smaf-ref-render --registry references.json --style csl-json --output references.csl.json
+smaf-docx-build manuscript.md manuscript.docx --bibliography references.csl.json --journal nature
+smaf-docx-build supporting-information.md supporting-information.docx --bibliography references.csl.json --journal nature
+```
+
+Use `--csl <path>` only for a user-selected official CSL style; otherwise select the
+built-in `nature`, `angew`, or `jacs` style. Keep the manuscript and bibliography
+as editable source artifacts and archive the build/audit report with the output.
+
+**Prohibited:** never write an ad-hoc `python-docx` script to assemble manuscript or
+SI body text from scratch; never hand-compose, reformat, or patch bibliography entries;
+never draw grid tables or hand-edit rendered DOCX XML to bypass a gate. Delegate
+Markdown parsing, equation-to-OMML conversion, citation processing and DOCX generation
+to Pandoc / citeproc / CSL. Fix source Markdown or build configuration, rebuild, then
+rerun the editorial audit.
