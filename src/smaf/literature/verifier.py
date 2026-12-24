@@ -162,15 +162,7 @@ def verify_reference(
     supplied_doi = _get(candidate, "doi", "DOI", "url")
     supplied_authors = _get(candidate, "authors", "author")
     institutional_author = _get(candidate, "editor", "editors", "organization")
-    if not supplied_authors and not institutional_author:
-        doi_match = DOI_RE.search(_text(supplied_doi))
-        return {
-            "status": "FAIL",
-            "error_codes": ["MISSING_AUTHORS"],
-            "doi": doi_match.group(0).rstrip(".,);]") if doi_match else None,
-            "diff": {},
-            "canonical_fix": None,
-        }
+    missing_authors = not supplied_authors and not institutional_author
     doi_match = DOI_RE.search(_text(supplied_doi))
     doi = doi_match.group(0).rstrip(".,);]") if doi_match else ""
     suggested_doi = None
@@ -182,8 +174,11 @@ def verify_reference(
                 matches = api.crossref_search(title, author=authors[0] if authors else None, rows=5)
             except Exception as exc:
                 return {
-                    "status": "UNVERIFIED",
-                    "error_codes": ["UNVERIFIED_NEEDS_REVIEW"],
+                    "status": "FAIL" if missing_authors else "UNVERIFIED",
+                    "error_codes": (
+                        ["MISSING_AUTHORS", "UNVERIFIED_NEEDS_REVIEW"]
+                        if missing_authors else ["UNVERIFIED_NEEDS_REVIEW"]
+                    ),
                     "doi": None,
                     "error": str(exc),
                     "manual_review_required": True,
@@ -194,7 +189,10 @@ def verify_reference(
                 suggested_doi = matches[0].get("DOI")
         return {
             "status": "FAIL",
-            "error_codes": ["MISSING_OR_INVALID_DOI"],
+            "error_codes": (
+                ["MISSING_AUTHORS", "MISSING_OR_INVALID_DOI"]
+                if missing_authors else ["MISSING_OR_INVALID_DOI"]
+            ),
             "doi": None,
             "suggested_doi": suggested_doi,
             "diff": {},
@@ -207,7 +205,10 @@ def verify_reference(
         if exc.status == 404:
             return {
                 "status": "FAIL",
-                "error_codes": ["MISSING_OR_INVALID_DOI"],
+                "error_codes": (
+                    ["MISSING_AUTHORS", "MISSING_OR_INVALID_DOI"]
+                    if missing_authors else ["MISSING_OR_INVALID_DOI"]
+                ),
                 "doi": doi,
                 "http_status": exc.status,
                 "suspected_hallucination": True,
@@ -215,8 +216,11 @@ def verify_reference(
                 "canonical_fix": None,
             }
         return {
-            "status": "UNVERIFIED",
-            "error_codes": ["UNVERIFIED_NEEDS_REVIEW"],
+            "status": "FAIL" if missing_authors else "UNVERIFIED",
+            "error_codes": (
+                ["MISSING_AUTHORS", "UNVERIFIED_NEEDS_REVIEW"]
+                if missing_authors else ["UNVERIFIED_NEEDS_REVIEW"]
+            ),
             "doi": doi,
             "http_status": exc.status,
             "manual_review_required": True,
@@ -225,8 +229,11 @@ def verify_reference(
         }
     except (ValueError, RuntimeError, OSError) as exc:
         return {
-            "status": "UNVERIFIED",
-            "error_codes": ["UNVERIFIED_NEEDS_REVIEW"],
+            "status": "FAIL" if missing_authors else "UNVERIFIED",
+            "error_codes": (
+                ["MISSING_AUTHORS", "UNVERIFIED_NEEDS_REVIEW"]
+                if missing_authors else ["UNVERIFIED_NEEDS_REVIEW"]
+            ),
             "doi": doi,
             "error": str(exc),
             "manual_review_required": True,
@@ -234,7 +241,7 @@ def verify_reference(
             "canonical_fix": None,
         }
 
-    errors: list[str] = []
+    errors: list[str] = ["MISSING_AUTHORS"] if missing_authors else []
     diffs: dict[str, Any] = {}
     identifier_text = " ".join(str(candidate.get(key) or "") for key in ("doi", "DOI", "url", "URL", "repository"))
     preprint_patterns = (
@@ -266,7 +273,7 @@ def verify_reference(
             )
         else:
             author_ok = supplied_authors == canonical_authors
-    if not author_ok and (supplied_authors or canonical_authors):
+    if not institutional_author and not missing_authors and not author_ok and (supplied_authors or canonical_authors):
         errors.append("AUTHOR_MISMATCH")
         diffs["authors"] = {
             "expected_surnames_in_order": canonical_authors,
