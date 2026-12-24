@@ -237,6 +237,18 @@ class MarkdownPrebuildNormalisationTests(unittest.TestCase):
             self.assertIn("[@id2; @id3]", prepared)
             self.assertIn(f"{tick}[6]{tick}", prepared)
             self.assertIn("$[7]$", prepared)
+            display_math = (
+                "Before display math.\n"
+                "$\n"
+                "[9] + x = y\n"
+                "$\n"
+                "After display math [1].\n"
+            )
+            display_prepared = prepare_markdown_for_pandoc(
+                display_math, csl_json_path=bibliography
+            )
+            self.assertIn("[9] + x = y", display_prepared)
+            self.assertIn("After display math [@id1].", display_prepared)
             self.assertIn(f"{code_fence}text\n[8]\n{code_fence}", prepared)
 
     def test_invalid_numeric_citation_index_is_left_unchanged(self):
