@@ -180,6 +180,8 @@ All Word manuscript and Supporting Information deliverables MUST be compiled thr
 CSL-JSON emitted by `smaf-ref-render --style csl-json`, Pandoc `--citeproc`, and the
 standard three-line-table / pure-black OOXML post-processing performed by SMAF.
 
+Before compilation, `smaf-docx-build` automatically normalizes duplicate title headings, adjacent citations, and the bibliography anchor.
+
 Example:
 ```bash
 smaf-ref-render --registry references.json --style csl-json --output references.csl.json
