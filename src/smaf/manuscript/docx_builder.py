@@ -482,12 +482,12 @@ def build_docx(
         f"--output={output}",
         str(manuscript),
     ]
-    if csl_json_path is not None:
-        command.extend([
-            "--citeproc",
-            f"--bibliography={Path(csl_json_path)}",
-            f"--csl={custom_csl}",
-        ])
+    if csl_json_path is not None or csl_path is not None:
+        command.append("--citeproc")
+        if csl_json_path is not None:
+            command.append(f"--bibliography={Path(csl_json_path)}")
+        if custom_csl is not None:
+            command.append(f"--csl={custom_csl}")
 
     try:
         completed = subprocess.run(command, check=True, capture_output=True, text=True)
