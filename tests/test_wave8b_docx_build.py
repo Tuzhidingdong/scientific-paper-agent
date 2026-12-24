@@ -331,6 +331,7 @@ class MarkdownPrebuildNormalisationTests(unittest.TestCase):
                 )
 
             self.assertNotEqual(captured["markdown_path"], manuscript)
+            self.assertEqual(captured["markdown_path"].parent, manuscript.parent)
             self.assertNotIn("# Synthetic manuscript", captured["markdown"])
             self.assertFalse(captured["markdown_path"].exists())
             self.assertEqual(manuscript.read_bytes(), original)
