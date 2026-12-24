@@ -131,7 +131,7 @@ def build_reference_docx(path: str | Path, *, font_name: str = "Arial") -> Path:
       <w:footerReference w:type="default" r:id="rId3"/>
       <w:pgSz w:w="12240" w:h="15840"/>
       <w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>
-    </w:sectPr>
+        </w:sectPr>
   </w:body>
 </w:document>'''
     document_rels = f'''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -288,6 +288,9 @@ def _remove_heading_decoration(root: ET.Element) -> int:
 
 def _format_table(table: ET.Element) -> dict[str, int]:
     tbl_pr = _ensure_child(table, _w("tblPr"), first=True)
+    table_style = tbl_pr.find(_w("tblStyle"))
+    if table_style is not None:
+        tbl_pr.remove(table_style)
     borders = _ensure_child(tbl_pr, _w("tblBorders"))
     for child in list(borders):
         borders.remove(child)
