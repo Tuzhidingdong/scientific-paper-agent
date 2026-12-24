@@ -22,8 +22,9 @@ from smaf.manuscript.docx_builder import (
 
 ROOT = Path(__file__).resolve().parents[1]
 CSL_DIR = ROOT / "templates" / "csl"
-MATH_XML = (
-    b'<m:oMath><m:r><m:t>x + y</m:t></m:r></m:oMath>'
+MATH_XML = b'<m:oMath><m:r><m:t>x + y</m:t></m:r></m:oMath>'
+MATH_PARA_XML = (
+    b'<m:oMathPara><m:oMath><m:r><m:t>a = b</m:t></m:r></m:oMath></m:oMathPara>'
 )
 
 def _w(local: str) -> str:
@@ -48,6 +49,7 @@ def _write_minimal_docx(path: Path, *, with_table: bool = True) -> Path:
         '<w:sz w:val="28"/></w:rPr><w:t>Synthetic heading</w:t></w:r></w:p>'
         '<w:p><w:r><w:t>Body text and equation:</w:t></w:r></w:p>'
         + MATH_XML.decode("utf-8")
+        + MATH_PARA_XML.decode("utf-8")
         + table
         + '</w:body></w:document>'
     )
@@ -137,7 +139,8 @@ class PostprocessDocxTests(unittest.TestCase):
                 styles = ET.fromstring(archive.read("word/styles.xml"))
 
             self.assertIn(MATH_XML, document_bytes)
-            self.assertEqual(report["math_blocks_preserved_verbatim"], 1)
+            self.assertIn(MATH_PARA_XML, document_bytes)
+            self.assertEqual(report["math_blocks_preserved_verbatim"], 2)
             self.assertEqual(report["tables_processed"], 1)
             self.assertTrue(audit_docx(path)["ok"])
 
@@ -266,6 +269,29 @@ class PandocBuildTests(unittest.TestCase):
             self.assertNotIn("--citeproc", report["command"])
             self.assertNotIn("--csl", " ".join(report["command"]))
             self.assertEqual(report["status"], "PASS")
+
+    def test_custom_csl_without_bibliography_is_not_ignored(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manuscript, _, reference = self._inputs(temp)
+            custom_csl = Path(temp) / "custom.csl"
+            custom_csl.write_text((CSL_DIR / "nature.csl").read_text(encoding="utf-8"), encoding="utf-8")
+            output = Path(temp) / "out.docx"
+
+            def fake_run(command, **kwargs):
+                _write_minimal_docx(output, with_table=False)
+                return SimpleNamespace(stdout="", stderr="")
+
+            with (
+                mock.patch("smaf.manuscript.docx_builder.find_pandoc", return_value="pandoc"),
+                mock.patch("smaf.manuscript.docx_builder.subprocess.run", side_effect=fake_run),
+            ):
+                report = build_docx(
+                    manuscript, output, csl_path=custom_csl,
+                    reference_doc=reference, run_audit=False,
+                )
+            self.assertIn("--citeproc", report["command"])
+            self.assertIn(f"--csl={custom_csl}", report["command"])
+            self.assertFalse(any(arg.startswith("--bibliography=") for arg in report["command"]))
 
     def test_custom_official_csl_path_is_used(self):
         with tempfile.TemporaryDirectory() as temp:
