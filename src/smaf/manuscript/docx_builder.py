@@ -505,7 +505,7 @@ def _protect_markdown_literals(markdown_text: str) -> tuple[str, list[str]]:
         math_open = re.match(r" {0,3}(\$\$|\\\[)", line)
         if math_open is not None:
             opener = math_open.group(1)
-            closer = "$" if opener == "$" else r"\]"
+            closer = "$$" if opener == "$$" else r"\]"
             if closer not in line[len(opener):]:
                 math_close = closer
             token = f"\x00SMAF-PROTECTED-{len(protected)}\x00"
