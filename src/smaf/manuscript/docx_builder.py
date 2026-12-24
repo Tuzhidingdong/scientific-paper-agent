@@ -259,6 +259,31 @@ def _normalise_typography(root: ET.Element) -> dict[str, int]:
             spacing_changed += 1
     return {"sizes_changed": sizes_changed, "spacing_changed": spacing_changed}
 
+def _enforce_normal_style(styles_root: ET.Element) -> None:
+    """Pin Normal to the editorial audit's 11 pt / 1.5-line profile."""
+    normal = next(
+        (style for style in styles_root.iter(_w("style"))
+         if style.get(_w("styleId")) == "Normal"),
+        None,
+    )
+    if normal is None:
+        normal = ET.SubElement(styles_root, _w("style"), {
+            _w("type"): "paragraph", _w("default"): "1", _w("styleId"): "Normal"
+        })
+        ET.SubElement(normal, _w("name"), {_w("val"): "Normal"})
+    ppr = _ensure_child(normal, _w("pPr"))
+    spacing = _ensure_child(ppr, _w("spacing"))
+    spacing.set(_w("line"), "360")
+    spacing.set(_w("lineRule"), "auto")
+    rpr = _ensure_child(normal, _w("rPr"))
+    color = _ensure_child(rpr, _w("color"))
+    color.set(_w("val"), "000000")
+    size = _ensure_child(rpr, _w("sz"))
+    size.set(_w("val"), "22")
+    size_cs = _ensure_child(rpr, _w("szCs"))
+    size_cs.set(_w("val"), "22")
+
+
 def _remove_heading_decoration(root: ET.Element) -> int:
     heading_ids = {"title", "heading1", "heading2", "heading3"}
     removed = 0
@@ -353,6 +378,7 @@ def postprocess_docx(path: str | Path) -> dict[str, Any]:
     decoration_removals = _remove_heading_decoration(document_root) + _remove_heading_decoration(styles_root)
     document_typography = _normalise_typography(document_root)
     styles_typography = _normalise_typography(styles_root)
+    _enforce_normal_style(styles_root)
 
     tables = list(document_root.iter(_w("tbl")))
     table_reports = [_format_table(table) for table in tables]
