@@ -867,9 +867,9 @@ class ArialAlignmentAndStyleTests(unittest.TestCase):
                 self.assertEqual(spacing.get(_w("line")), "360")
                 self.assertEqual(spacing.get(_w("after")), "120")
             for style_id in ("Caption", "ImageCaption"):
-                self.assertEqual(size(style_id), "20")
+                self.assertEqual(size(style_id), "22")
                 self.assertEqual(alignment(style_id), "both")
-                self.assertIn(by_id[style_id].find(f"./{_w('pPr')}/{_w('spacing')}").get(_w("line")), {"240", "276"})
+                self.assertEqual(by_id[style_id].find(f"./{_w('pPr')}/{_w('spacing')}").get(_w("line")), "240")
             self.assertEqual(size("Bibliography"), "20")
             self.assertEqual(alignment("Bibliography"), "left")
             self.assertIsNone(by_id["Bibliography"].find(f".//{_w('b')}"))
