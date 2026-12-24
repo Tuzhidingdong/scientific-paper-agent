@@ -131,7 +131,8 @@ def build_reference_docx(path: str | Path, *, font_name: str = "Arial") -> Path:
       <w:footerReference w:type="default" r:id="rId3"/>
       <w:pgSz w:w="12240" w:h="15840"/>
       <w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>
-        </w:sectPr>
+      <w:lnNumType w:countBy="1" w:restart="continuous" w:distance="360" w:pos="left"/>
+    </w:sectPr>
   </w:body>
 </w:document>'''
     document_rels = f'''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -144,7 +145,6 @@ def build_reference_docx(path: str | Path, *, font_name: str = "Arial") -> Path:
 <w:settings xmlns:w="{W_NS}">
   <w:zoom w:percent="100"/>
   <w:defaultTabStop w:val="720"/>
-  <w:lnNumType w:countBy="1" w:restart="continuous" w:distance="360" w:pos="left"/>
   <w:updateFields w:val="true"/>
 </w:settings>'''
     footer = f'''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
