@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from unittest import mock
 from xml.etree import ElementTree as ET
 
-from smaf.editorial_gates import audit_docx
+from smaf.editorial_gates import audit_docx, audit_docx_typography
 from smaf.manuscript.docx_builder import (
     M_NS,
     W_NS,
@@ -196,7 +196,7 @@ class PostprocessDocxTests(unittest.TestCase):
                 int(node.get(_w("val")))
                 for node in document.iter(_w("sz")) if node.get(_w("val"))
             }
-            self.assertTrue(sizes.issubset({18, 19, 22}))
+            self.assertTrue(sizes.issubset({18, 19, 20, 22, 24, 28}))
 
     def test_tableless_document_still_normalises_and_audits(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -749,3 +749,217 @@ class OptionalPandocSmokeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ArialAlignmentAndStyleTests(unittest.TestCase):
+    def _style_map(self, styles):
+        return {
+            style.get(_w("styleId")): style
+            for style in styles.iter(_w("style"))
+        }
+
+    def test_reference_template_has_pandoc_styles_and_exact_arial_hierarchy(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = build_reference_docx(Path(temp) / "reference.docx")
+            with zipfile.ZipFile(path) as archive:
+                styles = ET.fromstring(archive.read("word/styles.xml"))
+            by_id = self._style_map(styles)
+            expected_ids = {
+                "Normal", "Title", "Heading1", "Heading2", "Heading3",
+                "BodyText", "FirstParagraph", "Compact", "Caption",
+                "ImageCaption", "Bibliography",
+            }
+            self.assertTrue(expected_ids.issubset(by_id))
+            inherited_ids = {
+                "BodyText", "FirstParagraph", "Compact",
+                "Caption", "ImageCaption", "Bibliography",
+            }
+            for style_id in expected_ids:
+                style = by_id[style_id]
+                fonts = style.find(f".//{_w('rFonts')}")
+                self.assertIsNotNone(fonts, style_id)
+                for attribute in ("ascii", "hAnsi", "eastAsia", "cs"):
+                    self.assertEqual(fonts.get(_w(attribute)), "Arial", style_id)
+                self.assertFalse(any(name.endswith("Theme") or name.endswith("theme") for name in fonts.attrib))
+            for style_id in inherited_ids:
+                self.assertEqual(by_id[style_id].find(_w("basedOn")).get(_w("val")), "Normal")
+
+            def size(style_id):
+                return by_id[style_id].find(f".//{_w('sz')}").get(_w("val"))
+
+            def alignment(style_id):
+                return by_id[style_id].find(f"./{_w('pPr')}/{_w('jc')}").get(_w("val"))
+
+            self.assertEqual(size("Title"), "28")
+            self.assertEqual(alignment("Title"), "center")
+            self.assertIsNotNone(by_id["Title"].find(f".//{_w('b')}"))
+            self.assertEqual(size("Heading1"), "24")
+            self.assertEqual(alignment("Heading1"), "left")
+            self.assertIsNotNone(by_id["Heading1"].find(f".//{_w('b')}"))
+            self.assertEqual(size("Heading2"), "22")
+            self.assertIsNotNone(by_id["Heading2"].find(f".//{_w('b')}"))
+            self.assertEqual(size("Heading3"), "22")
+            self.assertIsNotNone(by_id["Heading3"].find(f".//{_w('b')}"))
+            self.assertIsNotNone(by_id["Heading3"].find(f".//{_w('i')}"))
+            for style_id in ("Normal", "BodyText", "FirstParagraph", "Compact"):
+                self.assertEqual(size(style_id), "22")
+                self.assertEqual(alignment(style_id), "both")
+                spacing = by_id[style_id].find(f"./{_w('pPr')}/{_w('spacing')}")
+                self.assertEqual(spacing.get(_w("line")), "360")
+                self.assertEqual(spacing.get(_w("after")), "120")
+            for style_id in ("Caption", "ImageCaption"):
+                self.assertEqual(size(style_id), "20")
+                self.assertEqual(alignment(style_id), "both")
+                self.assertIn(by_id[style_id].find(f"./{_w('pPr')}/{_w('spacing')}").get(_w("line")), {"240", "276"})
+            self.assertEqual(size("Bibliography"), "20")
+            self.assertEqual(alignment("Bibliography"), "left")
+            self.assertIsNone(by_id["Bibliography"].find(f".//{_w('b')}"))
+            self.assertIsNone(by_id["Bibliography"].find(f".//{_w('i')}"))
+
+    def test_postprocess_strips_theme_fonts_and_enforces_title_body_and_caption_alignment(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "alignment.docx"
+            document = (
+                f'<w:document xmlns:w="{W_NS}" xmlns:m="{M_NS}"><w:body>'
+                '<w:p><w:pPr><w:pStyle w:val="Title"/><w:jc w:val="left"/></w:pPr>'
+                '<w:r><w:rPr><w:rFonts w:asciiTheme="minorHAnsi" w:hAnsiTheme="minorHAnsi" '
+                'w:eastAsiaTheme="minorEastAsia" w:cstheme="minorBidi"/><w:b/><w:i/></w:rPr>'
+                '<w:t>Manuscript title</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="BodyText"/><w:jc w:val="left"/></w:pPr>'
+                '<w:r><w:rPr><w:rFonts w:asciiTheme="minorHAnsi"/></w:rPr><w:t>Body paragraph</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="Normal"/></w:pPr><w:r><w:t>Figure 1. Caption text.</w:t></w:r></w:p>'
+                '<w:p><w:r><w:t>Unstyled body paragraph.</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="Normal"/></w:pPr><w:r><w:t>Fig. 2. A second caption.</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="Normal"/></w:pPr><w:r><w:t>Table 1. A table caption.</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:jc w:val="center"/></w:pPr><w:r><w:t>Heading remains centered.</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="Bibliography"/><w:jc w:val="left"/></w:pPr>'
+                '<w:r><w:rPr><w:b/><w:i/></w:rPr><w:t>Reference entry</w:t></w:r></w:p>'
+                '<w:tbl><w:tr><w:tc><w:p><w:pPr><w:jc w:val="center"/></w:pPr>'
+                '<w:r><w:t>Table cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
+                + MATH_XML.decode("utf-8") +
+                '</w:body></w:document>'
+            )
+            styles = (
+                f'<w:styles xmlns:w="{W_NS}">'
+                '<w:style w:type="paragraph" w:styleId="Normal"><w:rPr>'
+                '<w:rFonts w:asciiTheme="minorHAnsi" w:hAnsiTheme="minorHAnsi"/>'
+                '<w:sz w:val="22"/></w:rPr><w:pPr><w:spacing w:line="360"/></w:pPr></w:style>'
+                '<w:style w:type="paragraph" w:styleId="Title"><w:pPr><w:jc w:val="left"/></w:pPr>'
+                '<w:rPr><w:rFonts w:eastAsiaTheme="minorEastAsia"/></w:rPr></w:style>'
+                '</w:styles>'
+            )
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("word/document.xml", document)
+                archive.writestr("word/styles.xml", styles)
+            report = postprocess_docx(path)
+            with zipfile.ZipFile(path) as archive:
+                document_bytes = archive.read("word/document.xml")
+                document_root = ET.fromstring(document_bytes)
+                styles_root = ET.fromstring(archive.read("word/styles.xml"))
+            self.assertIn(MATH_XML, document_bytes)
+            for root in (document_root, styles_root):
+                for fonts in root.iter(_w("rFonts")):
+                    self.assertEqual(
+                        [fonts.get(_w(name)) for name in ("ascii", "hAnsi", "eastAsia", "cs")],
+                        ["Arial", "Arial", "Arial", "Arial"],
+                    )
+                    self.assertFalse(any(name.endswith("Theme") or name.endswith("theme") for name in fonts.attrib))
+            paragraphs = document_root.find(_w("body")).findall(_w("p"))
+            def pstyle(paragraph):
+                ppr = paragraph.find(_w("pPr"))
+                style = ppr.find(_w("pStyle")) if ppr is not None else None
+                return style.get(_w("val")) if style is not None else ""
+            def align(paragraph):
+                return paragraph.find(f"./{_w('pPr')}/{_w('jc')}").get(_w("val"))
+            by_style = {pstyle(p): p for p in paragraphs if pstyle(p)}
+            self.assertEqual(align(by_style["Title"]), "center")
+            self.assertEqual(align(by_style["BodyText"]), "both")
+            self.assertEqual(align(by_style["Normal"]), "both")
+            self.assertEqual(
+                align(next(p for p in paragraphs if "Fig. 2." in "".join(t.text or "" for t in p.iter(_w("t"))))),
+                "both",
+            )
+            self.assertEqual(
+                align(next(p for p in paragraphs if "Table 1." in "".join(t.text or "" for t in p.iter(_w("t"))))),
+                "both",
+            )
+            self.assertEqual(
+                align(next(p for p in paragraphs if "Heading remains centered." in "".join(t.text or "" for t in p.iter(_w("t"))))),
+                "center",
+            )
+            plain = next(p for p in paragraphs if not pstyle(p) and "Unstyled" in "".join(t.text or "" for t in p.iter(_w("t"))))
+            self.assertEqual(align(plain), "both")
+            self.assertEqual(align(by_style["Bibliography"]), "left")
+            table_paragraph = next(document_root.iter(_w("tbl"))).find(f".//{_w('p')}")
+            self.assertEqual(align(table_paragraph), "center")
+            title_run = next(by_style["Title"].iter(_w("r")))
+            self.assertIsNotNone(title_run.find(f"./{_w('rPr')}/{_w('b')}"))
+            self.assertIsNotNone(title_run.find(f"./{_w('rPr')}/{_w('i')}"))
+            bibliography_run = next(by_style["Bibliography"].iter(_w("r")))
+            self.assertIsNotNone(bibliography_run.find(f"./{_w('rPr')}/{_w('b')}"))
+            self.assertIsNotNone(bibliography_run.find(f"./{_w('rPr')}/{_w('i')}"))
+            self.assertEqual(report["math_blocks_preserved_verbatim"], 1)
+            self.assertTrue(audit_docx_typography(path)["ok"])
+
+    def test_title_heading_font_sizes_are_accepted_by_default_typography_audit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "sizes.docx"
+            document = (
+                f'<w:document xmlns:w="{W_NS}"><w:body>'
+                + "".join(
+                    f'<w:p><w:pPr><w:spacing w:line="{line}"/></w:pPr>'
+                    f'<w:r><w:rPr><w:sz w:val="{size}"/></w:rPr>'
+                    f'<w:t>Size {size}</w:t></w:r></w:p>'
+                    for size in (18, 19, 20, 22, 24, 28)
+                    for line in ({18: 240, 19: 276, 20: 360, 22: 360, 24: 360, 28: 360}[size],)
+                )
+                + '</w:body></w:document>'
+            )
+            styles = (
+                f'<w:styles xmlns:w="{W_NS}"><w:style w:type="paragraph" '
+                'w:styleId="Normal"><w:rPr><w:sz w:val="22"/></w:rPr>'
+                '<w:pPr><w:spacing w:line="360"/></w:pPr></w:style></w:styles>'
+            )
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("word/document.xml", document)
+                archive.writestr("word/styles.xml", styles)
+            report = audit_docx_typography(path)
+            self.assertTrue(report["ok"], report)
+            self.assertEqual(report["sizes_half_points"], [18, 19, 20, 22, 24, 28])
+            self.assertEqual(report["line_spacings"], [240, 276, 360])
+
+
+class FigureCaptionSectionDedupTests(unittest.TestCase):
+    def test_trailing_figure_captions_section_is_removed_when_inline_caption_already_exists(self):
+        source = (
+            "## Results\n\n"
+            "![Overview](figures/figure1.png)\n\n"
+            "Figure 1. The inline figure caption.\n\n"
+            "## Figure Captions\n\n"
+            "Figure 1. The inline figure caption.\n"
+        )
+        prepared = prepare_markdown_for_pandoc(source)
+        self.assertNotIn("## Figure Captions", prepared)
+        self.assertEqual(prepared.count("Figure 1."), 1)
+        self.assertIn("![Overview](figures/figure1.png)", prepared)
+
+    def test_caption_section_is_retained_without_matching_embedded_image_and_caption(self):
+        source = (
+            "## Results\n\n"
+            "Figure 1. An inline caption without an embedded image.\n\n"
+            "## Figure Captions\n\n"
+            "Figure 1. An inline caption without an embedded image.\n"
+        )
+        self.assertIn("## Figure Captions", prepare_markdown_for_pandoc(source))
+
+    def test_caption_section_is_retained_when_caption_text_differs(self):
+        source = (
+            "## Results\n\n"
+            "![Overview](figures/figure1.png)\n\n"
+            "Figure 1. Inline caption.\n\n"
+            "## Figure Captions\n\n"
+            "Figure 1. A different caption.\n"
+        )
+        self.assertIn("## Figure Captions", prepare_markdown_for_pandoc(source))
+
+

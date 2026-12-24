@@ -315,14 +315,37 @@ def _csl_json_record(record: dict[str, Any], index: int) -> dict[str, Any]:
         "proceedings-article": "paper-conference",
         "book-chapter": "chapter",
         "posted-content": "article",
+        # Generic Crossref/OpenAlex "article" is never treated as a preprint
+        # without explicit posted-content or a recognised preprint DOI.
+        "article": "article-journal",
     }
+    doi_key = re.sub(
+        r"^https?://(?:dx\.)?doi\.org/",
+        "",
+        doi,
+        flags=re.IGNORECASE,
+    ).casefold()
+    preprint_prefixes = (
+        "10.1101/", "10.26434/", "10.21203/", "10.48550/", "10.31223/",
+    )
+    is_preprint = kind == "posted-content" or doi_key.startswith(preprint_prefixes)
+    has_journal_metadata = any(
+        record.get(field) not in (None, "", [], {})
+        for field in ("journal", "container-title", "volume")
+    )
+    if is_preprint:
+        csl_type = "article"
+    elif kind == "journal-article" or (kind == "article" and has_journal_metadata):
+        csl_type = "article-journal"
+    else:
+        csl_type = type_map.get(kind, kind)
     authors = _csl_people(record.get("authors") or [])
     organization = _clean_text(record.get("organization"))
     if not authors and organization:
         authors = [{"literal": organization}]
     item: dict[str, Any] = {
         "id": doi or f"reference-{index}",
-        "type": type_map.get(kind, kind),
+        "type": csl_type,
         "title": _clean_text(record.get("title")),
         "author": authors,
         "missing_authors": bool(record.get("missing_authors")),
@@ -341,6 +364,10 @@ def _csl_json_record(record: dict[str, Any], index: int) -> dict[str, Any]:
         value = record.get(source)
         if value not in (None, ""):
             item[target] = _clean_text(value)
+    if not item.get("container-title") and record.get("container-title"):
+        item["container-title"] = _clean_text(record.get("container-title"))
+    if not item.get("container-title-short") and record.get("container-title-short"):
+        item["container-title-short"] = _clean_text(record.get("container-title-short"))
     if not item.get("page") and record.get("article_number"):
         item["page"] = _clean_text(record["article_number"])
     if record.get("year"):

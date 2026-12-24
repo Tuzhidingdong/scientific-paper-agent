@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 import zipfile
+from xml.etree import ElementTree as ET
 from pathlib import Path
 from unittest import mock
 
@@ -18,6 +19,7 @@ from smaf.literature.canonical import (
     fetch_canonical_record, render_bibliography, save_canonical_registry,
 )
 from smaf.literature.cli import render_main
+from smaf.manuscript.docx_builder import build_docx, find_pandoc
 from smaf.literature.verifier import verify_reference
 from smaf.table_sanitizer import sanitize_table
 
@@ -323,3 +325,145 @@ class Wave8EditorialGateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CslJournalArticleTypeTests(unittest.TestCase):
+    def test_openalex_article_with_journal_metadata_maps_to_article_journal(self):
+        record = {
+            "id": "openalex-journal-record",
+            "type": "article",
+            "doi": "10.1234/example.2024.1",
+            "title": "A Journal Article",
+            "authors": [{"given": "Ada", "family": "Lovelace"}],
+            "journal": "Journal of Example",
+            "journal_abbrev": "J. Example",
+            "volume": "12",
+            "year": 2024,
+        }
+        payload = json.loads(render_bibliography([record], style="csl-json"))
+        self.assertEqual(payload[0]["type"], "article-journal")
+        self.assertEqual(payload[0]["container-title"], "Journal of Example")
+        self.assertEqual(payload[0]["container-title-short"], "J. Example")
+        self.assertEqual(payload[0]["volume"], "12")
+
+    def test_container_title_field_also_identifies_a_journal_article(self):
+        record = {
+            "type": "article",
+            "doi": "10.1234/container-title",
+            "title": "A Journal Article",
+            "authors": [],
+            "container-title": "Example Journal",
+        }
+        payload = json.loads(render_bibliography([record], style="csl-json"))
+        self.assertEqual(payload[0]["type"], "article-journal")
+        self.assertEqual(payload[0]["container-title"], "Example Journal")
+
+    def test_only_posted_content_or_known_preprint_doi_prefixes_remain_article(self):
+        prefixes = ("10.1101/", "10.26434/", "10.21203/", "10.48550/", "10.31223/")
+        for prefix in prefixes:
+            with self.subTest(prefix=prefix):
+                record = {
+                    "type": "article",
+                    "doi": "https://doi.org/" + prefix + "2024.01.01.123456",
+                    "title": "A Preprint",
+                    "authors": [],
+                    "journal": "Journal metadata should not override a preprint DOI",
+                    "volume": "1",
+                }
+                payload = json.loads(render_bibliography([record], style="csl-json"))
+                self.assertEqual(payload[0]["type"], "article")
+        posted = render_bibliography(
+            [{"type": "posted-content", "title": "A Preprint", "authors": [],
+              "journal": "Journal metadata", "volume": "1"}],
+            style="csl-json",
+        )
+        self.assertEqual(json.loads(posted)[0]["type"], "article")
+
+    def test_nature_csl_contract_uses_italic_journal_and_bold_volume_for_journal_articles(self):
+        csl_path = Path(__file__).resolve().parents[1] / "templates" / "csl" / "nature.csl"
+        root = ET.parse(csl_path).getroot()
+        ns = {"csl": "http://purl.org/net/xbiblio/csl"}
+        macros = {macro.get("name"): macro for macro in root.findall("csl:macro", ns)}
+        volume_macro = macros["volume"]
+        self.assertTrue(any(
+            node.get("variable") == "volume" and node.get("font-weight") == "bold"
+            for node in volume_macro.findall(".//csl:text", ns)
+        ))
+        journal_macro = macros["container-title"]
+        self.assertTrue(any(
+            node.get("variable") == "container-title-short" and node.get("font-style") == "italic"
+            for node in journal_macro.findall(".//csl:text", ns)
+        ))
+        self.assertNotIn("Preprint at", Path(csl_path).read_text(encoding="utf-8"))
+        mapped = json.loads(render_bibliography([{
+            "type": "article", "doi": "10.1234/nature.1", "title": "Example",
+            "authors": [], "journal": "Journal of Example",
+            "journal_abbrev": "J. Example", "volume": "12",
+        }], style="csl-json"))[0]
+        self.assertEqual(mapped["type"], "article-journal")
+
+    def test_nature_csl_citeproc_renders_italic_abbreviation_and_bold_volume_when_pandoc_is_available(self):
+        try:
+            find_pandoc()
+        except RuntimeError as exc:
+            self.skipTest(str(exc))
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            bibliography = root / "references.json"
+            manuscript = root / "manuscript.md"
+            output = root / "rendered.docx"
+            bibliography.write_text(json.dumps([{
+                "id": "journal-ref",
+                "type": "article-journal",
+                "title": "A citeproc formatting test",
+                "author": [{"given": "Ada", "family": "Lovelace"}],
+                "container-title": "Journal of Example",
+                "container-title-short": "J. Example",
+                "volume": "12",
+                "page": "101-110",
+                "issued": {"date-parts": [[2024]]},
+                "DOI": "10.1234/example.2024.1",
+            }]), encoding="utf-8")
+            manuscript.write_text("A citation [@journal-ref].\n", encoding="utf-8")
+            report = build_docx(
+                manuscript, output, csl_json_path=bibliography,
+                journal="nature", run_audit=False,
+            )
+            self.assertEqual(report["status"], "PASS")
+            with zipfile.ZipFile(output) as archive:
+                document = ET.fromstring(archive.read("word/document.xml"))
+            paragraphs = list(document.iter("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}p"))
+            bibliography_paragraphs = [
+                paragraph for paragraph in paragraphs
+                if "J. Example" in "".join(
+                    node.text or "" for node in paragraph.iter(
+                        "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t"
+                    )
+                )
+            ]
+            self.assertTrue(bibliography_paragraphs, "Nature citeproc bibliography entry was not rendered")
+            runs = list(bibliography_paragraphs[0].iter("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}r"))
+            italic_journal = any(
+                any("J. Example" in (node.text or "") for node in run.iter(
+                    "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t"
+                ))
+                and run.find(".//{http://schemas.openxmlformats.org/wordprocessingml/2006/main}i") is not None
+                for run in runs
+            )
+            bold_volume = any(
+                any((node.text or "").strip() == "12" for node in run.iter(
+                    "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t"
+                ))
+                and run.find(".//{http://schemas.openxmlformats.org/wordprocessingml/2006/main}b") is not None
+                for run in runs
+            )
+            self.assertTrue(italic_journal, "journal abbreviation should be italic")
+            self.assertTrue(bold_volume, "journal volume should be bold")
+            rendered_text = "".join(
+                node.text or "" for node in document.iter(
+                    "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t"
+                )
+            )
+            self.assertNotIn("Preprint at", rendered_text)
+
+

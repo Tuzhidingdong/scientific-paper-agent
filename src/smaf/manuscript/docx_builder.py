@@ -55,51 +55,76 @@ def find_pandoc() -> str:
         "and make the pandoc executable available on PATH."
     )
 
-def _style_xml(font_name: str) -> bytes:
+def _style_xml(font_name: str = "Arial") -> bytes:
     font = escape(font_name, {'"': "&quot;"})
+    rfonts = (
+        f'<w:rFonts w:ascii="{font}" w:hAnsi="{font}" '
+        f'w:eastAsia="{font}" w:cs="{font}"/>'
+    )
+
+    def paragraph_style(
+        style_id: str,
+        display_name: str,
+        *,
+        size: int = 22,
+        based_on: bool = True,
+        alignment: str = "both",
+        line: int = 360,
+        after: int = 120,
+        before: int = 0,
+        bold: bool = False,
+        italic: bool = False,
+        outline_level: int | None = None,
+        keep_next: bool = False,
+        default: bool = False,
+    ) -> str:
+        attrs = ' w:default="1"' if default else ""
+        base = '<w:basedOn w:val="Normal"/>' if based_on else ""
+        next_style = '<w:next w:val="Normal"/>' if style_id != "Normal" else ""
+        qformat = "<w:qFormat/>" if style_id != "Footer" else ""
+        ppr: list[str] = []
+        if keep_next:
+            ppr.append("<w:keepNext/>")
+        spacing_attrs = f'w:after="{after}" w:line="{line}" w:lineRule="auto"'
+        if before:
+            spacing_attrs = f'w:before="{before}" ' + spacing_attrs
+        ppr.append(f"<w:spacing {spacing_attrs}/>")
+        if alignment:
+            ppr.append(f'<w:jc w:val="{alignment}"/>')
+        if outline_level is not None:
+            ppr.append(f'<w:outlineLvl w:val="{outline_level}"/>')
+        rpr = [rfonts]
+        if bold:
+            rpr.append("<w:b/>")
+        if italic:
+            rpr.append("<w:i/>")
+        rpr.append('<w:color w:val="000000"/>')
+        rpr.extend((f'<w:sz w:val="{size}"/>', f'<w:szCs w:val="{size}"/>'))
+        return (
+            f'<w:style w:type="paragraph"{attrs} w:styleId="{style_id}">'
+            f'<w:name w:val="{display_name}"/>{base}{next_style}{qformat}'
+            f'<w:pPr>{"".join(ppr)}</w:pPr>'
+            f'<w:rPr>{"".join(rpr)}</w:rPr></w:style>'
+        )
+
     styles = f'''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="{W_NS}">
   <w:docDefaults>
-    <w:rPrDefault><w:rPr>
-      <w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:eastAsia="{font}" w:cs="{font}"/>
-      <w:color w:val="000000"/><w:sz w:val="22"/><w:szCs w:val="22"/>
-    </w:rPr></w:rPrDefault>
-    <w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="360" w:lineRule="auto"/></w:pPr></w:pPrDefault>
+    <w:rPrDefault><w:rPr>{rfonts}<w:color w:val="000000"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr></w:rPrDefault>
+    <w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="360" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr></w:pPrDefault>
   </w:docDefaults>
-  <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
-    <w:name w:val="Normal"/><w:qFormat/>
-    <w:pPr><w:spacing w:after="0" w:line="360" w:lineRule="auto"/></w:pPr>
-    <w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:eastAsia="{font}" w:cs="{font}"/>
-      <w:color w:val="000000"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr>
-  </w:style>
-  <w:style w:type="paragraph" w:styleId="Title">
-    <w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>
-    <w:pPr><w:keepNext/><w:spacing w:after="240" w:line="360" w:lineRule="auto"/></w:pPr>
-    <w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:eastAsia="{font}" w:cs="{font}"/>
-      <w:b/><w:color w:val="000000"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr>
-  </w:style>
-  <w:style w:type="paragraph" w:styleId="Heading1">
-    <w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>
-    <w:pPr><w:keepNext/><w:outlineLvl w:val="0"/><w:spacing w:before="240" w:after="120" w:line="360" w:lineRule="auto"/></w:pPr>
-    <w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:eastAsia="{font}" w:cs="{font}"/>
-      <w:b/><w:color w:val="000000"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr>
-  </w:style>
-  <w:style w:type="paragraph" w:styleId="Heading2">
-    <w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>
-    <w:pPr><w:keepNext/><w:outlineLvl w:val="1"/><w:spacing w:before="180" w:after="90" w:line="360" w:lineRule="auto"/></w:pPr>
-    <w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:eastAsia="{font}" w:cs="{font}"/>
-      <w:b/><w:color w:val="000000"/><w:sz w:val="19"/><w:szCs w:val="19"/></w:rPr>
-  </w:style>
-  <w:style w:type="paragraph" w:styleId="Heading3">
-    <w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>
-    <w:pPr><w:keepNext/><w:outlineLvl w:val="2"/><w:spacing w:before="120" w:after="60" w:line="360" w:lineRule="auto"/></w:pPr>
-    <w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:eastAsia="{font}" w:cs="{font}"/>
-      <w:b/><w:color w:val="000000"/><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr>
-  </w:style>
-  <w:style w:type="paragraph" w:styleId="Footer">
-    <w:name w:val="footer"/><w:basedOn w:val="Normal"/>
-    <w:pPr><w:jc w:val="center"/></w:pPr>
-  </w:style>
+  {paragraph_style("Normal", "Normal", based_on=False, default=True)}
+  {paragraph_style("Title", "Title", size=28, alignment="center", line=360, after=240, bold=True, keep_next=True)}
+  {paragraph_style("Heading1", "heading 1", size=24, alignment="left", before=240, after=120, bold=True, outline_level=0, keep_next=True)}
+  {paragraph_style("Heading2", "heading 2", size=22, alignment="left", before=180, after=90, bold=True, outline_level=1, keep_next=True)}
+  {paragraph_style("Heading3", "heading 3", size=22, alignment="left", before=120, after=60, bold=True, italic=True, outline_level=2, keep_next=True)}
+  {paragraph_style("BodyText", "Body Text")}
+  {paragraph_style("FirstParagraph", "First Paragraph")}
+  {paragraph_style("Compact", "Compact")}
+  {paragraph_style("Caption", "Caption", size=20, line=276, alignment="both", after=120)}
+  {paragraph_style("ImageCaption", "Image Caption", size=20, line=276, alignment="both", after=120)}
+  {paragraph_style("Bibliography", "Bibliography", size=20, line=240, alignment="left", after=0)}
+  {paragraph_style("Footer", "footer", size=20, alignment="center", line=240, after=0)}
 </w:styles>'''
     return styles.encode("utf-8")
 
@@ -242,10 +267,76 @@ def _normalise_colours(root: ET.Element) -> int:
                 changed += 1
     return changed
 
+def _normalise_fonts(root: ET.Element) -> int:
+    """Remove theme-font fallbacks and pin every explicit run font to Arial."""
+    theme_attributes = {
+        _w("asciiTheme"), _w("hAnsiTheme"), _w("eastAsiaTheme"),
+        _w("cstheme"), _w("csTheme"),
+    }
+    changed = 0
+    for fonts in root.iter(_w("rFonts")):
+        for attribute in theme_attributes:
+            if attribute in fonts.attrib:
+                del fonts.attrib[attribute]
+                changed += 1
+        for attribute in (_w("ascii"), _w("hAnsi"), _w("eastAsia"), _w("cs")):
+            if fonts.get(attribute) != "Arial":
+                fonts.set(attribute, "Arial")
+                changed += 1
+    return changed
+
+
+def _set_paragraph_alignment(paragraph: ET.Element, value: str) -> bool:
+    ppr = _ensure_child(paragraph, _w("pPr"), first=True)
+    nodes = list(ppr.findall(_w("jc")))
+    changed = len(nodes) != 1 or (bool(nodes) and nodes[0].get(_w("val")) != value)
+    if nodes:
+        nodes[0].set(_w("val"), value)
+        for duplicate in nodes[1:]:
+            ppr.remove(duplicate)
+    else:
+        ET.SubElement(ppr, _w("jc"), {_w("val"): value})
+    return changed
+
+
+def _normalise_paragraph_alignments(
+    document_root: ET.Element, styles_root: ET.Element
+) -> dict[str, int]:
+    """Set title/body/caption alignment without touching headings, tables or references."""
+    centered = 0
+    justified = 0
+    for style in styles_root.iter(_w("style")):
+        if (style.get(_w("styleId")) or "").casefold() == "title":
+            centered += int(_set_paragraph_alignment(style, "center"))
+
+    body = document_root.find(_w("body"))
+    if body is None:
+        return {"titles_centered": centered, "paragraphs_justified": justified}
+    body_style_ids = {"normal", "bodytext", "firstparagraph", "compact", "caption", "imagecaption"}
+    caption_pattern = re.compile(r"^(?:Figure\s+|Fig\.|Table\s+)", re.IGNORECASE)
+    for paragraph in body.findall(_w("p")):
+        ppr = paragraph.find(_w("pPr"))
+        style_node = ppr.find(_w("pStyle")) if ppr is not None else None
+        style_id = (style_node.get(_w("val")) or "").casefold() if style_node is not None else ""
+        paragraph_text = "".join(node.text or "" for node in paragraph.iter(_w("t"))).lstrip()
+        if style_id == "title":
+            centered += int(_set_paragraph_alignment(paragraph, "center"))
+        elif (
+            style_id not in {"heading1", "heading2", "heading3", "bibliography"}
+            and (
+                style_id in body_style_ids
+                or not style_id
+                or caption_pattern.match(paragraph_text) is not None
+            )
+        ):
+            justified += int(_set_paragraph_alignment(paragraph, "both"))
+    return {"titles_centered": centered, "paragraphs_justified": justified}
+
+
 def _normalise_typography(root: ET.Element) -> dict[str, int]:
     sizes_changed = 0
     spacing_changed = 0
-    allowed_sizes = {18, 19, 22}
+    allowed_sizes = {18, 19, 20, 22, 24, 28}
     allowed_lines = {240, 276, 360}
     for size in root.iter(_w("sz")):
         value = size.get(_w("val"))
@@ -275,7 +366,11 @@ def _enforce_normal_style(styles_root: ET.Element) -> None:
     spacing = _ensure_child(ppr, _w("spacing"))
     spacing.set(_w("line"), "360")
     spacing.set(_w("lineRule"), "auto")
+    spacing.set(_w("after"), "120")
     rpr = _ensure_child(normal, _w("rPr"))
+    fonts = _ensure_child(rpr, _w("rFonts"), first=True)
+    for attribute in (_w("ascii"), _w("hAnsi"), _w("eastAsia"), _w("cs")):
+        fonts.set(attribute, "Arial")
     color = _ensure_child(rpr, _w("color"))
     color.set(_w("val"), "000000")
     size = _ensure_child(rpr, _w("sz"))
@@ -379,6 +474,8 @@ def postprocess_docx(path: str | Path) -> dict[str, Any]:
     document_typography = _normalise_typography(document_root)
     styles_typography = _normalise_typography(styles_root)
     _enforce_normal_style(styles_root)
+    fonts_locked = _normalise_fonts(document_root) + _normalise_fonts(styles_root)
+    alignment_report = _normalise_paragraph_alignments(document_root, styles_root)
 
     tables = list(document_root.iter(_w("tbl")))
     table_reports = [_format_table(table) for table in tables]
@@ -418,6 +515,8 @@ def postprocess_docx(path: str | Path) -> dict[str, Any]:
         "math_blocks_preserved_verbatim": len(protected_math),
         "document_typography": document_typography,
         "styles_typography": styles_typography,
+        "fonts_locked_to_arial": fonts_locked,
+        "alignment": alignment_report,
     }
 
 def _builtin_csl_path(journal: str) -> Path:
@@ -984,6 +1083,88 @@ def _normalise_pipe_tables(markdown_text: str) -> str:
     return result + ("\n" if markdown_text.endswith(("\n", "\r")) and result else "")
 
 
+def _remove_duplicate_figure_captions_section(markdown_text: str) -> str:
+    """Drop a trailing Figure Captions section only when its captions duplicate inline figures."""
+    lines = markdown_text.splitlines()
+    heading_pattern = re.compile(r"^ {0,3}##[ \t]+Figure Captions[ \t]*#*[ \t]*$", re.IGNORECASE)
+    heading_indexes = [index for index, line in enumerate(lines) if heading_pattern.fullmatch(line)]
+    if not heading_indexes:
+        return markdown_text
+    heading_index = heading_indexes[-1]
+    trailing_lines = lines[heading_index + 1:]
+    if any(re.match(r"^ {0,3}#{1,6}[ \t]+", line) for line in trailing_lines):
+        return markdown_text
+
+    body_text = "\n".join(lines[:heading_index])
+    if not re.search(r"!\[[^\]]*\]\s*(?:\([^)]*\)|\[[^]]*\])", body_text):
+        return markdown_text
+
+    caption_start = re.compile(
+        r"^(?:[-*+]\s+|\d+[.)]\s+)?\*{0,2}Figure\s+(\d+)\.\*{0,2}\s*(.*?)\s*$",
+        re.IGNORECASE,
+    )
+
+    def captions(text: str) -> dict[str, set[str]]:
+        found: dict[str, set[str]] = {}
+        active_number: str | None = None
+        active_parts: list[str] = []
+
+        def flush() -> None:
+            nonlocal active_number, active_parts
+            if active_number is not None:
+                caption = re.sub(r"[*_\x60]", "", " ".join(active_parts)).strip()
+                normalised = re.sub(r"\s+", " ", caption).casefold()
+                found.setdefault(active_number, set()).add(normalised)
+            active_number = None
+            active_parts = []
+
+        for line in text.splitlines():
+            stripped = line.strip()
+            if not stripped:
+                flush()
+                continue
+            match = caption_start.match(stripped)
+            if match is not None:
+                flush()
+                active_number = match.group(1)
+                active_parts = [match.group(2)]
+            elif active_number is not None:
+                active_parts.append(stripped)
+        flush()
+        return found
+
+    def section_contains_only_captions(text: str) -> bool:
+        active = False
+        found_any = False
+        for line in text.splitlines():
+            stripped = line.strip()
+            if not stripped:
+                active = False
+                continue
+            if caption_start.match(stripped):
+                active = True
+                found_any = True
+            elif not active:
+                return False
+        return found_any
+
+    inline_captions = captions(body_text)
+    listed_section = "\n".join(trailing_lines)
+    repeated_captions = captions(listed_section)
+    if not inline_captions or not repeated_captions:
+        return markdown_text
+    if set(repeated_captions) != set(inline_captions):
+        return markdown_text
+    if not section_contains_only_captions(listed_section):
+        return markdown_text
+    for figure_number, values in repeated_captions.items():
+        if not values.issubset(inline_captions.get(figure_number, set())):
+            return markdown_text
+
+    result = "\n".join(lines[:heading_index]).rstrip()
+    return result + ("\n" if markdown_text.endswith(("\n", "\r")) and result else "")
+
+
 def prepare_markdown_for_pandoc(
     markdown_text: str, *, csl_json_path: str | Path | None = None
 ) -> str:
@@ -993,7 +1174,8 @@ def prepare_markdown_for_pandoc(
     regions are protected from citation rewriting.
     """
     protected_text, protected = _protect_markdown_literals(markdown_text)
-    prepared = _remove_duplicate_front_matter_title(protected_text)
+    prepared = _remove_duplicate_figure_captions_section(protected_text)
+    prepared = _remove_duplicate_front_matter_title(prepared)
     reference_ids: list[str] = []
     if csl_json_path is not None:
         reference_ids = _load_csl_reference_ids(csl_json_path)

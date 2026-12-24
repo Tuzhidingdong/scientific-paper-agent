@@ -195,16 +195,17 @@ def audit_docx_colours(
 def audit_docx_typography(
     path: str | Path,
     *,
-    allowed_sizes: Sequence[int] = (18, 19, 22),
+    allowed_sizes: Sequence[int] = (18, 19, 20, 22, 24, 28),
     allowed_line_spacings: Sequence[int] = (240, 276, 360),
     normal_size: int | None = None,
     normal_line: int | None = None,
 ) -> dict[str, Any]:
     """Explicit run sizes and line spacings must belong to the declared profile.
 
-    Sizes are half-points (22 = 11 pt, 19 = 9.5 pt, 18 = 9 pt); line spacings are
-    twentieths of a point (360 = 1.5 lines, 276 = 1.15, 240 = single). The Normal
-    style, when requested, is checked against ``normal_size``/``normal_line``.
+    Sizes are half-points (28 = 14 pt, 24 = 12 pt, 22 = 11 pt, 20 = 10 pt,
+    19 = 9.5 pt, 18 = 9 pt); line spacings are twentieths of a point
+    (360 = 1.5 lines, 276 = 1.15, 240 = single). The Normal style, when requested,
+    is checked against ``normal_size``/``normal_line``.
     """
     root = _docx_root(path, "word/document.xml")
     sizes = sorted({int(node.get(f"{{{W}}}val")) for node in root.iter(f"{{{W}}}sz")
