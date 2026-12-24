@@ -758,9 +758,15 @@ def _normalise_pipe_tables(markdown_text: str) -> str:
                 integer_columns.add(column)
 
         rows_to_remove: set[int] = set()
-        for row_offset, cells in enumerate(parsed_rows):
+        for row_offset in range(len(parsed_rows) - 1, -1, -1):
+            cells = parsed_rows[row_offset]
             if column_count > 2 and all(not cell.strip() for cell in cells[2:]):
                 rows_to_remove.add(row_indexes[row_offset])
+            else:
+                break
+
+        for row_offset, cells in enumerate(parsed_rows):
+            if row_indexes[row_offset] in rows_to_remove:
                 continue
             for column in integer_columns:
                 cell = cells[column]
