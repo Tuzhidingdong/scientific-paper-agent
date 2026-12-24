@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -285,6 +287,35 @@ class MarkdownPrebuildNormalisationTests(unittest.TestCase):
         prepared = prepare_markdown_for_pandoc(source)
         self.assertEqual(prepared.count("::: {#refs}"), 1)
 
+    def test_missing_references_heading_is_added_for_live_citations(self):
+        with tempfile.TemporaryDirectory() as temp:
+            bibliography = self._write_bibliography(Path(temp) / "refs.csl.json", 2)
+            prepared = prepare_markdown_for_pandoc(
+                "A cited statement [@id1].\n",
+                csl_json_path=bibliography,
+            )
+            self.assertIn("## References\n\n::: {#refs}\n:::", prepared)
+            self.assertEqual(prepared.count("::: {#refs}"), 1)
+
+    def test_existing_refs_anchor_without_heading_gets_heading(self):
+        with tempfile.TemporaryDirectory() as temp:
+            bibliography = self._write_bibliography(Path(temp) / "refs.csl.json", 1)
+            prepared = prepare_markdown_for_pandoc(
+                "A cited statement [@id1].\n\n::: {#refs}\n:::\n",
+                csl_json_path=bibliography,
+            )
+            self.assertIn("## References\n\n::: {#refs}", prepared)
+            self.assertEqual(prepared.count("::: {#refs}"), 1)
+
+    def test_no_missing_references_heading_without_live_citation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            bibliography = self._write_bibliography(Path(temp) / "refs.csl.json", 1)
+            prepared = prepare_markdown_for_pandoc(
+                "Plain text only.\n",
+                csl_json_path=bibliography,
+            )
+            self.assertNotIn("## References", prepared)
+
     def test_pipe_table_integer_columns_and_empty_tail_rows(self):
         source = (
             "| Sample | Condition | Count | Ratio |\n"
@@ -345,6 +376,127 @@ class MarkdownPrebuildNormalisationTests(unittest.TestCase):
             self.assertFalse(captured["markdown_path"].exists())
             self.assertEqual(manuscript.read_bytes(), original)
             self.assertEqual(report["status"], "PASS")
+
+
+class BuiltinCslStyleTests(unittest.TestCase):
+    CSL_NS = {"c": "http://purl.org/net/xbiblio/csl"}
+
+    def _root(self, name: str):
+        source = (CSL_DIR / name).read_text(encoding="utf-8")
+        self.assertNotIn("\\t", source)
+        root = ET.fromstring(source)
+        namespace = self.CSL_NS["c"]
+        self.assertEqual(root.tag, f"{{{namespace}}}style")
+        return root
+
+    def test_bundled_styles_are_well_formed_and_use_numeric_collapse(self):
+        for style in ("nature.csl", "angew.csl", "jacs.csl"):
+            with self.subTest(style=style):
+                root = self._root(style)
+                citation = root.find("c:citation", self.CSL_NS)
+                self.assertIsNotNone(citation)
+                self.assertEqual(citation.get("collapse"), "citation-number")
+                self.assertIn(citation.get("after-collapse-delimiter"), (",", ", "))
+                self.assertIn(citation.get("cite-group-delimiter"), (",", ", "))
+                layout = citation.find("c:layout", self.CSL_NS)
+                self.assertIsNotNone(layout)
+                self.assertIn(layout.get("delimiter"), (",", ", "))
+                short_if = root.find(".//c:if[@variable='container-title-short']", self.CSL_NS)
+                self.assertIsNotNone(short_if)
+                self.assertIsNotNone(
+                    short_if.find("c:text[@variable='container-title-short']", self.CSL_NS)
+                )
+                fallback = short_if.find("c:else/c:text[@variable='container-title']", self.CSL_NS)
+                self.assertIsNotNone(fallback)
+                self.assertEqual(fallback.get("form"), "short")
+                locale = root.find(
+                    "c:locale[@xml:lang='en']",
+                    {**self.CSL_NS, "xml": "http://www.w3.org/XML/1998/namespace"},
+                )
+                self.assertIsNotNone(locale)
+                range_term = locale.find(
+                    "c:terms/c:term[@name='citation-range-delimiter']", self.CSL_NS
+                )
+                self.assertIsNotNone(range_term)
+                self.assertEqual(range_term.text, "–")
+                source_style = Path(__file__).resolve().parents[1] / "src" / "smaf" / "csl" / style
+                self.assertEqual(source_style.read_bytes(), (CSL_DIR / style).read_bytes())
+
+    def test_nature_volume_and_author_truncation_match_official_style(self):
+        root = self._root("nature.csl")
+        bibliography = root.find("c:bibliography", self.CSL_NS)
+        self.assertEqual(bibliography.get("et-al-min"), "6")
+        self.assertEqual(bibliography.get("et-al-use-first"), "1")
+        volume = root.find(
+            "c:macro[@name='volume']/c:choose/c:if/c:text[@variable='volume']", self.CSL_NS
+        )
+        self.assertIsNotNone(volume)
+        self.assertEqual(volume.get("font-weight"), "bold")
+
+    def test_anew_and_jacs_keep_page_range_and_typography_rules(self):
+        angew = self._root("angew.csl")
+        jacs = self._root("jacs.csl")
+        self.assertEqual(angew.get("page-range-format"), "expanded")
+        self.assertEqual(jacs.get("page-range-format"), "expanded")
+        angew_journal = angew.find("c:macro[@name='container-title']", self.CSL_NS)
+        self.assertIsNotNone(
+            angew_journal.find(".//c:text[@variable='container-title-short']", self.CSL_NS)
+        )
+        jacs_journal = jacs.find("c:macro[@name='journal-title']", self.CSL_NS)
+        self.assertIsNotNone(
+            jacs_journal.find(".//c:text[@variable='container-title-short']", self.CSL_NS)
+        )
+        issued = jacs.find(".//c:text[@macro='issued'][@font-weight='bold']", self.CSL_NS)
+        volume = jacs.find(".//c:text[@variable='volume'][@font-style='italic']", self.CSL_NS)
+        self.assertIsNotNone(issued)
+        self.assertIsNotNone(volume)
+
+    @unittest.skipUnless(shutil.which("pandoc"), "Pandoc is not installed in this environment")
+    def test_pandoc_citeproc_collapses_ranges_and_separates_nonconsecutive_numbers(self):
+        references = [
+            {
+                "id": f"r{index}",
+                "type": "article-journal",
+                "author": [{"family": "Example", "given": "A."}],
+                "title": f"Synthetic source {index}",
+                "container-title": "Journal of Synthetic Tests",
+                "container-title-short": "J. Synth. Tests",
+                "issued": {"date-parts": [[2024]]},
+                "volume": "12",
+                "page": f"{index * 10}-{index * 10 + 4}",
+            }
+            for index in range(1, 6)
+        ]
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            bibliography = root / "refs.json"
+            markdown = root / "paper.md"
+            bibliography.write_text(json.dumps(references), encoding="utf-8")
+            markdown.write_text(
+                "First [@r1]. Consecutive [@r2; @r3; @r4; @r5]. "
+                "Nonconsecutive [@r1; @r3].\n",
+                encoding="utf-8",
+            )
+            superscript = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
+            for style in ("nature.csl", "angew.csl", "jacs.csl"):
+                with self.subTest(style=style):
+                    completed = subprocess.run(
+                        [
+                            shutil.which("pandoc"),
+                            "--from=markdown",
+                            "--to=plain",
+                            "--citeproc",
+                            f"--csl={CSL_DIR / style}",
+                            f"--bibliography={bibliography}",
+                            str(markdown),
+                        ],
+                        check=True,
+                        capture_output=True,
+                        text=True,
+                    )
+                    rendered = completed.stdout.translate(superscript)
+                    self.assertIn("2–5", rendered)
+                    self.assertRegex(rendered, r"1,\s*3")
 
 
 class PandocBuildTests(unittest.TestCase):

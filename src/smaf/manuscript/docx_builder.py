@@ -673,7 +673,106 @@ def _merge_adjacent_pandoc_citations(markdown_text: str) -> str:
     return _ADJACENT_CITATION_RE.sub(replace, markdown_text)
 
 
-def _anchor_references_and_remove_empty_tail_headings(markdown_text: str) -> str:
+def _anchor_references_and_remove_empty_tail_headings(
+    markdown_text: str, *, add_missing_heading: bool = False
+) -> str:
+    """Place Pandoc's bibliography div under a References heading.
+
+    When a non-empty canonical bibliography and live citations are supplied,
+    create the heading and anchor if the source omitted them.
+    """
+    lines = markdown_text.splitlines()
+    reference_index = next(
+        (
+            index for index, line in enumerate(lines)
+            if re.fullmatch(
+                r" {0,3}(#{1,2})[ \t]+References[ \t]*#*[ \t]*",
+                line,
+                re.IGNORECASE,
+            )
+        ),
+        None,
+    )
+
+    if reference_index is not None:
+        heading = re.fullmatch(
+            r" {0,3}(#{1,2})[ \t]+References[ \t]*#*[ \t]*",
+            lines[reference_index],
+            re.IGNORECASE,
+        )
+        assert heading is not None
+        level = len(heading.group(1))
+        section_end = len(lines)
+        for candidate in range(reference_index + 1, len(lines)):
+            next_heading = re.match(r"^ {0,3}(#{1,6})[ \t]+", lines[candidate])
+            if next_heading is not None and len(next_heading.group(1)) <= level:
+                section_end = candidate
+                break
+        has_anchor = any(
+            re.fullmatch(r" {0,3}:::\s*\{#refs\}\s*", lines[candidate])
+            for candidate in range(reference_index + 1, section_end)
+        )
+        if not has_anchor:
+            first_content = reference_index + 1
+            while first_content < section_end and not lines[first_content].strip():
+                first_content += 1
+            if (
+                first_content < section_end
+                and re.match(
+                    r"^\s*\[AUTHOR INPUT REQUIRED:\s*bibliography\b.*\]\s*$",
+                    lines[first_content],
+                    re.IGNORECASE,
+                )
+            ):
+                first_content += 1
+                while first_content < section_end and not lines[first_content].strip():
+                    first_content += 1
+            lines[reference_index + 1:first_content] = ["", "::: {#refs}", ":::", ""]
+    elif add_missing_heading:
+        anchor_index = next(
+            (
+                index for index, line in enumerate(lines)
+                if re.fullmatch(r" {0,3}:::\s*\{#refs\}\s*", line)
+            ),
+            None,
+        )
+        if anchor_index is not None:
+            lines[anchor_index:anchor_index] = ["## References", ""]
+        else:
+            while lines and not lines[-1].strip():
+                lines.pop()
+            while lines and re.fullmatch(
+                r" {0,3}#{1,6}[ \t]+.*?[ \t]*#*[ \t]*", lines[-1]
+            ):
+                lines.pop()
+                while lines and not lines[-1].strip():
+                    lines.pop()
+            if lines:
+                lines.extend(["", "## References", "", "::: {#refs}", ":::"])
+            else:
+                lines = ["## References", "", "::: {#refs}", ":::"]
+
+    while lines and not lines[-1].strip():
+        lines.pop()
+    while lines and re.fullmatch(
+        r" {0,3}#{1,6}[ \t]+.*?[ \t]*#*[ \t]*", lines[-1]
+    ):
+        lines.pop()
+        while lines and not lines[-1].strip():
+            lines.pop()
+
+    result = "\n".join(lines)
+    return result + ("\n" if markdown_text.endswith(("\n", "\r")) and result else "")
+
+
+def _contains_pandoc_citation(markdown_text: str) -> bool:
+    """Return true for a Pandoc citation token outside protected Markdown regions."""
+    return re.search(
+        r"(?<![A-Za-z0-9_])(?:-?@)[A-Za-z0-9_][A-Za-z0-9_.:/#-]*",
+        markdown_text,
+    ) is not None
+
+def _split_pipe_table_row(line: str) -> list[str] | None:
     lines = markdown_text.splitlines()
     for index, line in enumerate(lines):
         heading = re.fullmatch(
@@ -826,12 +925,16 @@ def prepare_markdown_for_pandoc(
     """
     protected_text, protected = _protect_markdown_literals(markdown_text)
     prepared = _remove_duplicate_front_matter_title(protected_text)
+    reference_ids: list[str] = []
     if csl_json_path is not None:
         reference_ids = _load_csl_reference_ids(csl_json_path)
         prepared = _convert_mixed_numeric_citation_chains(prepared, reference_ids)
         prepared = _convert_numeric_citations(prepared, reference_ids)
     prepared = _merge_adjacent_pandoc_citations(prepared)
-    prepared = _anchor_references_and_remove_empty_tail_headings(prepared)
+    prepared = _anchor_references_and_remove_empty_tail_headings(
+        prepared,
+        add_missing_heading=bool(reference_ids) and _contains_pandoc_citation(prepared),
+    )
     prepared = _normalise_pipe_tables(prepared)
     return _restore_markdown_literals(prepared, protected)
 
