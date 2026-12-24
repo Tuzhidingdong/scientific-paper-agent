@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<style xmlns="http://purl.org/net/xbiblio/csl" version="1.0.2" class="in-text" default-locale="en-US">
+<style xmlns="http://purl.org/net/xbiblio/csl" version="1.0" class="in-text" default-locale="en-US" page-range-format="expanded">
   <info>
     <title>Angewandte Chemie — SMAF minimal numeric</title>
-    <id>http://www.zotero.org/styles/ angewandte-chemie-international-edition</id>
+    <id>http://www.zotero.org/styles/angewandte-chemie-international-edition</id>
     <link href="http://www.zotero.org/styles/angewandte-chemie-international-edition" rel="self"/>
     <updated>2026-12-24T00:00:00+00:00</updated>
   </info>
