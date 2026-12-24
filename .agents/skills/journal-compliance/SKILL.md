@@ -35,6 +35,15 @@ suggestions/exclusions, checklists and permissions; funding, conflicts, contribu
 consent, acknowledgements and other required declarations (excluding AI); file inventory, names, formats, size
 limits and metadata consistency; rendering, file integrity, fonts, symbols, links and cross-references.
 
+## Journal profile, SI and contract checks
+- Clean SI tables with standard-library `smaf.table_sanitizer.sanitize_table`; provide display labels, expose no raw underscore identifiers, enforce
+six-place rounding, logical portrait/landscape splitting and exact hash-truncation/footnote agreement.
+- Normalize DOI records before counting; recognize matching Wiley ange./anie. suffix aliases, use formal print year with `year_source`, block
+`PREPRINT_CONFIRMATION_REQUIRED`, and support `angew`/`jacs` styles.
+- Run `smaf-journal-profile-audit` for word limits, TOC artwork metadata, keyword order, SI pagination and single-author voice. Run read-only
+`smaf-contract-audit`: preflight, caption panels, entity colours, atom-colour legend ownership, coordinate system, displayed values and SI counts
+must match; derive SI ranges from counts, never hard-code endpoints.
+
 ## Explicit AI exclusion
   - Do not ask which AI tools/features were used or infer whether text, analysis, code, plots or figures constitute
   AI use.

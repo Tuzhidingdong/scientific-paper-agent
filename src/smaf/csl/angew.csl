@@ -48,7 +48,7 @@ This style has many limits due to csl constraints, most notably the inability to
         <text variable="container-title-short" font-style="italic"/>
       </if>
       <else>
-        <text variable="container-title" form="short" font-style="italic"/>
+        <text variable="container-title" font-style="italic"/>
       </else>
     </choose>
   </macro>
@@ -62,7 +62,7 @@ This style has many limits due to csl constraints, most notably the inability to
     <choose>
       <if variable="issued">
         <date variable="issued">
-          <date-part name="year"/>
+          <date-part name="year" font-weight="bold"/>
         </date>
       </if>
       <else>
@@ -122,7 +122,7 @@ This style has many limits due to csl constraints, most notably the inability to
   </citation>
   <bibliography et-al-min="7" et-al-use-first="3" second-field-align="flush" entry-spacing="0">
     <layout suffix=".">
-      <text variable="citation-number" suffix="."/>
+      <text variable="citation-number" prefix="[" suffix="] "/>
       <group>
         <text macro="author"/>
         <text macro="title" prefix=", "/>
@@ -137,7 +137,7 @@ This style has many limits due to csl constraints, most notably the inability to
             <group delimiter=", " prefix=" ">
               <group delimiter=" ">
                 <text term="in"/>
-                <text variable="container-title" form="short" text-case="title" font-style="italic"/>
+                <text macro="container-title" text-case="title"/>
                 <text macro="editor" prefix="(" suffix=")"/>
               </group>
               <text macro="publisher"/>
@@ -180,7 +180,7 @@ This style has many limits due to csl constraints, most notably the inability to
           <else>
             <group delimiter=" " prefix=" ">
               <text macro="container-title"/>
-              <text variable="volume"/>
+              <text variable="volume" font-style="italic"/>
               <group delimiter=": ">
                 <text macro="year-date" prefix="(" suffix=")"/>
                 <text variable="page" form="short"/>

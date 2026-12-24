@@ -621,20 +621,27 @@ class CslStyleTests(unittest.TestCase):
                 citation = root.find("{http://purl.org/net/xbiblio/csl}citation")
                 self.assertEqual(citation.attrib["collapse"], "citation-number")
                 layout = citation.find("{http://purl.org/net/xbiblio/csl}layout")
-                self.assertEqual(layout.attrib["vertical-align"], "sup")
+                expected_alignment = "baseline" if name == "angew" else "sup"
+                self.assertEqual(layout.attrib["vertical-align"], expected_alignment)
 
     def test_angew_has_upright_bracketed_number_and_journal_year_volume_emphasis(self):
         root = ET.parse(CSL_DIR / "angew.csl").getroot()
         namespace = "{http://purl.org/net/xbiblio/csl}"
+        citation_layout = root.find(f".//{namespace}citation/{namespace}layout")
+        self.assertEqual(citation_layout.get("vertical-align"), "baseline")
+        self.assertEqual(citation_layout.get("prefix"), "[")
+        self.assertEqual(citation_layout.get("suffix"), "]")
         number = root.find(f".//{namespace}bibliography/{namespace}layout/{namespace}text")
         self.assertEqual(number.attrib["prefix"], "[")
         self.assertEqual(number.attrib["suffix"], "] ")
         self.assertIsNone(number.get("font-style"))
-        texts = list(root.findall(f".//{namespace}bibliography/{namespace}layout/{namespace}text"))
-        journal = next(item for item in texts if item.get("variable") == "container-title")
-        volume = next(item for item in texts if item.get("variable") == "volume")
+        journal_macro = root.find(f".//{namespace}macro[@name='container-title']")
+        journal = journal_macro.find(f".//{namespace}text[@variable='container-title-short']")
+        volume = root.find(f".//{namespace}bibliography/{namespace}layout//{namespace}text[@variable='volume']")
+        year = root.find(f".//{namespace}macro[@name='year-date']//{namespace}date-part[@name='year']")
         self.assertEqual(journal.get("font-style"), "italic")
         self.assertEqual(volume.get("font-style"), "italic")
+        self.assertEqual(year.get("font-weight"), "bold")
         self.assertIn("–", "".join(node.text or "" for node in root.iter()))
 
 class OptionalPandocSmokeTest(unittest.TestCase):
