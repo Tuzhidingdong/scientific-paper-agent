@@ -433,6 +433,376 @@ def _builtin_csl_path(journal: str) -> Path:
             return candidate
     raise FileNotFoundError(f"Built-in CSL style is missing: {name}.csl")
 
+
+
+def _protect_inline_markdown_literals(
+    line: str, protected: list[str]
+) -> str:
+    """Mask inline code and math so citation rewrites cannot touch their contents."""
+    patterns = (
+        re.compile(r"(?P<ticks>\x60+).*?(?P=ticks)"),
+        re.compile(
+            r"(?<!\\)(?P<dollar>" + re.escape("$") + r"{1,2})(?!\$).*?"
+            r"(?<!\\)(?P=dollar)(?!\$)"
+        ),
+        re.compile(r"\\\([^\n]*?\\\)|\\\[.*?\\\]"),
+    )
+
+    def mask(match: re.Match[str]) -> str:
+        token = f"\x00SMAF-PROTECTED-{len(protected)}\x00"
+        protected.append(match.group(0))
+        return token
+
+    for pattern in patterns:
+        line = pattern.sub(mask, line)
+    return line
+
+
+def _protect_markdown_literals(markdown_text: str) -> tuple[str, list[str]]:
+    """Mask fenced/indented code and display math while preserving line boundaries."""
+    protected: list[str] = []
+    output: list[str] = []
+    fence_char: str | None = None
+    fence_size = 0
+    math_close: str | None = None
+
+    for raw_line in markdown_text.splitlines(keepends=True):
+        if raw_line.endswith("\r\n"):
+            line, ending = raw_line[:-2], "\r\n"
+        elif raw_line.endswith("\n") or raw_line.endswith("\r"):
+            line, ending = raw_line[:-1], raw_line[-1:]
+        else:
+            line, ending = raw_line, ""
+
+        fence_match = re.match(r" {0,3}(\x60{3,}|~{3,})", line)
+        if fence_char is not None:
+            token = f"\x00SMAF-PROTECTED-{len(protected)}\x00"
+            protected.append(line)
+            output.append(token + ending)
+            if re.match(
+                rf" {{0,3}}{re.escape(fence_char)}{{{fence_size},}}[ \t]*$",
+                line,
+            ):
+                fence_char = None
+                fence_size = 0
+            continue
+        if fence_match is not None:
+            marker = fence_match.group(1)
+            fence_char, fence_size = marker[0], len(marker)
+            token = f"\x00SMAF-PROTECTED-{len(protected)}\x00"
+            protected.append(line)
+            output.append(token + ending)
+            continue
+
+        if math_close is not None:
+            token = f"\x00SMAF-PROTECTED-{len(protected)}\x00"
+            protected.append(line)
+            output.append(token + ending)
+            if math_close in line:
+                math_close = None
+            continue
+
+        math_open = re.match(r" {0,3}(\$\$|\\\[)", line)
+        if math_open is not None:
+            opener = math_open.group(1)
+            closer = "$" if opener == "$" else r"\]"
+            if closer not in line[len(opener):]:
+                math_close = closer
+            token = f"\x00SMAF-PROTECTED-{len(protected)}\x00"
+            protected.append(line)
+            output.append(token + ending)
+            continue
+
+        if line.startswith("    ") or line.startswith("\t"):
+            token = f"\x00SMAF-PROTECTED-{len(protected)}\x00"
+            protected.append(line)
+            output.append(token + ending)
+            continue
+
+        output.append(_protect_inline_markdown_literals(line, protected) + ending)
+
+    return "".join(output), protected
+
+
+def _restore_markdown_literals(markdown_text: str, protected: list[str]) -> str:
+    for index, original in enumerate(protected):
+        token = f"\x00SMAF-PROTECTED-{index}\x00"
+        markdown_text = markdown_text.replace(token, original)
+    return markdown_text
+
+
+def _normalise_title_value(value: str) -> str:
+    return " ".join(value.split()).casefold()
+
+
+def _remove_duplicate_front_matter_title(markdown_text: str) -> str:
+    """Remove a first-body H1 only when it duplicates a YAML title value."""
+    lines = markdown_text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return markdown_text
+
+    closing = next(
+        (index for index in range(1, len(lines))
+         if lines[index].strip() in {"---", "..."}),
+        None,
+    )
+    if closing is None:
+        return markdown_text
+
+    title_value: str | None = None
+    for line in lines[1:closing]:
+        match = re.match(r"^\s*title\s*:\s*(.*?)\s*$", line, re.IGNORECASE)
+        if match is None:
+            continue
+        title_value = match.group(1).strip()
+        if len(title_value) >= 2 and title_value[0] == title_value[-1] == '"':
+            try:
+                title_value = str(json.loads(title_value))
+            except (json.JSONDecodeError, TypeError):
+                title_value = title_value[1:-1]
+        elif len(title_value) >= 2 and title_value[0] == title_value[-1] == "'":
+            title_value = title_value[1:-1].replace("''", "'")
+        else:
+            title_value = re.split(r"\s+#", title_value, maxsplit=1)[0].strip()
+        break
+
+    if not title_value:
+        return markdown_text
+
+    first_body = next(
+        (index for index in range(closing + 1, len(lines)) if lines[index].strip()),
+        None,
+    )
+    if first_body is None:
+        return markdown_text
+
+    heading = re.fullmatch(r" {0,3}#\s+(.+?)\s*#*\s*", lines[first_body])
+    if heading is None:
+        return markdown_text
+    heading_title = heading.group(1).strip()
+    if _normalise_title_value(heading_title) != _normalise_title_value(title_value):
+        return markdown_text
+
+    del lines[first_body]
+    result = "\n".join(lines)
+    return result + ("\n" if markdown_text.endswith(("\n", "\r")) else "")
+
+
+def _load_csl_reference_ids(csl_json_path: str | Path) -> list[str]:
+    """Read bibliography IDs in their serialized order."""
+    data = json.loads(Path(csl_json_path).read_text(encoding="utf-8"))
+    if isinstance(data, dict):
+        data = data.get("references")
+    if not isinstance(data, list):
+        raise ValueError("CSL-JSON must contain an ordered list of reference objects")
+    identifiers: list[str] = []
+    for reference in data:
+        if not isinstance(reference, dict) or reference.get("id") is None:
+            raise ValueError("Each CSL-JSON reference must contain an id")
+        identifiers.append(str(reference["id"]))
+    return identifiers
+
+
+_NUMERIC_CITATION_RE = re.compile(
+    r"\[\s*(\d+(?:\s*(?:[,;]\s*\d+|[-–—]\s*\d+))*)\s*\]"
+)
+
+
+def _numeric_citation_indices(value: str) -> list[int] | None:
+    indices: list[int] = []
+    for part in re.split(r"\s*[,;]\s*", value.strip()):
+        range_match = re.fullmatch(r"(\d+)\s*[-–—]\s*(\d+)", part)
+        if range_match is not None:
+            start, end = map(int, range_match.groups())
+            if end < start or end - start > 1000:
+                return None
+            indices.extend(range(start, end + 1))
+            continue
+        if not part.isdigit():
+            return None
+        indices.append(int(part))
+    return indices or None
+
+
+def _convert_numeric_citations(markdown_text: str, reference_ids: list[str]) -> str:
+    def replace(match: re.Match[str]) -> str:
+        indices = _numeric_citation_indices(match.group(1))
+        if indices is None or any(index < 1 or index > len(reference_ids) for index in indices):
+            return match.group(0)
+        return "[" + "; ".join(f"@{reference_ids[index - 1]}" for index in indices) + "]"
+
+    return _NUMERIC_CITATION_RE.sub(replace, markdown_text)
+
+
+_ADJACENT_CITATION_RE = re.compile(
+    r"\[\s*@[^]\r\n]+\](?:[ \t]*\[\s*@[^]\r\n]+\])+"
+)
+
+
+def _merge_adjacent_pandoc_citations(markdown_text: str) -> str:
+    def replace(match: re.Match[str]) -> str:
+        citations = re.findall(r"\[\s*(@[^]\r\n]+)\]", match.group(0))
+        return "[" + "; ".join(citation.strip() for citation in citations) + "]"
+
+    return _ADJACENT_CITATION_RE.sub(replace, markdown_text)
+
+
+def _anchor_references_and_remove_empty_tail_headings(markdown_text: str) -> str:
+    lines = markdown_text.splitlines()
+    for index, line in enumerate(lines):
+        heading = re.fullmatch(
+            r" {0,3}(#{1,2})[ \t]+References[ \t]*#*[ \t]*",
+            line,
+            re.IGNORECASE,
+        )
+        if heading is None:
+            continue
+        level = len(heading.group(1))
+        section_end = len(lines)
+        for candidate in range(index + 1, len(lines)):
+            next_heading = re.match(r"^ {0,3}(#{1,6})[ \t]+", lines[candidate])
+            if next_heading is not None and len(next_heading.group(1)) <= level:
+                section_end = candidate
+                break
+        has_anchor = any(
+            re.fullmatch(r" {0,3}:::\s*\{#refs\}\s*", lines[candidate])
+            for candidate in range(index + 1, section_end)
+        )
+        if has_anchor:
+            break
+
+        first_content = index + 1
+        while first_content < section_end and not lines[first_content].strip():
+            first_content += 1
+        if (
+            first_content < section_end
+            and re.match(
+                r"^\s*\[AUTHOR INPUT REQUIRED:\s*bibliography\b.*\]\s*$",
+                lines[first_content],
+                re.IGNORECASE,
+            )
+        ):
+            first_content += 1
+            while first_content < section_end and not lines[first_content].strip():
+                first_content += 1
+
+        lines[index + 1:first_content] = ["", "::: {#refs}", ":::", ""]
+        break
+
+    while lines and not lines[-1].strip():
+        lines.pop()
+    while lines and re.fullmatch(r" {0,3}#{1,6}[ \t]+.*?[ \t]*#*[ \t]*", lines[-1]):
+        lines.pop()
+        while lines and not lines[-1].strip():
+            lines.pop()
+
+    result = "\n".join(lines)
+    return result + ("\n" if markdown_text.endswith(("\n", "\r")) and result else "")
+
+
+def _split_pipe_table_row(line: str) -> list[str] | None:
+    stripped = line.strip()
+    if "|" not in stripped:
+        return None
+    if stripped.startswith("|"):
+        stripped = stripped[1:]
+    if stripped.endswith("|"):
+        stripped = stripped[:-1]
+    cells = re.split(r"(?<!\\)\|", stripped)
+    return cells if len(cells) > 1 else None
+
+
+def _is_pipe_table_separator(cells: list[str]) -> bool:
+    return bool(cells) and all(
+        re.fullmatch(r"\s*:?-{3,}:?\s*", cell) is not None for cell in cells
+    )
+
+
+def _normalise_pipe_tables(markdown_text: str) -> str:
+    lines = markdown_text.splitlines()
+    index = 0
+    while index + 1 < len(lines):
+        header_cells = _split_pipe_table_row(lines[index])
+        separator_cells = _split_pipe_table_row(lines[index + 1])
+        if (
+            header_cells is None
+            or separator_cells is None
+            or len(header_cells) != len(separator_cells)
+            or not _is_pipe_table_separator(separator_cells)
+        ):
+            index += 1
+            continue
+
+        column_count = len(header_cells)
+        row_indexes: list[int] = []
+        parsed_rows: list[list[str]] = []
+        cursor = index + 2
+        while cursor < len(lines):
+            cells = _split_pipe_table_row(lines[cursor])
+            if cells is None or len(cells) != column_count:
+                break
+            row_indexes.append(cursor)
+            parsed_rows.append(cells)
+            cursor += 1
+
+        integer_columns: set[int] = set()
+        integer_cell = re.compile(r"[+-]?\d+(?:\.0+)?")
+        decimal_integer_cell = re.compile(r"[+-]?\d+\.0+")
+        for column in range(column_count):
+            values = [row[column].strip() for row in parsed_rows if row[column].strip()]
+            if (
+                values
+                and any(decimal_integer_cell.fullmatch(value) for value in values)
+                and all(integer_cell.fullmatch(value) for value in values)
+            ):
+                integer_columns.add(column)
+
+        rows_to_remove: set[int] = set()
+        for row_offset, cells in enumerate(parsed_rows):
+            if column_count > 2 and all(not cell.strip() for cell in cells[2:]):
+                rows_to_remove.add(row_indexes[row_offset])
+                continue
+            for column in integer_columns:
+                cell = cells[column]
+                match = re.fullmatch(r"(\s*)[+-]?\d+\.0+(\s*)", cell)
+                if match is not None:
+                    number = re.search(r"[+-]?\d+", cell)
+                    if number is not None:
+                        cells[column] = match.group(1) + number.group(0) + match.group(2)
+
+        for row_offset, row_index in enumerate(row_indexes):
+            if row_index not in rows_to_remove:
+                original = lines[row_index]
+                leading = "|" if original.lstrip().startswith("|") else ""
+                trailing = "|" if original.rstrip().endswith("|") else ""
+                lines[row_index] = leading + "|".join(parsed_rows[row_offset]) + trailing
+        for row_index in sorted(rows_to_remove, reverse=True):
+            del lines[row_index]
+        index = cursor - len(rows_to_remove)
+
+    result = "\n".join(lines)
+    return result + ("\n" if markdown_text.endswith(("\n", "\r")) and result else "")
+
+
+def prepare_markdown_for_pandoc(
+    markdown_text: str, *, csl_json_path: str | Path | None = None
+) -> str:
+    """Apply deterministic, transparent Markdown normalisation before Pandoc.
+
+    The source string and source Markdown file are never modified. Code and math
+    regions are protected from citation rewriting.
+    """
+    protected_text, protected = _protect_markdown_literals(markdown_text)
+    prepared = _remove_duplicate_front_matter_title(protected_text)
+    if csl_json_path is not None:
+        reference_ids = _load_csl_reference_ids(csl_json_path)
+        prepared = _convert_numeric_citations(prepared, reference_ids)
+    prepared = _merge_adjacent_pandoc_citations(prepared)
+    prepared = _anchor_references_and_remove_empty_tail_headings(prepared)
+    prepared = _normalise_pipe_tables(prepared)
+    return _restore_markdown_literals(prepared, protected)
+
+
 def build_docx(
     manuscript_path: str | Path,
     output_path: str | Path,
@@ -467,33 +837,50 @@ def build_docx(
 
     pandoc = find_pandoc()
     output.parent.mkdir(parents=True, exist_ok=True)
-    temporary_reference: tempfile.TemporaryDirectory[str] | None = None
-    if reference_doc is None:
-        temporary_reference = tempfile.TemporaryDirectory(prefix="smaf-reference-")
-        reference = build_reference_docx(Path(temporary_reference.name) / "reference.docx")
-    else:
-        reference = Path(reference_doc)
+    command: list[str]
+    with tempfile.TemporaryDirectory(
+        prefix="smaf-markdown-", dir=str(manuscript.parent)
+    ) as markdown_temp_dir:
+        prepared_markdown = Path(markdown_temp_dir) / manuscript.name
+        prepared_markdown.write_text(
+            prepare_markdown_for_pandoc(
+                manuscript.read_text(encoding="utf-8"),
+                csl_json_path=csl_json_path,
+            ),
+            encoding="utf-8",
+        )
 
-    command = [
-        pandoc,
-        "--from=markdown+yaml_metadata_block+tex_math_dollars+pipe_tables",
-        "--to=docx",
-        f"--reference-doc={reference}",
-        f"--output={output}",
-        str(manuscript),
-    ]
-    if csl_json_path is not None or csl_path is not None:
-        command.append("--citeproc")
-        if csl_json_path is not None:
-            command.append(f"--bibliography={Path(csl_json_path)}")
-        if custom_csl is not None:
-            command.append(f"--csl={custom_csl}")
+        temporary_reference: tempfile.TemporaryDirectory[str] | None = None
+        try:
+            if reference_doc is None:
+                temporary_reference = tempfile.TemporaryDirectory(prefix="smaf-reference-")
+                reference = build_reference_docx(
+                    Path(temporary_reference.name) / "reference.docx"
+                )
+            else:
+                reference = Path(reference_doc)
 
-    try:
-        completed = subprocess.run(command, check=True, capture_output=True, text=True)
-    finally:
-        if temporary_reference is not None:
-            temporary_reference.cleanup()
+            command = [
+                pandoc,
+                "--from=markdown+yaml_metadata_block+tex_math_dollars+pipe_tables",
+                "--to=docx",
+                f"--reference-doc={reference}",
+                f"--output={output}",
+                str(prepared_markdown),
+            ]
+            if csl_json_path is not None or csl_path is not None:
+                command.append("--citeproc")
+                if csl_json_path is not None:
+                    command.append(f"--bibliography={Path(csl_json_path)}")
+                if custom_csl is not None:
+                    command.append(f"--csl={custom_csl}")
+
+            completed = subprocess.run(
+                command, check=True, capture_output=True, text=True
+            )
+        finally:
+            if temporary_reference is not None:
+                temporary_reference.cleanup()
 
     postprocess_report = postprocess_docx(output)
     report: dict[str, Any] = {
