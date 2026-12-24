@@ -235,16 +235,19 @@ class MarkdownPrebuildNormalisationTests(unittest.TestCase):
             self.assertIn("[@c; @d]", prepared)
             self.assertIn("[@id2; @id3; @id4]", prepared)
             self.assertIn("[@id2; @id3; @id4; @id5]", prepared)
-            self.assertIn("[@id2; @id3; @id4; @id5]", prepared)
+            self.assertIn(
+                "mixed [@id2; @id3; @id4; @id5] and [@id6; @id7; @id8]",
+                prepared,
+            )
             self.assertIn("[@id6; @id7; @id8]", prepared)
             self.assertIn("[@id2; @id3]", prepared)
             self.assertIn(f"{tick}[6]{tick}", prepared)
             self.assertIn("$[7]$", prepared)
             display_math = (
                 "Before display math.\n"
-                "$\n"
+                "\\u0024\\u0024\n"
                 "[9] + x = y\n"
-                "$\n"
+                "\\u0024\\u0024\n"
                 "After display math [1].\n"
             )
             display_prepared = prepare_markdown_for_pandoc(
