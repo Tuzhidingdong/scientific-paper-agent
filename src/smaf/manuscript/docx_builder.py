@@ -1246,6 +1246,12 @@ def _remove_duplicate_figure_captions_section(markdown_text: str) -> str:
         "ρ": "rho", "σ": "sigma", "ς": "sigma", "τ": "tau",
         "υ": "upsilon", "φ": "phi", "χ": "chi", "ψ": "psi",
         "ω": "omega",
+        "Α": "alpha", "Β": "beta", "Γ": "gamma", "Δ": "delta",
+        "Ε": "epsilon", "Ζ": "zeta", "Η": "eta", "Θ": "theta",
+        "Ι": "iota", "Κ": "kappa", "Λ": "lambda", "Μ": "mu",
+        "Ν": "nu", "Ξ": "xi", "Ο": "omicron", "Π": "pi",
+        "Ρ": "rho", "Σ": "sigma", "Τ": "tau", "Υ": "upsilon",
+        "Φ": "phi", "Χ": "chi", "Ψ": "psi", "Ω": "omega",
     }
     symbol_translation = str.maketrans({**greek_names, "−": "-"})
 
