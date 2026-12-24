@@ -251,7 +251,7 @@ def save_canonical_registry(records: Iterable[dict[str, Any]], path: str | Path)
     material = {
         "schema_version": "1.0",
         "generated_at": datetime.now(timezone.utc).isoformat(),
-        "records": list(records),
+        "records": [_clean_record_for_render(record) for record in records],
     }
     target.write_text(json.dumps(material, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return target
