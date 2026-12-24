@@ -272,13 +272,15 @@ class MarkdownPrebuildNormalisationTests(unittest.TestCase):
             "| Sample | Condition | Count | Ratio |\n"
             "| --- | --- | ---: | ---: |\n"
             "| A | fresh | 903636.0 | 2.5 |\n"
+            "| C | internal blank |  |  |\n"
             "| B | aged | 10.0 | 3.0 |\n"
-            "| C | blank |  |  |\n"
+            "| D | trailing blank |  |  |\n"
         )
         prepared = prepare_markdown_for_pandoc(source)
         self.assertIn("| A | fresh | 903636 | 2.5 |", prepared)
         self.assertIn("| B | aged | 10 | 3.0 |", prepared)
-        self.assertNotIn("| C | blank |", prepared)
+        self.assertIn("| C | internal blank |", prepared)
+        self.assertNotIn("| D | trailing blank |", prepared)
 
     def test_build_uses_temporary_normalised_markdown_and_preserves_source_bytes(self):
         with tempfile.TemporaryDirectory() as temp:
