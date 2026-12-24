@@ -150,7 +150,7 @@ class Wave8CanonicalReferenceTests(unittest.TestCase):
 
     def test_missing_authors_fails_without_editor_or_organization(self):
         report = verify_reference(
-            {"doi": DOI, "title": "A Clean Metadata Record"},
+            {"doi": DOI, "title": "A & B Study"},
             client=SyntheticLiteratureClient(),
         )
         self.assertEqual(report["status"], "FAIL")
