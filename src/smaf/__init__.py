@@ -42,6 +42,7 @@ from .table_sanitizer import sanitize_table, round_numeric
 from .journal_profile_gate import author_voice_gate, journal_profile_audit, manuscript_depth_gate
 from .contract_audit import audit_figure_table_contract, inject_dynamic_si_counts
 from .delivery_gate import run_delivery_gate, validate_ref_verify_report, governance_mode_gate
+from .manuscript.docx_builder import build_docx, find_pandoc, postprocess_docx
 
 __version__ = "0.1.0"
 
@@ -89,4 +90,7 @@ __all__ = [
     "DEFAULT_METHODS_KEYWORDS",
     "html_markup_leak_gate",
     "docx_heading_structure_gate",
+    "build_docx",
+    "postprocess_docx",
+    "find_pandoc",
 ]
