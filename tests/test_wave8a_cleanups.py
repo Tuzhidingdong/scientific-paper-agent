@@ -14,7 +14,9 @@ from smaf.editorial_gates import (
     heading_structure_gate,
     html_markup_leak_gate,
 )
-from smaf.literature.canonical import fetch_canonical_record, render_bibliography
+from smaf.literature.canonical import (
+    fetch_canonical_record, render_bibliography, save_canonical_registry,
+)
 from smaf.literature.cli import render_main
 from smaf.literature.verifier import verify_reference
 from smaf.table_sanitizer import sanitize_table
@@ -119,6 +121,32 @@ class Wave8CanonicalReferenceTests(unittest.TestCase):
         self.assertEqual(payload[0]["title"], "A & B Study")
         self.assertEqual(payload[0]["author"], [])
         self.assertTrue(payload[0]["missing_authors"])
+
+    def test_render_cleans_encoded_html_tags_after_entity_decoding(self):
+        rendered = render_bibliography(
+            [{"title": "&lt;b&gt;Encoded title&lt;/b&gt;", "authors": []}],
+            style="csl-json",
+        )
+        payload = json.loads(rendered)
+        self.assertEqual(payload[0]["title"], "Encoded title")
+
+    def test_registry_persistence_uses_the_same_metadata_cleaner(self):
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "registry.json"
+            save_canonical_registry(
+                [{
+                    "title": "<i>Clean</i> &amp; clear",
+                    "journal": "<b>Journal</b>",
+                    "journal_abbrev": "J.\n  Clean",
+                    "authors": [{"given": "<b>Ada</b>", "family": "Lovelace"}],
+                }],
+                target,
+            )
+            record = json.loads(target.read_text(encoding="utf-8"))["records"][0]
+            self.assertEqual(record["title"], "Clean & clear")
+            self.assertEqual(record["journal"], "Journal")
+            self.assertEqual(record["journal_abbrev"], "J. Clean")
+            self.assertEqual(record["authors"][0]["given"], "Ada")
 
     def test_missing_authors_fails_without_editor_or_organization(self):
         report = verify_reference(

@@ -48,7 +48,7 @@ def _is_count_column(column: str) -> bool:
 
 
 def _is_p_value_column(column: str, label: str) -> bool:
-    pattern = r"(?:^|[_\s-])p(?:[_\s-]?value)?$"
+    pattern = r"(?:^|[_\s-])p(?:[_\s-]?values?)?$"
     return bool(re.search(pattern, column.strip(), re.I)
                 or re.search(pattern, label.strip(), re.I))
 

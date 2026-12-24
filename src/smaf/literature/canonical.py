@@ -89,8 +89,9 @@ def _clean_text(value: Any) -> str:
     """Remove residual markup/entities and collapse metadata whitespace."""
     if value is None:
         return ""
-    text = re.sub(r"<[^>]*>", " ", str(value))
-    return re.sub(r"\s+", " ", unescape(text)).strip()
+    text = unescape(str(value))
+    text = re.sub(r"<[^>]*>", " ", text)
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def _author_records(authors: Any) -> list[dict[str, str]]:
