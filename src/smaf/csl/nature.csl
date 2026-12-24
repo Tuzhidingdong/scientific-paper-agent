@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" version="1.0.2" class="in-text" default-locale="en-US">
+  <info>
+    <title>Nature — SMAF minimal numeric</title>
+    <id>http://www.zotero.org/styles/nature</id>
+    <link href="http://www.zotero.org/styles/nature" rel="self"/>
+    <updated>2026-12-24T00:00:00+00:00</updated>
+  </info>
+  <macro name="author">
+    <names variable="author">
+      <name initialize-with=". " delimiter=", " and="text"/>
+      <et-al font-style="italic"/>
+    </names>
+  </macro>
+  <macro name="issued">
+    <date variable="issued"><date-part name="year"/></date>
+  </macro>
+  <citation collapse="citation-number" after-collapse-delimiter="," cite-group-delimiter=",">
+    <sort><key variable="citation-number"/></sort>
+    <layout vertical-align="sup" delimiter=","><text variable="citation-number"/></layout>
+  </citation>
+  <bibliography second-field-align="flush" et-al-min="7" et-al-use-first="6">
+    <sort><key variable="citation-number"/></sort>
+    <layout suffix=".">
+      <text variable="citation-number" suffix=". "/>
+      <group delimiter=". ">
+        <text macro="author"/>
+        <text variable="title"/>
+        <text variable="container-title" font-style="italic"/>
+      </group>
+      <group delimiter=", " prefix=" ">
+        <text variable="volume"/>
+        <text variable="page"/>
+      </group>
+      <text macro="issued" prefix=" (" suffix=")"/>
+    </layout>
+  </bibliography>
+</style>
