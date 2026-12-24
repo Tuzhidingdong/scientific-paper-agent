@@ -1238,3 +1238,155 @@ class FigureThemeAndInsertRegressionTests(unittest.TestCase):
             self.assertNotIn(b"Aptos", theme_bytes)
             self.assertNotIn(b"Calibri", theme_bytes)
             self.assertGreater(sum(1 for node in theme_root.iter() if node.get("typeface") == "Arial"), 0)
+
+
+
+class SpacingHeadingAndCaptionMathRegressionTests(unittest.TestCase):
+    def _write_docx(self, path: Path, document: str, styles: str) -> None:
+        with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("word/document.xml", document)
+            archive.writestr("word/styles.xml", styles)
+
+    def test_body_paragraph_is_not_misclassified_as_caption(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "caption-spacing.docx"
+            document = (
+                f'<w:document xmlns:w="{W_NS}"><w:body>'
+                '<w:p><w:pPr><w:spacing w:line="240" w:lineRule="auto"/></w:pPr>'
+                '<w:r><w:t>Figure 1 therefore demonstrates the trend.</w:t></w:r></w:p>'
+                '<w:p><w:r><w:t>Figure 1. Caption text.</w:t></w:r></w:p>'
+                '</w:body></w:document>'
+            )
+            styles = (
+                f'<w:styles xmlns:w="{W_NS}">'
+                '<w:style w:type="paragraph" w:default="1" w:styleId="Normal">'
+                '<w:name w:val="Normal"/><w:pPr><w:spacing w:line="360"/></w:pPr></w:style>'
+                '</w:styles>'
+            )
+            self._write_docx(path, document, styles)
+            postprocess_docx(path)
+            with zipfile.ZipFile(path) as archive:
+                root = ET.fromstring(archive.read("word/document.xml"))
+            paragraphs = root.find(_w("body")).findall(_w("p"))
+            spacings = [p.find(f"./{_w('pPr')}/{_w('spacing')}") for p in paragraphs]
+            self.assertEqual(spacings[0].get(_w("line")), "360")
+            self.assertEqual(spacings[0].get(_w("lineRule")), "auto")
+            self.assertEqual(spacings[1].get(_w("line")), "240")
+            self.assertEqual(spacings[1].get(_w("lineRule")), "auto")
+
+    def test_heading4_style_and_heading_runs_are_bold_and_left_aligned(self):
+        from smaf.manuscript.docx_builder import _style_xml
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "heading4.docx"
+            styles_root = ET.fromstring(_style_xml())
+            heading4 = next(
+                style for style in styles_root.iter(_w("style"))
+                if style.get(_w("styleId")) == "Heading4"
+            )
+            heading4_ppr = heading4.find(_w("pPr"))
+            self.assertEqual(heading4_ppr.find(_w("jc")).get(_w("val")), "left")
+            self.assertEqual(heading4_ppr.find(_w("spacing")).get(_w("before")), "120")
+            self.assertEqual(heading4_ppr.find(_w("spacing")).get(_w("after")), "60")
+            self.assertEqual(heading4_ppr.find(_w("spacing")).get(_w("line")), "360")
+            self.assertEqual(heading4_ppr.find(_w("outlineLvl")).get(_w("val")), "3")
+            self.assertIsNotNone(heading4_ppr.find(_w("keepNext")))
+            heading4_rpr = heading4.find(_w("rPr"))
+            self.assertEqual(heading4_rpr.find(_w("sz")).get(_w("val")), "22")
+            self.assertIsNotNone(heading4_rpr.find(_w("b")))
+            self.assertIsNotNone(heading4_rpr.find(_w("bCs")))
+
+            document = (
+                f'<w:document xmlns:w="{W_NS}"><w:body>'
+                '<w:p><w:pPr><w:pStyle w:val="Heading4"/><w:jc w:val="left"/></w:pPr>'
+                '<w:r><w:rPr><w:b w:val="0"/><w:bCs w:val="0"/></w:rPr>'
+                '<w:t>Data Availability</w:t></w:r></w:p>'
+                '</w:body></w:document>'
+            )
+            for level in (5, 6):
+                style = ET.SubElement(styles_root, _w("style"), {
+                    _w("type"): "paragraph", _w("styleId"): f"Heading{level}"
+                })
+                ppr = ET.SubElement(style, _w("pPr"))
+                ET.SubElement(ppr, _w("jc"), {_w("val"): "left"})
+            self._write_docx(path, document, ET.tostring(styles_root, encoding="unicode"))
+            postprocess_docx(path)
+            with zipfile.ZipFile(path) as archive:
+                out_document = ET.fromstring(archive.read("word/document.xml"))
+                out_styles = ET.fromstring(archive.read("word/styles.xml"))
+            out_heading4 = next(
+                s for s in out_styles.iter(_w("style"))
+                if s.get(_w("styleId")) == "Heading4"
+            )
+            out_rpr = out_heading4.find(_w("rPr"))
+            self.assertIsNotNone(out_rpr.find(_w("b")))
+            self.assertIsNotNone(out_rpr.find(_w("bCs")))
+            paragraph = out_document.find(f"./{_w('body')}/{_w('p')}")
+            self.assertEqual(paragraph.find(f"./{_w('pPr')}/{_w('jc')}").get(_w("val")), "left")
+            run_rpr = paragraph.find(f"./{_w('r')}/{_w('rPr')}")
+            self.assertIsNone(run_rpr.find(_w("b")))
+            self.assertIsNone(run_rpr.find(_w("bCs")))
+            for level in (5, 6):
+                style = next(
+                    s for s in out_styles.iter(_w("style"))
+                    if s.get(_w("styleId")) == f"Heading{level}"
+                )
+                self.assertIsNotNone(style.find(f"./{_w('rPr')}/{_w('b')}"))
+                self.assertIsNotNone(style.find(f"./{_w('rPr')}/{_w('bCs')}"))
+
+    def test_canonical_figure_caption_copies_unicode_and_omml_subtree(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "caption-omml.docx"
+            document = (
+                f'<w:document xmlns:w="{W_NS}" xmlns:m="{M_NS}"><w:body>'
+                '<w:p><w:r><w:drawing/></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="SMAFFigureCaption"/></w:pPr>'
+                '<w:r><w:t>Figure 1. beta3 / DeltaG / 10 -56.</w:t></w:r>'
+                '<m:oMath><m:r><m:t>obsolete inline</m:t></m:r></m:oMath></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>'
+                '<w:r><w:t>Figure Captions</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="SMAFFigureCaption"/></w:pPr>'
+                '<w:r><w:t>Figure 1. β3 / ΔG / 10−56.</w:t></w:r>'
+                '<m:oMath><m:r><m:t>Kd(app)</m:t></m:r></m:oMath></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>'
+                '<w:r><w:t>References</w:t></w:r></w:p>'
+                '</w:body></w:document>'
+            )
+            styles = (
+                f'<w:styles xmlns:w="{W_NS}">'
+                '<w:style w:type="paragraph" w:styleId="Normal"><w:rPr/><w:pPr/></w:style>'
+                '<w:style w:type="paragraph" w:styleId="SMAFFigureCaption"><w:rPr/><w:pPr/></w:style>'
+                '<w:style w:type="paragraph" w:styleId="Heading1"><w:rPr/><w:pPr/></w:style>'
+                '</w:styles>'
+            )
+            self._write_docx(path, document, styles)
+            report = postprocess_docx(path)
+            with zipfile.ZipFile(path) as archive:
+                document_bytes = archive.read("word/document.xml")
+                root = ET.fromstring(document_bytes)
+            body = root.find(_w("body"))
+            paragraphs = body.findall(_w("p"))
+            inline = next(
+                p for p in paragraphs
+                if _paragraph_text_for_test(p).startswith("Figure 1.")
+            )
+            inline_text = _paragraph_text_for_test(inline)
+            all_text = "".join(node.text or "" for node in body.iter(_w("t")))
+            self.assertIn("β3", inline_text)
+            self.assertIn("ΔG", inline_text)
+            self.assertIn("10−56", inline_text)
+            self.assertNotIn("beta3", all_text)
+            self.assertIn(b"<m:oMath>", document_bytes)
+            self.assertIn(b"Kd(app)", document_bytes)
+            self.assertNotIn(b"SmafMathPlaceholder", document_bytes)
+            self.assertEqual(
+                inline.find(f"./{_w('pPr')}/{_w('pStyle')}").get(_w("val")),
+                "SMAFFigureCaption",
+            )
+            self.assertEqual(report["figure_caption_deduplication"]["inline_captions_upgraded"], 1)
+            self.assertEqual(report["figure_caption_deduplication"]["duplicate_captions_removed"], 1)
+            self.assertEqual(report["math_blocks_preserved_verbatim"], 1)
+
+
+def _paragraph_text_for_test(paragraph: ET.Element) -> str:
+    return "".join(node.text or "" for node in paragraph.iter(_w("t")))

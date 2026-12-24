@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from copy import deepcopy
 from pathlib import Path
 from typing import Any, Sequence
 from xml.etree import ElementTree as ET
@@ -111,6 +112,7 @@ def _style_xml(font_name: str = "Arial") -> bytes:
         rpr = [rfonts]
         if bold:
             rpr.append("<w:b/>")
+            rpr.append("<w:bCs/>")
         if italic:
             rpr.append("<w:i/>")
         rpr.append('<w:color w:val="000000"/>')
@@ -133,6 +135,7 @@ def _style_xml(font_name: str = "Arial") -> bytes:
   {paragraph_style("Heading1", "heading 1", size=24, alignment="left", before=240, after=120, bold=True, outline_level=0, keep_next=True)}
   {paragraph_style("Heading2", "heading 2", size=22, alignment="left", before=180, after=90, bold=True, outline_level=1, keep_next=True)}
   {paragraph_style("Heading3", "heading 3", size=22, alignment="left", before=120, after=60, bold=True, italic=True, outline_level=2, keep_next=True)}
+  {paragraph_style("Heading4", "heading 4", size=22, alignment="left", before=120, after=60, bold=True, outline_level=3, keep_next=True)}
   {paragraph_style("BodyText", "Body Text")}
   {paragraph_style("FirstParagraph", "First Paragraph")}
   {paragraph_style("Compact", "Compact")}
@@ -360,7 +363,7 @@ def _normalise_paragraph_alignments(
     """Justify manuscript paragraph styles and body paragraphs, preserving headings and images."""
     centered = 0
     justified = 0
-    excluded = {"heading1", "heading2", "heading3", "bibliography", "smaftabletext"}
+    excluded = {"heading1", "heading2", "heading3", "heading4", "heading5", "heading6", "bibliography", "smaftabletext"}
     for style in styles_root.iter(_w("style")):
         if style.get(_w("type"), "paragraph") != "paragraph":
             continue
@@ -481,8 +484,36 @@ def _deduplicate_docx_figure_caption_sections(document_root: ET.Element) -> dict
             if inline is None:
                 nonduplicate_content = True
                 continue
-            if any(symbol in text and symbol not in _paragraph_text(inline) for symbol in ("β", "Δ", "−")):
-                _replace_caption_text(inline, text)
+            inline_text = _paragraph_text(inline)
+            canonical_symbols = set(re.findall(r"[\u0370-\u03FF\u1F00-\u1FFF\u2212]", text))
+            inline_symbols = set(re.findall(r"[\u0370-\u03FF\u1F00-\u1FFF\u2212]", inline_text))
+            canonical_has_omml = any(
+                node.tag.rsplit("}", 1)[-1] == "SmafMathPlaceholder"
+                for node in child.iter()
+            )
+            inline_has_omml = any(
+                node.tag.rsplit("}", 1)[-1] == "SmafMathPlaceholder"
+                for node in inline.iter()
+            )
+            ascii_math_downgrade = re.search(
+                r"\b(?:beta[35]?|Delta|Kd\s+app)\b|10\s*-\s*\d+",
+                inline_text,
+                re.IGNORECASE,
+            ) is not None
+            canonical_math = bool(canonical_symbols) or canonical_has_omml
+            if (
+                canonical_symbols.difference(inline_symbols)
+                or (canonical_has_omml and not inline_has_omml)
+                or (ascii_math_downgrade and canonical_math)
+            ):
+                inline_ppr = inline.find(_w("pPr"))
+                for inline_child in list(inline):
+                    if inline_child is not inline_ppr:
+                        inline.remove(inline_child)
+                for canonical_child in list(child):
+                    if canonical_child.tag == _w("pPr"):
+                        continue
+                    inline.append(deepcopy(canonical_child))
                 upgraded += 1
             duplicate_nodes.append(child)
 
@@ -508,22 +539,25 @@ def _deduplicate_docx_figure_caption_sections(document_root: ET.Element) -> dict
 def _enforce_caption_and_bibliography_formatting(
     document_root: ET.Element,
 ) -> dict[str, int]:
-    """Pin caption and bibliography paragraph formatting after Pandoc/citeproc."""
+    """Apply caption, bibliography, and ordinary-body paragraph spacing."""
     body = document_root.find(_w("body"))
     if body is None:
         return {"caption_paragraphs": 0, "caption_runs_sized": 0, "bibliography_paragraphs": 0}
 
-    caption_pattern = re.compile(r"^(?:Figure\s+|Fig\.|Table\s+)", re.IGNORECASE)
+    caption_pattern = re.compile(
+        r"^(?:Figure|Fig\.|Table)\s+(?:S?\d+[A-Za-z]?)\s*[.:](?:\s|$)",
+        re.IGNORECASE,
+    )
     body_paragraph_ids = {id(paragraph) for paragraph in body.findall(_w("p"))}
     caption_paragraphs = caption_runs_sized = bibliography_paragraphs = 0
 
-    def set_single_line_spacing(paragraph: ET.Element) -> None:
+    def set_line_spacing(paragraph: ET.Element, line: str) -> None:
         ppr = _ensure_child(paragraph, _w("pPr"), first=True)
         nodes = list(ppr.findall(_w("spacing")))
         spacing = nodes[0] if nodes else ET.SubElement(ppr, _w("spacing"))
         for duplicate in nodes[1:]:
             ppr.remove(duplicate)
-        spacing.set(_w("line"), "240")
+        spacing.set(_w("line"), line)
         spacing.set(_w("lineRule"), "auto")
 
     def set_run_size(run: ET.Element) -> None:
@@ -535,27 +569,40 @@ def _enforce_caption_and_bibliography_formatting(
                 rpr.remove(duplicate)
             size.set(_w("val"), "22")
 
+    heading_ids = {"heading1", "heading2", "heading3", "heading4", "heading5", "heading6"}
     for paragraph in document_root.iter(_w("p")):
         ppr = paragraph.find(_w("pPr"))
         style_node = ppr.find(_w("pStyle")) if ppr is not None else None
-        style_id = (style_node.get(_w("val")) or "").casefold() if style_node is not None else ""
+        raw_style_id = (style_node.get(_w("val")) or "") if style_node is not None else ""
+        style_id = re.sub(r"[^a-z0-9]", "", raw_style_id.casefold())
         paragraph_text = "".join(node.text or "" for node in paragraph.iter(_w("t"))).lstrip()
-        if (
+        has_drawing = paragraph.find(f".//{_w('drawing')}") is not None
+        is_pure_image = has_drawing and not paragraph_text
+
+        is_caption = (
             style_id in {"caption", "imagecaption"}
             or (
                 id(paragraph) in body_paragraph_ids
                 and caption_pattern.match(paragraph_text) is not None
             )
-        ):
+        )
+        if is_caption:
             _set_paragraph_alignment(paragraph, "both")
-            set_single_line_spacing(paragraph)
+            set_line_spacing(paragraph, "240")
             caption_paragraphs += 1
             for run in paragraph.iter(_w("r")):
                 set_run_size(run)
                 caption_runs_sized += 1
         elif style_id == "bibliography":
-            set_single_line_spacing(paragraph)
+            set_line_spacing(paragraph, "240")
             bibliography_paragraphs += 1
+        elif (
+            id(paragraph) in body_paragraph_ids
+            and style_id != "title"
+            and style_id not in heading_ids
+            and not is_pure_image
+        ):
+            set_line_spacing(paragraph, "360")
 
     return {
         "caption_paragraphs": caption_paragraphs,
@@ -637,6 +684,47 @@ def _remove_heading_decoration(root: ET.Element) -> int:
                 removed += 1
     return removed
 
+def _enforce_heading_bold(
+    document_root: ET.Element, styles_root: ET.Element
+) -> int:
+    """Force Heading1–Heading6 styles bold and clear run-level bold overrides."""
+    heading_ids = {f"heading{level}" for level in range(1, 7)}
+    changes = 0
+
+    for style in styles_root.iter(_w("style")):
+        raw_style_id = style.get(_w("styleId")) or ""
+        style_id = re.sub(r"[^a-z0-9]", "", raw_style_id.casefold())
+        if style_id not in heading_ids:
+            continue
+        rpr = _ensure_child(style, _w("rPr"))
+        for tag in (_w("b"), _w("bCs")):
+            nodes = list(rpr.findall(tag))
+            node = nodes[0] if nodes else ET.SubElement(rpr, tag)
+            for duplicate in nodes[1:]:
+                rpr.remove(duplicate)
+                changes += 1
+            if _w("val") in node.attrib:
+                del node.attrib[_w("val")]
+                changes += 1
+            if len(nodes) == 0:
+                changes += 1
+
+    for paragraph in document_root.iter(_w("p")):
+        ppr = paragraph.find(_w("pPr"))
+        style_node = ppr.find(_w("pStyle")) if ppr is not None else None
+        raw_style_id = (style_node.get(_w("val")) or "") if style_node is not None else ""
+        style_id = re.sub(r"[^a-z0-9]", "", raw_style_id.casefold())
+        if style_id not in heading_ids:
+            continue
+        for rpr in paragraph.iter(_w("rPr")):
+            for tag in (_w("b"), _w("bCs")):
+                for node in list(rpr.findall(tag)):
+                    if node.get(_w("val")) == "0":
+                        rpr.remove(node)
+                        changes += 1
+    return changes
+
+
 def _format_table(table: ET.Element) -> dict[str, int]:
     tbl_pr = _ensure_child(table, _w("tblPr"), first=True)
     table_style = tbl_pr.find(_w("tblStyle"))
@@ -705,6 +793,20 @@ def postprocess_docx(path: str | Path) -> dict[str, Any]:
     document_root = ET.fromstring(protected_document)
     styles_root = ET.fromstring(styles_bytes)
     figure_caption_report = _deduplicate_docx_figure_caption_sections(document_root)
+    used_math_indices = {
+        node.get("data-smaf-index")
+        for node in document_root.iter()
+        if node.tag.rsplit("}", 1)[-1] == "SmafMathPlaceholder"
+    }
+    protected_math = [
+        (token, original)
+        for token, original in protected_math
+        if (
+            (match := re.search(rb'data-smaf-index="(\d+)"', token)) is not None
+            and match.group(1).decode("ascii") in used_math_indices
+        )
+    ]
+    heading_bold_changes = _enforce_heading_bold(document_root, styles_root)
     theme_bytes_out, theme_fonts_rewritten = (
         _normalise_theme_fonts(theme_bytes) if theme_bytes is not None else (None, 0)
     )
@@ -763,6 +865,7 @@ def postprocess_docx(path: str | Path) -> dict[str, Any]:
         "caption_bibliography_formatting": caption_bibliography_report,
         "theme_fonts_rewritten": theme_fonts_rewritten,
         "figure_caption_deduplication": figure_caption_report,
+        "heading_bold_changes": heading_bold_changes,
     }
 
 def _builtin_csl_path(journal: str) -> Path:
