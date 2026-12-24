@@ -160,6 +160,17 @@ def verify_reference(
     api = client or LiteratureClient()
     candidate = dict(entry or {})
     supplied_doi = _get(candidate, "doi", "DOI", "url")
+    supplied_authors = _get(candidate, "authors", "author")
+    institutional_author = _get(candidate, "editor", "editors", "organization")
+    if not supplied_authors and not institutional_author:
+        doi_match = DOI_RE.search(_text(supplied_doi))
+        return {
+            "status": "FAIL",
+            "error_codes": ["MISSING_AUTHORS"],
+            "doi": doi_match.group(0).rstrip(".,);]") if doi_match else None,
+            "diff": {},
+            "canonical_fix": None,
+        }
     doi_match = DOI_RE.search(_text(supplied_doi))
     doi = doi_match.group(0).rstrip(".,);]") if doi_match else ""
     suggested_doi = None
@@ -393,6 +404,8 @@ def _bibtex_entries(text: str) -> list[dict[str, Any]]:
                 "doi": fields.get("doi"),
                 "title": fields.get("title"),
                 "authors": fields.get("author", "").replace(" and ", "; "),
+                "editor": fields.get("editor"),
+                "organization": fields.get("organization"),
                 "journal": fields.get("journal"),
                 "year": int(fields["year"]) if fields.get("year", "").isdigit() else None,
                 "volume": fields.get("volume"),
@@ -412,6 +425,8 @@ def _csl_entries(payload: Any) -> list[dict[str, Any]]:
             "doi": item.get("DOI") or item.get("doi"),
             "title": _text(item.get("title")),
             "authors": item.get("author") or item.get("authors") or [],
+            "editor": item.get("editor"),
+            "organization": item.get("organization"),
             "journal": _text(item.get("container-title") or item.get("journal")),
             "year": _year_from_csl(item),
             "volume": item.get("volume"),

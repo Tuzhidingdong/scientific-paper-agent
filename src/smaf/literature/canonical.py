@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from html import unescape
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
@@ -84,15 +85,30 @@ def normalize_and_deduplicate_dois(dois_or_records: Iterable[Any]) -> dict[str, 
     return {"records": retained, "mapping": mapping, "warnings": warnings}
 
 
+def _clean_text(value: Any) -> str:
+    """Remove residual markup/entities and collapse metadata whitespace."""
+    if value is None:
+        return ""
+    text = re.sub(r"<[^>]*>", " ", str(value))
+    return re.sub(r"\s+", " ", unescape(text)).strip()
+
+
 def _author_records(authors: Any) -> list[dict[str, str]]:
     result = []
     for author in authors or []:
         if not isinstance(author, dict):
             continue
-        given = str(author.get("given") or "").strip()
-        family = str(author.get("family") or "").strip()
-        name = str(author.get("name") or " ".join(x for x in (given, family) if x)).strip()
-        result.append({"given": given, "family": family, "name": name})
+        given = _clean_text(author.get("given"))
+        family = _clean_text(author.get("family"))
+        literal = _clean_text(author.get("literal") or author.get("organization"))
+        name = _clean_text(author.get("name") or literal or " ".join(
+            x for x in (given, family) if x
+        ))
+        item = {"given": given, "family": family, "name": name}
+        if literal:
+            item["literal"] = literal
+        if any(item.values()):
+            result.append(item)
     return result
 
 
@@ -144,6 +160,8 @@ def fetch_canonical_record(doi: str, *, client: LiteratureClient | None = None) 
             "DOI": csl.get("DOI") or clean_doi,
             "title": csl.get("title") or [],
             "author": csl.get("author") or [],
+            "editor": csl.get("editor") or [],
+            "organization": csl.get("organization"),
             "container-title": csl.get("container-title") or [],
             "short-container-title": csl.get("short-container-title") or [],
             "issued": csl.get("issued") or {},
@@ -160,14 +178,18 @@ def fetch_canonical_record(doi: str, *, client: LiteratureClient | None = None) 
     except (LiteratureHTTPError, RuntimeError, OSError):
         openalex = {}
 
-    title = str(_first(crossref.get("title")) or _first(csl.get("title")) or "").strip()
-    journal = str(_first(crossref.get("container-title")) or _first(csl.get("container-title")) or "").strip()
-    journal_abbrev = str(
+    title = _clean_text(_first(crossref.get("title")) or _first(csl.get("title")))
+    journal = _clean_text(
+        _first(crossref.get("container-title")) or _first(csl.get("container-title"))
+    )
+    journal_abbrev = _clean_text(
         _first(crossref.get("short-container-title"))
         or _first(csl.get("short-container-title"))
         or journal
-    ).strip()
+    )
     authors = _author_records(crossref.get("author") or csl.get("author"))
+    editors = _author_records(crossref.get("editor") or csl.get("editor"))
+    organization = _clean_text(crossref.get("organization") or csl.get("organization"))
     pages = str(crossref.get("page") or csl.get("page") or "").strip() or None
     article_number = str(
         crossref.get("article-number") or csl.get("article-number") or ""
@@ -198,8 +220,11 @@ def fetch_canonical_record(doi: str, *, client: LiteratureClient | None = None) 
         "doi": str(crossref.get("DOI") or csl.get("DOI") or clean_doi).lower(),
         "title": title,
         "authors": authors,
+        "editors": editors,
+        "organization": organization or None,
         "journal": journal,
         "journal_abbrev": journal_abbrev,
+        **({"missing_authors": True} if not authors else {}),
         "year": _year_with_source(crossref)[0] or _year_with_source(csl)[0],
         "year_source": _year_with_source(crossref)[1] or ("csl_issued" if _year_with_source(csl)[0] else None),
         "volume": str(crossref.get("volume") or csl.get("volume") or "").strip() or None,
@@ -246,14 +271,97 @@ def _author_acs(author: dict[str, str]) -> str:
     return f"{family}, {initials}".strip(", ")
 
 
+def _clean_record_for_render(record: dict[str, Any]) -> dict[str, Any]:
+    cleaned = dict(record)
+    for field in ("title", "journal", "journal_abbrev", "organization"):
+        if field in cleaned:
+            cleaned[field] = _clean_text(cleaned[field])
+    cleaned["authors"] = _author_records(cleaned.get("authors") or [])
+    cleaned["editors"] = _author_records(
+        cleaned.get("editors") or cleaned.get("editor") or []
+    )
+    if not cleaned["authors"]:
+        cleaned["missing_authors"] = True
+    return cleaned
+
+
+def _csl_people(people: list[dict[str, str]]) -> list[dict[str, str]]:
+    output = []
+    for person in people:
+        literal = _clean_text(person.get("literal"))
+        given = _clean_text(person.get("given"))
+        family = _clean_text(person.get("family"))
+        name = _clean_text(person.get("name"))
+        if literal:
+            output.append({"literal": literal})
+        elif given or family:
+            item = {}
+            if given:
+                item["given"] = given
+            if family:
+                item["family"] = family
+            output.append(item)
+        elif name:
+            output.append({"literal": name})
+    return output
+
+
+def _csl_json_record(record: dict[str, Any], index: int) -> dict[str, Any]:
+    doi = str(record.get("doi") or "").strip()
+    kind = str(record.get("type") or "journal-article").lower()
+    type_map = {
+        "journal-article": "article-journal",
+        "proceedings-article": "paper-conference",
+        "book-chapter": "chapter",
+        "posted-content": "article",
+    }
+    authors = _csl_people(record.get("authors") or [])
+    organization = _clean_text(record.get("organization"))
+    if not authors and organization:
+        authors = [{"literal": organization}]
+    item: dict[str, Any] = {
+        "id": doi or f"reference-{index}",
+        "type": type_map.get(kind, kind),
+        "title": _clean_text(record.get("title")),
+        "author": authors,
+        "missing_authors": bool(record.get("missing_authors")),
+    }
+    editors = _csl_people(record.get("editors") or [])
+    if editors:
+        item["editor"] = editors
+    for source, target in (
+        ("journal", "container-title"),
+        ("journal_abbrev", "container-title-short"),
+        ("volume", "volume"),
+        ("issue", "issue"),
+        ("pages", "page"),
+        ("doi", "DOI"),
+    ):
+        value = record.get(source)
+        if value not in (None, ""):
+            item[target] = _clean_text(value)
+    if not item.get("page") and record.get("article_number"):
+        item["page"] = _clean_text(record["article_number"])
+    if record.get("year"):
+        item["issued"] = {"date-parts": [[int(record["year"])]]}
+    if doi:
+        item["URL"] = f"https://doi.org/{doi}"
+    return item
+
+
 def render_bibliography(
     records: Iterable[dict[str, Any]], style: str = "nature"
 ) -> str:
-    """Render bibliography text only from canonical records, never user-authored fields."""
-    items = list(records)
+    """Render bibliography text or CSL-JSON from sanitized canonical records."""
+    items = [_clean_record_for_render(record) for record in records]
     style_key = style.lower().replace("-", "").replace("_", "")
-    if style_key not in {"nature", "acs", "bibtex", "angew", "jacs"}:
-        raise ValueError("style must be one of: nature, acs, bibtex, angew, jacs")
+    if style_key not in {"nature", "acs", "bibtex", "angew", "jacs", "csljson"}:
+        raise ValueError("style must be one of: nature, acs, bibtex, angew, jacs, csl-json")
+    if style_key == "csljson":
+        return json.dumps(
+            [_csl_json_record(record, index) for index, record in enumerate(items, 1)],
+            ensure_ascii=False, indent=2,
+        )
     rendered = []
     for index, record in enumerate(items, 1):
         authors = record.get("authors") or []
@@ -262,8 +370,9 @@ def render_bibliography(
             key = re.sub(r"[^A-Za-z0-9]+", "", key_author) + str(record.get("year") or index)
             values = {
                 "author": " and ".join(
-                    " ".join(x for x in (a.get("given"), a.get("family")) if x) for a in authors
-                ),
+                    " ".join(x for x in (a.get("given"), a.get("family")) if x)
+                    or a.get("literal") or a.get("name", "") for a in authors
+                ) or "[missing authors]",
                 "title": record.get("title") or "",
                 "journal": record.get("journal") or "",
                 "year": record.get("year") or "",
@@ -278,7 +387,7 @@ def render_bibliography(
             rendered.append(f"@article{{{key},\n{fields}\n}}")
             continue
         if style_key == "angew":
-            names = "; ".join(_author_nature(a).rstrip(".") for a in authors[:10])
+            names = "; ".join(_author_nature(a).rstrip(".") for a in authors[:10]) or "[missing authors]"
             if len(authors) > 10:
                 names += ", et al."
             journal = record.get("journal_abbrev") or record.get("journal") or ""
@@ -294,7 +403,7 @@ def render_bibliography(
             rendered.append(". ".join(parts) + ".")
             continue
         if style_key == "jacs":
-            names = "; ".join(_author_acs(a).rstrip(".") for a in authors)
+            names = "; ".join(_author_acs(a).rstrip(".") for a in authors) or "[missing authors]"
             journal = record.get("journal_abbrev") or record.get("journal") or ""
             tail = f"*{journal}*"
             if record.get("year"):
@@ -308,7 +417,7 @@ def render_bibliography(
             rendered.append(f"[{index}] {names}. {record.get('title', '')}. {tail}.")
             continue
         if style_key == "acs":
-            names = "; ".join(_author_acs(a).rstrip(".") for a in authors)
+            names = "; ".join(_author_acs(a).rstrip(".") for a in authors) or "[missing authors]"
             journal = record.get("journal_abbrev") or record.get("journal") or ""
             tail = f"{journal} {record.get('year') or ''}"
             if record.get("volume"):
@@ -320,7 +429,7 @@ def render_bibliography(
                 tail += f", {locator}"
             rendered.append(f"{names}. {record.get('title', '')}. {tail}. https://doi.org/{record.get('doi', '')}")
             continue
-        names = "; ".join(_author_nature(a).rstrip(".") for a in authors)
+        names = "; ".join(_author_nature(a).rstrip(".") for a in authors) or "[missing authors]"
         if len(authors) > 6:
             names = "; ".join(_author_nature(a).rstrip(".") for a in authors[:6]) + ", et al"
         journal = record.get("journal_abbrev") or record.get("journal") or ""

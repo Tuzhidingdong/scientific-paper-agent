@@ -209,6 +209,8 @@ def audit_figure_table_contract(contract: Mapping[str, Any], *, manuscript_text:
         caption = _caption_for(figure, manuscript_text, si_text)
         if not caption:
             findings.append({"code":"FIGURE_CAPTION_MISSING","figure":fid}); continue
+        if re.search(r"\bCoordinate\s+system\s*:|\bPanels\s*:", caption, re.I):
+            findings.append({"code":"CAPTION_METADATA_LEAK","figure":fid})
         expected_panels = _expected_panels(figure.get("panels"))
         actual_panels = _caption_panels(caption)
         if expected_panels != actual_panels:
@@ -221,8 +223,9 @@ def audit_figure_table_contract(contract: Mapping[str, Any], *, manuscript_text:
         if atom_key:
             _audit_atom_color_key(atom_key, figure, caption, fid, findings)
         coordinate = str(figure.get("coordinate_system") or "").strip()
-        if coordinate and _normal(coordinate) not in _normal(caption):
-            findings.append({"code":"COORDINATE_SYSTEM_MISMATCH","figure":fid,"expected":coordinate})
+        if _normal(coordinate) not in {"", "none", "n/a", "na", "schematic"}:
+            if _normal(coordinate) not in _normal(caption):
+                findings.append({"code":"COORDINATE_SYSTEM_MISMATCH","figure":fid,"expected":coordinate})
         for literal in _displayed_value_strings(figure.get("displayed_values") or []):
             if literal and literal not in caption:
                 findings.append({"code":"DISPLAYED_VALUE_MISSING","figure":fid,"value":literal})
