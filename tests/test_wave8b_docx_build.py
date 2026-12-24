@@ -222,7 +222,8 @@ class MarkdownPrebuildNormalisationTests(unittest.TestCase):
                 "---\ntitle: Synthetic Manuscript\n---\n\n"
                 "#  synthetic manuscript  \n\n"
                 "Text [@a][@b] and [@c] [@d].\n"
-                "Legacy [2][3][4], range [2–5], and list [2,3].\n"
+                "Legacy [2][3][4], mixed [2]3[4]5 and [6]78, "
+                "range [2–5], and list [2,3].\n"
                 f"Inline code {tick}[6]{tick} and math $[7]$ stay untouched.\n"
                 f"{code_fence}text\n[8]\n{code_fence}\n"
             )
@@ -234,6 +235,8 @@ class MarkdownPrebuildNormalisationTests(unittest.TestCase):
             self.assertIn("[@c; @d]", prepared)
             self.assertIn("[@id2; @id3; @id4]", prepared)
             self.assertIn("[@id2; @id3; @id4; @id5]", prepared)
+            self.assertIn("[@id2; @id3; @id4; @id5]", prepared)
+            self.assertIn("[@id6; @id7; @id8]", prepared)
             self.assertIn("[@id2; @id3]", prepared)
             self.assertIn(f"{tick}[6]{tick}", prepared)
             self.assertIn("$[7]$", prepared)
