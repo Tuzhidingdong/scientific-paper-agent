@@ -23,6 +23,57 @@ def round_numeric(value: Any, places: int = 6) -> Any:
     return int(rounded) if isinstance(value, int) else float(rounded)
 
 
+def _numeric_decimal(value: Any) -> Decimal | None:
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, str) and not value.strip():
+        return None
+    try:
+        number = Decimal(str(value).strip())
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+    return number if number.is_finite() else None
+
+
+def _is_empty_cell(value: Any) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
+def _is_count_column(column: str) -> bool:
+    return bool(re.search(
+        r"(?:^|[_\s-])(?:n|count|counts|number|num|total|atoms|molecules|"
+        r"samples|observations|replicates)(?:$|[_\s-])",
+        column, re.I,
+    ))
+
+
+def _is_p_value_column(column: str, label: str) -> bool:
+    pattern = r"(?:^|[_\s-])p(?:[_\s-]?value)?$"
+    return bool(re.search(pattern, column.strip(), re.I)
+                or re.search(pattern, label.strip(), re.I))
+
+
+def _scientific_decimal(value: Decimal) -> str:
+    rendered = format(value.normalize(), "E")
+    return rendered.replace("E+", "E")
+
+
+def _check_debug_leak(value: Any, *, column: str) -> None:
+    if value is None:
+        return
+    text = str(value)
+    if re.search(r"\braw\s+rows\s*;\s*retained\s+per\b", text, re.I):
+        raise ValueError(f"Debug metadata leaked into cell {column!r}")
+    if re.search(r"=\s*NaN\b", text, re.I):
+        raise ValueError(f"NaN key/value debug metadata leaked into cell {column!r}")
+    pairs = re.findall(
+        r"(?:^|[;\s])([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*[^;\s,]+",
+        text,
+    )
+    if len(pairs) >= 2 and ";" in text:
+        raise ValueError(f"Multiple key/value debug pairs leaked into cell {column!r}")
+
+
 def _display_entry(raw_name: str, entry: Any) -> tuple[str, str]:
     if isinstance(entry, str):
         label, group = entry.strip(), "other"
@@ -82,6 +133,40 @@ def _column_blocks(columns: list[str], groups: Mapping[str, str], limit: int) ->
     return blocks
 
 
+def _empty_numeric_rows(
+    rows: list[dict[str, Any]], columns: list[str], min_non_empty_ratio: float,
+) -> tuple[list[int], float, bool]:
+    if not rows or not columns:
+        return [], 0.0, False
+    candidate_columns = columns[2:] if len(columns) > 2 else columns[1:] if len(columns) > 1 else columns
+    numeric_columns = [
+        column for column in candidate_columns
+        if any(_numeric_decimal(row.get(column)) is not None for row in rows)
+    ]
+    if not numeric_columns:
+        numeric_columns = [
+            column for column in columns[1:]
+            if any(_numeric_decimal(row.get(column)) is not None for row in rows)
+        ]
+    if not numeric_columns:
+        return [], 0.0, False
+
+    empty_flags = [
+        all(_is_empty_cell(row.get(column)) for column in numeric_columns)
+        for row in rows
+    ]
+    empty_rows = [index + 1 for index, empty in enumerate(empty_flags) if empty]
+    empty_ratio = len(empty_rows) / len(rows)
+    non_empty_ratio = 1.0 - empty_ratio
+
+    longest_run = current_run = 0
+    for is_empty in empty_flags:
+        current_run = current_run + 1 if is_empty else 0
+        longest_run = max(longest_run, current_run)
+    failed = non_empty_ratio < min_non_empty_ratio or longest_run > 3
+    return empty_rows, empty_ratio, failed
+
+
 def sanitize_table(
     rows: Sequence[Mapping[str, Any]],
     *,
@@ -91,12 +176,29 @@ def sanitize_table(
     max_cols_portrait: int = 8,
     max_cols_landscape: int = 11,
     truncation_policy: Mapping[str, Any] | None = None,
+    title: str | None = None,
+    min_non_empty_ratio: float = 0.5,
 ) -> dict[str, Any]:
-    """Label, round and paginate rows into publication-ready SI table records."""
+    """Label, clean, validate and paginate rows into publication-ready SI tables."""
     if column_display_map is None or not isinstance(column_display_map, Mapping):
         raise ValueError("column_display_map is required")
     if orientation not in {"portrait", "landscape"}:
         raise ValueError("orientation must be 'portrait' or 'landscape'")
+    if (
+        isinstance(min_non_empty_ratio, bool)
+        or not isinstance(min_non_empty_ratio, (int, float))
+        or not 0 <= min_non_empty_ratio <= 1
+    ):
+        raise ValueError("min_non_empty_ratio must be between 0 and 1")
+    base_title = "Table Sx" if title is None else str(title).strip()
+    if not base_title:
+        raise ValueError("Table title must be non-empty")
+    normalized_title = re.sub(r"[\s_-]+", " ", base_title).strip().casefold()
+    if normalized_title in {
+        "standardised audit data", "standardized audit data", "table data",
+    } or re.fullmatch(r"table data(?: \d+)?", normalized_title):
+        raise ValueError("Generic placeholder table titles are not publication-ready")
+
     limit = max_cols_portrait if orientation == "portrait" else max_cols_landscape
     if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
         raise ValueError("column limits must be positive integers")
@@ -107,7 +209,10 @@ def sanitize_table(
             if key not in columns:
                 columns.append(key)
     if not columns:
-        return {"status": "PASS", "orientation": orientation, "split": False, "tables": []}
+        return {
+            "status": "PASS", "orientation": orientation, "split": False,
+            "tables": [], "empty_data_rows": [], "empty_data_row_ratio": 0.0,
+        }
     unmapped = [column for column in columns if column not in column_display_map]
     if unmapped:
         raise ValueError("Unmapped table columns: " + ", ".join(unmapped))
@@ -116,18 +221,51 @@ def sanitize_table(
     for column in columns:
         labels[column], groups[column] = _display_entry(column, column_display_map[column])
 
+    for row in material:
+        for column, value in row.items():
+            _check_debug_leak(value, column=column)
+
+    empty_rows, empty_ratio, empty_rows_failed = _empty_numeric_rows(
+        material, columns, float(min_non_empty_ratio),
+    )
     cleaned: list[dict[str, Any]] = []
     notes: dict[str, str] = {}
     lengths: dict[str, int] = {}
+    integer_columns: set[str] = set()
+    for column in columns:
+        values = [_numeric_decimal(row.get(column)) for row in material]
+        finite_values = [value for value in values if value is not None]
+        if finite_values and all(value == value.to_integral_value() for value in finite_values):
+            integer_columns.add(column)
+
+    p_columns = {
+        column for column in columns if _is_p_value_column(column, labels[column])
+    }
     for row in material:
         output: dict[str, Any] = {}
         for column in columns:
             value = row.get(column)
+            numeric = _numeric_decimal(value)
+            if column in p_columns and numeric is not None and numeric == 0:
+                raise ValueError(
+                    f"Zero p value in {column!r} is not publishable; provide a justified "
+                    "upper bound or non-zero scientific-notation value"
+                )
             length = _truncation_length(column, truncation_policy)
             if length is not None and value is not None:
                 value = str(value)[:length]
                 lengths[column] = length
                 notes[column] = f"{labels[column]} truncated to {length} characters."
+            elif numeric is not None and column in p_columns:
+                rounded = round_numeric(value, _precision_for(column, rounding_rules))
+                if _numeric_decimal(rounded) == 0 and numeric != 0:
+                    value = _scientific_decimal(numeric)
+                else:
+                    value = rounded
+            elif numeric is not None and (
+                column in integer_columns or _is_count_column(column)
+            ) and numeric == numeric.to_integral_value():
+                value = int(numeric)
             elif value is not None and column != "hash":
                 value = round_numeric(value, _precision_for(column, rounding_rules))
             output[column] = value
@@ -138,8 +276,11 @@ def sanitize_table(
     tables = []
     for index, block in enumerate(blocks):
         suffix = chr(ord("a") + index) if split else ""
+        table_title = f"{base_title} ({suffix})" if split else base_title
+        if title is None and split:
+            table_title = f"Table Sx{suffix}"
         tables.append({
-            "title": f"Table Sx{suffix}" if split else "Table Sx",
+            "title": table_title,
             "columns": block,
             "column_labels": {key: labels[key] for key in block},
             "rows": [{key: row.get(key) for key in block} for row in cleaned],
@@ -154,6 +295,8 @@ def sanitize_table(
         if not re.search(rf"\b{length}\s+characters\b", notes[column]):
             raise ValueError(f"Truncation footnote for {column!r} conflicts with output length")
     return {
-        "status": "PASS", "orientation": orientation, "split": split,
+        "status": "FAIL" if empty_rows_failed else "PASS",
+        "orientation": orientation, "split": split,
         "column_count": len(columns), "max_columns": limit, "tables": tables,
+        "empty_data_rows": empty_rows, "empty_data_row_ratio": empty_ratio,
     }
