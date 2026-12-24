@@ -123,6 +123,26 @@ class ReferenceDocxTests(unittest.TestCase):
             self.assertEqual(normal.find(f".//{_w('spacing')}").get(_w("line")), "360")
             self.assertTrue(audit_docx(path)["ok"])
 
+    def test_caption_and_bibliography_styles_use_requested_typography(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = build_reference_docx(Path(temp) / "reference.docx")
+            with zipfile.ZipFile(path) as archive:
+                styles = ET.fromstring(archive.read("word/styles.xml"))
+
+        for style_id in ("Caption", "ImageCaption"):
+            with self.subTest(style_id=style_id):
+                style = next(style for style in styles.iter(_w("style")) if style.get(_w("styleId")) == style_id)
+                self.assertEqual(style.find(f"./{_w('rPr')}/{_w('rFonts')}").get(_w("ascii")), "Arial")
+                self.assertEqual(style.find(f"./{_w('rPr')}/{_w('sz')}").get(_w("val")), "22")
+                self.assertEqual(style.find(f"./{_w('pPr')}/{_w('spacing')}").get(_w("line")), "240")
+                self.assertEqual(style.find(f"./{_w('pPr')}/{_w('jc')}").get(_w("val")), "both")
+
+        bibliography = next(style for style in styles.iter(_w("style")) if style.get(_w("styleId")) == "Bibliography")
+        self.assertEqual(bibliography.find(f"./{_w('rPr')}/{_w('rFonts')}").get(_w("ascii")), "Arial")
+        self.assertEqual(bibliography.find(f"./{_w('rPr')}/{_w('sz')}").get(_w("val")), "20")
+        self.assertEqual(bibliography.find(f"./{_w('pPr')}/{_w('spacing')}").get(_w("line")), "240")
+        self.assertEqual(bibliography.find(f"./{_w('pPr')}/{_w('jc')}").get(_w("val")), "left")
+
     def test_reference_docx_accepts_custom_font(self):
         with tempfile.TemporaryDirectory() as temp:
             path = build_reference_docx(Path(temp) / "reference.docx", font_name="Liberation Serif")
@@ -197,6 +217,45 @@ class PostprocessDocxTests(unittest.TestCase):
                 for node in document.iter(_w("sz")) if node.get(_w("val"))
             }
             self.assertTrue(sizes.issubset({18, 19, 20, 22, 24, 28}))
+
+    def test_caption_and_bibliography_paragraphs_override_pandoc_formatting(self):
+        document = (
+            f'<?xml version="1.0" encoding="UTF-8"?>'
+            f'<w:document xmlns:w="{W_NS}"><w:body>'
+            '<w:p><w:pPr><w:pStyle w:val="Caption"/>'
+            '<w:jc w:val="left"/><w:spacing w:line="360"/>'
+            '</w:pPr><w:r><w:rPr><w:sz w:val="20"/>'
+            '<w:szCs w:val="20"/></w:rPr><w:t>Figure 1. Caption</w:t></w:r></w:p>'
+            '<w:p><w:pPr><w:pStyle w:val="ImageCaption"/>'
+            '<w:spacing w:line="480"/></w:pPr>'
+            '<w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:t>Image caption</w:t></w:r></w:p>'
+            '<w:p><w:pPr><w:jc w:val="left"/><w:spacing w:line="360"/></w:pPr>'
+            '<w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>Table 1. Table note</w:t></w:r></w:p>'
+            '<w:p><w:pPr><w:pStyle w:val="Bibliography"/>'
+            '<w:spacing w:line="480"/></w:pPr><w:r><w:t>Reference entry</w:t></w:r></w:p>'
+            '</w:body></w:document>'
+        )
+        styles = f'<?xml version="1.0"?><w:styles xmlns:w="{W_NS}"/>'
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "caption-reference.docx"
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("word/document.xml", document)
+                archive.writestr("word/styles.xml", styles)
+            report = postprocess_docx(path)
+            with zipfile.ZipFile(path) as archive:
+                root = ET.fromstring(archive.read("word/document.xml"))
+
+        paragraphs = list(root.iter(_w("p")))
+        for paragraph in paragraphs[:3]:
+            ppr = paragraph.find(_w("pPr"))
+            self.assertEqual(ppr.find(_w("jc")).get(_w("val")), "both")
+            self.assertEqual(ppr.find(_w("spacing")).get(_w("line")), "240")
+            for run in paragraph.iter(_w("r")):
+                self.assertEqual(run.find(f"./{_w('rPr')}/{_w('sz')}").get(_w("val")), "22")
+                self.assertEqual(run.find(f"./{_w('rPr')}/{_w('szCs')}").get(_w("val")), "22")
+        self.assertEqual(paragraphs[3].find(f"./{_w('pPr')}/{_w('spacing')}").get(_w("line")), "240")
+        self.assertEqual(report["caption_bibliography_formatting"]["caption_paragraphs"], 3)
+        self.assertEqual(report["caption_bibliography_formatting"]["bibliography_paragraphs"], 1)
 
     def test_tableless_document_still_normalises_and_audits(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -943,6 +1002,23 @@ class FigureCaptionSectionDedupTests(unittest.TestCase):
         self.assertEqual(prepared.count("Figure 1."), 1)
         self.assertIn("![Overview](figures/figure1.png)", prepared)
 
+    def test_caption_section_followed_by_references_is_removed_and_unicode_caption_wins(self):
+        source = (
+            "## Results\n\n"
+            "![Overview](figures/figure1.png)\n\n"
+            "Figure 1. The beta3 response and DeltaG decrease from -0.5 V.\n\n"
+            "## Figure Captions\n\n"
+            "Figure 1. The β3 response and ΔG decrease from −0.5 V.\n\n"
+            "## References\n\n"
+            "[1] A reference entry.\n"
+        )
+        prepared = prepare_markdown_for_pandoc(source)
+        self.assertNotIn("## Figure Captions", prepared)
+        self.assertIn("## References", prepared)
+        self.assertIn("Figure 1. The β3 response and ΔG decrease from −0.5 V.", prepared)
+        self.assertNotIn("beta3", prepared)
+        self.assertEqual(prepared.count("Figure 1."), 1)
+
     def test_caption_section_is_retained_without_matching_embedded_image_and_caption(self):
         source = (
             "## Results\n\n"
@@ -952,14 +1028,17 @@ class FigureCaptionSectionDedupTests(unittest.TestCase):
         )
         self.assertIn("## Figure Captions", prepare_markdown_for_pandoc(source))
 
-    def test_caption_section_is_retained_when_caption_text_differs(self):
+    def test_caption_section_is_removed_when_figure_numbers_match_even_if_text_differs(self):
         source = (
             "## Results\n\n"
             "![Overview](figures/figure1.png)\n\n"
             "Figure 1. Inline caption.\n\n"
             "## Figure Captions\n\n"
-            "Figure 1. A different caption.\n"
+            "Figure 1. A different canonical caption.\n"
         )
-        self.assertIn("## Figure Captions", prepare_markdown_for_pandoc(source))
+        prepared = prepare_markdown_for_pandoc(source)
+        self.assertNotIn("## Figure Captions", prepared)
+        self.assertIn("Figure 1. Inline caption.", prepared)
+        self.assertEqual(prepared.count("Figure 1."), 1)
 
 

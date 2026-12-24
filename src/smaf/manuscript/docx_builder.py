@@ -121,8 +121,8 @@ def _style_xml(font_name: str = "Arial") -> bytes:
   {paragraph_style("BodyText", "Body Text")}
   {paragraph_style("FirstParagraph", "First Paragraph")}
   {paragraph_style("Compact", "Compact")}
-  {paragraph_style("Caption", "Caption", size=20, line=276, alignment="both", after=120)}
-  {paragraph_style("ImageCaption", "Image Caption", size=20, line=276, alignment="both", after=120)}
+  {paragraph_style("Caption", "Caption", size=22, line=240, alignment="both", after=120)}
+  {paragraph_style("ImageCaption", "Image Caption", size=22, line=240, alignment="both", after=120)}
   {paragraph_style("Bibliography", "Bibliography", size=20, line=240, alignment="left", after=0)}
   {paragraph_style("Footer", "footer", size=20, alignment="center", line=240, after=0)}
 </w:styles>'''
@@ -333,6 +333,58 @@ def _normalise_paragraph_alignments(
     return {"titles_centered": centered, "paragraphs_justified": justified}
 
 
+def _enforce_caption_and_bibliography_formatting(
+    document_root: ET.Element,
+) -> dict[str, int]:
+    """Pin caption and bibliography paragraph formatting after Pandoc/citeproc."""
+    body = document_root.find(_w("body"))
+    if body is None:
+        return {"caption_paragraphs": 0, "caption_runs_sized": 0, "bibliography_paragraphs": 0}
+
+    caption_pattern = re.compile(r"^(?:Figure\s+|Fig\.|Table\s+)", re.IGNORECASE)
+    caption_paragraphs = caption_runs_sized = bibliography_paragraphs = 0
+
+    def set_single_line_spacing(paragraph: ET.Element) -> None:
+        ppr = _ensure_child(paragraph, _w("pPr"), first=True)
+        nodes = list(ppr.findall(_w("spacing")))
+        spacing = nodes[0] if nodes else ET.SubElement(ppr, _w("spacing"))
+        for duplicate in nodes[1:]:
+            ppr.remove(duplicate)
+        spacing.set(_w("line"), "240")
+        spacing.set(_w("lineRule"), "auto")
+
+    def set_run_size(run: ET.Element) -> None:
+        rpr = _ensure_child(run, _w("rPr"), first=True)
+        for tag in (_w("sz"), _w("szCs")):
+            nodes = list(rpr.findall(tag))
+            size = nodes[0] if nodes else ET.SubElement(rpr, tag)
+            for duplicate in nodes[1:]:
+                rpr.remove(duplicate)
+            size.set(_w("val"), "22")
+
+    for paragraph in document_root.iter(_w("p")):
+        ppr = paragraph.find(_w("pPr"))
+        style_node = ppr.find(_w("pStyle")) if ppr is not None else None
+        style_id = (style_node.get(_w("val")) or "").casefold() if style_node is not None else ""
+        paragraph_text = "".join(node.text or "" for node in paragraph.iter(_w("t"))).lstrip()
+        if style_id in {"caption", "imagecaption"} or caption_pattern.match(paragraph_text):
+            _set_paragraph_alignment(paragraph, "both")
+            set_single_line_spacing(paragraph)
+            caption_paragraphs += 1
+            for run in paragraph.iter(_w("r")):
+                set_run_size(run)
+                caption_runs_sized += 1
+        elif style_id == "bibliography":
+            set_single_line_spacing(paragraph)
+            bibliography_paragraphs += 1
+
+    return {
+        "caption_paragraphs": caption_paragraphs,
+        "caption_runs_sized": caption_runs_sized,
+        "bibliography_paragraphs": bibliography_paragraphs,
+    }
+
+
 def _normalise_typography(root: ET.Element) -> dict[str, int]:
     sizes_changed = 0
     spacing_changed = 0
@@ -476,6 +528,7 @@ def postprocess_docx(path: str | Path) -> dict[str, Any]:
     _enforce_normal_style(styles_root)
     fonts_locked = _normalise_fonts(document_root) + _normalise_fonts(styles_root)
     alignment_report = _normalise_paragraph_alignments(document_root, styles_root)
+    caption_bibliography_report = _enforce_caption_and_bibliography_formatting(document_root)
 
     tables = list(document_root.iter(_w("tbl")))
     table_reports = [_format_table(table) for table in tables]
@@ -517,6 +570,7 @@ def postprocess_docx(path: str | Path) -> dict[str, Any]:
         "styles_typography": styles_typography,
         "fonts_locked_to_arial": fonts_locked,
         "alignment": alignment_report,
+        "caption_bibliography_formatting": caption_bibliography_report,
     }
 
 def _builtin_csl_path(journal: str) -> Path:
@@ -1084,59 +1138,75 @@ def _normalise_pipe_tables(markdown_text: str) -> str:
 
 
 def _remove_duplicate_figure_captions_section(markdown_text: str) -> str:
-    """Drop a trailing Figure Captions section only when its captions duplicate inline figures."""
+    """Remove a duplicate caption section when inline figures already carry its figure numbers."""
     lines = markdown_text.splitlines()
     heading_pattern = re.compile(r"^ {0,3}##[ \t]+Figure Captions[ \t]*#*[ \t]*$", re.IGNORECASE)
-    heading_indexes = [index for index, line in enumerate(lines) if heading_pattern.fullmatch(line)]
+    heading_indexes = [
+        index for index, line in enumerate(lines)
+        if heading_pattern.fullmatch(line)
+    ]
     if not heading_indexes:
         return markdown_text
-    heading_index = heading_indexes[-1]
-    trailing_lines = lines[heading_index + 1:]
-    if any(re.match(r"^ {0,3}#{1,6}[ \t]+", line) for line in trailing_lines):
-        return markdown_text
 
-    body_text = "\n".join(lines[:heading_index])
+    heading_index = heading_indexes[-1]
+    section_end = next(
+        (
+            index for index in range(heading_index + 1, len(lines))
+            if re.match(r"^ {0,3}#{1,2}[ \t]+", lines[index])
+        ),
+        len(lines),
+    )
+    body_lines = lines[:heading_index]
+    section_lines = lines[heading_index + 1:section_end]
+    body_text = "\n".join(body_lines)
     if not re.search(r"!\[[^\]]*\]\s*(?:\([^)]*\)|\[[^]]*\])", body_text):
         return markdown_text
 
     caption_start = re.compile(
-        r"^(?:[-*+]\s+|\d+[.)]\s+)?\*{0,2}Figure\s+(\d+)\.\*{0,2}\s*(.*?)\s*$",
+        r"^(?:[-*+]\s+|\d+[.)]\s+)?\*{0,2}Figure\s+(?P<number>\d+)\.\*{0,2}\s*(?P<text>.*?)\s*$",
         re.IGNORECASE,
     )
 
-    def captions(text: str) -> dict[str, set[str]]:
-        found: dict[str, set[str]] = {}
-        active_number: str | None = None
-        active_parts: list[str] = []
+    def parse_captions(caption_lines: list[str]) -> dict[str, list[dict[str, Any]]]:
+        found: dict[str, list[dict[str, Any]]] = {}
+        active: dict[str, Any] | None = None
 
         def flush() -> None:
-            nonlocal active_number, active_parts
-            if active_number is not None:
-                caption = re.sub(r"[*_\x60]", "", " ".join(active_parts)).strip()
-                normalised = re.sub(r"\s+", " ", caption).casefold()
-                found.setdefault(active_number, set()).add(normalised)
-            active_number = None
-            active_parts = []
+            nonlocal active
+            if active is not None:
+                active["text"] = re.sub(r"[*_\x60]", "", " ".join(active["parts"])).strip()
+                found.setdefault(active["number"], []).append(active)
+            active = None
 
-        for line in text.splitlines():
-            stripped = line.strip()
+        for line_index, raw_line in enumerate(caption_lines):
+            stripped = raw_line.strip()
             if not stripped:
                 flush()
                 continue
             match = caption_start.match(stripped)
             if match is not None:
                 flush()
-                active_number = match.group(1)
-                active_parts = [match.group(2)]
-            elif active_number is not None:
-                active_parts.append(stripped)
+                leading = raw_line[:len(raw_line) - len(raw_line.lstrip())]
+                active = {
+                    "number": match.group("number"),
+                    "start": line_index,
+                    "end": line_index,
+                    "prefix": leading + stripped[:match.start("text")],
+                    "first_text": match.group("text"),
+                    "continuations": [],
+                    "parts": [match.group("text")],
+                }
+            elif active is not None:
+                active["end"] = line_index
+                active["continuations"].append(raw_line)
+                active["parts"].append(stripped)
         flush()
         return found
 
-    def section_contains_only_captions(text: str) -> bool:
+    def section_contains_only_captions(caption_lines: list[str]) -> bool:
         active = False
         found_any = False
-        for line in text.splitlines():
+        for line in caption_lines:
             stripped = line.strip()
             if not stripped:
                 active = False
@@ -1148,21 +1218,65 @@ def _remove_duplicate_figure_captions_section(markdown_text: str) -> str:
                 return False
         return found_any
 
-    inline_captions = captions(body_text)
-    listed_section = "\n".join(trailing_lines)
-    repeated_captions = captions(listed_section)
-    if not inline_captions or not repeated_captions:
+    inline_captions = parse_captions(body_lines)
+    listed_captions = parse_captions(section_lines)
+    if not inline_captions or not listed_captions:
         return markdown_text
-    if set(repeated_captions) != set(inline_captions):
+    if not section_contains_only_captions(section_lines):
         return markdown_text
-    if not section_contains_only_captions(listed_section):
-        return markdown_text
-    for figure_number, values in repeated_captions.items():
-        if not values.issubset(inline_captions.get(figure_number, set())):
-            return markdown_text
 
-    result = "\n".join(lines[:heading_index]).rstrip()
-    return result + ("\n" if markdown_text.endswith(("\n", "\r")) and result else "")
+    inline_numbers = {int(number) for number in inline_captions}
+    listed_numbers = {int(number) for number in listed_captions}
+
+    def is_one_to_k(numbers: set[int]) -> bool:
+        return bool(numbers) and min(numbers) == 1 and max(numbers) == len(numbers)
+
+    if (
+        inline_numbers != listed_numbers
+        or not is_one_to_k(inline_numbers)
+        or not is_one_to_k(listed_numbers)
+    ):
+        return markdown_text
+
+    greek_names = {
+        "α": "alpha", "β": "beta", "γ": "gamma", "δ": "delta",
+        "ε": "epsilon", "ζ": "zeta", "η": "eta", "θ": "theta",
+        "ι": "iota", "κ": "kappa", "λ": "lambda", "μ": "mu",
+        "ν": "nu", "ξ": "xi", "ο": "omicron", "π": "pi",
+        "ρ": "rho", "σ": "sigma", "ς": "sigma", "τ": "tau",
+        "υ": "upsilon", "φ": "phi", "χ": "chi", "ψ": "psi",
+        "ω": "omega",
+    }
+    symbol_translation = str.maketrans({**greek_names, "−": "-"})
+
+    def comparable_caption(value: str) -> str:
+        plain = re.sub(r"[*_\x60]", "", value)
+        normalised = plain.translate(symbol_translation).casefold()
+        return re.sub(r"\s+", " ", normalised).strip()
+
+    preferred_symbol = re.compile(r"[\u0370-\u03ff\u1f00-\u1fff\u2212]")
+    replacements: list[tuple[int, int, list[str]]] = []
+    for number in sorted(inline_captions, key=int):
+        inline_items, listed_items = inline_captions[number], listed_captions[number]
+        if len(inline_items) != 1 or len(listed_items) != 1:
+            continue
+        inline_item, listed_item = inline_items[0], listed_items[0]
+        listed_text, inline_text = listed_item["text"], inline_item["text"]
+        if (
+            set(preferred_symbol.findall(listed_text))
+            - set(preferred_symbol.findall(inline_text))
+            and comparable_caption(listed_text) == comparable_caption(inline_text)
+        ):
+            replacements.append((
+                inline_item["start"], inline_item["end"],
+                [inline_item["prefix"] + listed_item["first_text"], *listed_item["continuations"]],
+            ))
+
+    for start, end, replacement_lines in sorted(replacements, reverse=True):
+        body_lines[start:end + 1] = replacement_lines
+    return "\n".join(body_lines + lines[section_end:])
+
+
 
 
 def prepare_markdown_for_pandoc(

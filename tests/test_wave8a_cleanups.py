@@ -19,7 +19,9 @@ from smaf.literature.canonical import (
     fetch_canonical_record, render_bibliography, save_canonical_registry,
 )
 from smaf.literature.cli import render_main
-from smaf.manuscript.docx_builder import build_docx, find_pandoc
+from smaf.manuscript.docx_builder import (
+    build_docx, find_pandoc, prepare_markdown_for_pandoc,
+)
 from smaf.literature.verifier import verify_reference
 from smaf.table_sanitizer import sanitize_table
 
@@ -328,6 +330,24 @@ if __name__ == "__main__":
 
 
 class CslJournalArticleTypeTests(unittest.TestCase):
+    def test_review_and_journal_article_types_map_to_article_journal(self):
+        for source_type in ("review", "review-article", "journal-article"):
+            with self.subTest(source_type=source_type):
+                payload = json.loads(render_bibliography([{
+                    "type": source_type,
+                    "doi": f"10.1234/{source_type}",
+                    "title": "A Review of Example",
+                    "authors": [],
+                }], style="csl-json"))
+                self.assertEqual(payload[0]["type"], "article-journal")
+
+    def test_article_with_issue_only_metadata_maps_to_article_journal(self):
+        payload = json.loads(render_bibliography([{
+            "type": "article", "doi": "10.1234/issue-only",
+            "title": "An Issue-Metadata Article", "authors": [], "issue": "3",
+        }], style="csl-json"))
+        self.assertEqual(payload[0]["type"], "article-journal")
+
     def test_openalex_article_with_journal_metadata_maps_to_article_journal(self):
         record = {
             "id": "openalex-journal-record",
@@ -383,6 +403,8 @@ class CslJournalArticleTypeTests(unittest.TestCase):
         csl_path = Path(__file__).resolve().parents[1] / "templates" / "csl" / "nature.csl"
         root = ET.parse(csl_path).getroot()
         ns = {"csl": "http://purl.org/net/xbiblio/csl"}
+        bibliography = root.find("csl:bibliography", ns)
+        self.assertEqual(bibliography.get("line-spacing"), "1")
         macros = {macro.get("name"): macro for macro in root.findall("csl:macro", ns)}
         volume_macro = macros["volume"]
         self.assertTrue(any(
@@ -401,6 +423,25 @@ class CslJournalArticleTypeTests(unittest.TestCase):
             "journal_abbrev": "J. Example", "volume": "12",
         }], style="csl-json"))[0]
         self.assertEqual(mapped["type"], "article-journal")
+
+    def test_figure_captions_with_reference_section_are_deduplicated_by_number(self):
+        source = (
+            "## Results\n\n"
+            "![Overview](figures/figure1.png)\n\n"
+            "Figure 1. The beta3 response and DeltaG decrease from -0.5 V.\n\n"
+            "## Figure Captions\n\n"
+            "Figure 1. The β3 response and ΔG decrease from −0.5 V.\n\n"
+            "## References\n\n"
+            "[1] A reference entry.\n"
+        )
+        prepared = prepare_markdown_for_pandoc(source)
+        self.assertNotIn("## Figure Captions", prepared)
+        self.assertIn("## References", prepared)
+        self.assertIn("β3", prepared)
+        self.assertIn("ΔG", prepared)
+        self.assertIn("−0.5 V", prepared)
+        self.assertNotIn("beta3", prepared)
+        self.assertEqual(prepared.count("Figure 1."), 1)
 
     def test_nature_csl_citeproc_renders_italic_abbreviation_and_bold_volume_when_pandoc_is_available(self):
         try:

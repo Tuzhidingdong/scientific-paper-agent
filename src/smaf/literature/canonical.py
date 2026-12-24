@@ -312,6 +312,8 @@ def _csl_json_record(record: dict[str, Any], index: int) -> dict[str, Any]:
     kind = str(record.get("type") or "journal-article").lower()
     type_map = {
         "journal-article": "article-journal",
+        "review": "article-journal",
+        "review-article": "article-journal",
         "proceedings-article": "paper-conference",
         "book-chapter": "chapter",
         "posted-content": "article",
@@ -331,7 +333,7 @@ def _csl_json_record(record: dict[str, Any], index: int) -> dict[str, Any]:
     is_preprint = kind == "posted-content" or doi_key.startswith(preprint_prefixes)
     has_journal_metadata = any(
         record.get(field) not in (None, "", [], {})
-        for field in ("journal", "container-title", "volume")
+        for field in ("journal", "journal_abbrev", "container-title", "container-title-short", "volume", "issue")
     )
     if is_preprint:
         csl_type = "article"
