@@ -285,7 +285,7 @@ class CslStyleTests(unittest.TestCase):
             with self.subTest(style=name):
                 root = ET.parse(CSL_DIR / f"{name}.csl").getroot()
                 self.assertEqual(root.tag, "{http://purl.org/net/xbiblio/csl}style")
-                self.assertEqual(root.attrib["version"], "1.0.2")
+                self.assertEqual(root.attrib["version"], "1.0")
                 citation = root.find("{http://purl.org/net/xbiblio/csl}citation")
                 self.assertEqual(citation.attrib["collapse"], "citation-number")
                 layout = citation.find("{http://purl.org/net/xbiblio/csl}layout")
