@@ -313,7 +313,10 @@ class MarkdownPrebuildNormalisationTests(unittest.TestCase):
             captured = {}
 
             def fake_run(command, **kwargs):
-                captured["markdown_path"] = Path(command[-1])
+                captured["markdown_path"] = next(
+                    Path(argument) for argument in command
+                    if isinstance(argument, str) and argument.endswith(".md")
+                )
                 captured["markdown"] = captured["markdown_path"].read_text(
                     encoding="utf-8"
                 )
