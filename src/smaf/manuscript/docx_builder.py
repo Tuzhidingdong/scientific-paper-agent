@@ -532,11 +532,13 @@ def _restore_markdown_literals(markdown_text: str, protected: list[str]) -> str:
 
 
 def _normalise_title_value(value: str) -> str:
-    return " ".join(value.split()).casefold()
+    """Normalize title text for duplicate detection, ignoring a terminal period."""
+    normalized = " ".join(value.split()).casefold()
+    return re.sub(r"[.。]+$", "", normalized).strip()
 
 
 def _remove_duplicate_front_matter_title(markdown_text: str) -> str:
-    """Remove a first-body H1 only when it duplicates a YAML title value."""
+    """Remove a duplicate first-body H1 or standalone bold paragraph."""
     lines = markdown_text.splitlines()
     if not lines or lines[0].strip() != "---":
         return markdown_text
@@ -576,11 +578,17 @@ def _remove_duplicate_front_matter_title(markdown_text: str) -> str:
     if first_body is None:
         return markdown_text
 
-    heading = re.fullmatch(r" {0,3}#\s+(.+?)\s*#*\s*", lines[first_body])
-    if heading is None:
-        return markdown_text
-    heading_title = heading.group(1).strip()
-    if _normalise_title_value(heading_title) != _normalise_title_value(title_value):
+    first_line = lines[first_body]
+    heading = re.fullmatch(r" {0,3}#\s+(.+?)\s*#*\s*", first_line)
+    if heading is not None:
+        duplicate_title = heading.group(1).strip()
+    else:
+        bold = re.fullmatch(r" {0,3}\*\*(.+?)\*\*[ \t]*", first_line)
+        if bold is None:
+            return markdown_text
+        duplicate_title = bold.group(1).strip()
+
+    if _normalise_title_value(duplicate_title) != _normalise_title_value(title_value):
         return markdown_text
 
     del lines[first_body]
@@ -661,45 +669,93 @@ def _convert_numeric_citations(markdown_text: str, reference_ids: list[str]) -> 
 
 
 _ADJACENT_CITATION_RE = re.compile(
-    r"\[\s*@[^]\r\n]+\](?:[ \t]*\[\s*@[^]\r\n]+\])+"
+    r"\[\s*@[^]\r\n]+?\](?:[ \t]*(?:,[ \t]*)?\[\s*@[^]\r\n]+?\])+"
 )
 
 
 def _merge_adjacent_pandoc_citations(markdown_text: str) -> str:
+    """Merge adjacent bracketed citations separated by spaces or commas."""
     def replace(match: re.Match[str]) -> str:
-        citations = re.findall(r"\[\s*(@[^]\r\n]+)\]", match.group(0))
+        citations = re.findall(r"\[\s*(@[^]\r\n]+?)\s*\]", match.group(0))
         return "[" + "; ".join(citation.strip() for citation in citations) + "]"
 
     return _ADJACENT_CITATION_RE.sub(replace, markdown_text)
 
 
+def _merge_adjacent_bare_pandoc_citations(
+    markdown_text: str, reference_ids: list[str]
+) -> str:
+    """Wrap whitespace/comma-linked bare @IDs only when every ID is canonical."""
+    identifiers = sorted(
+        {str(identifier) for identifier in reference_ids if str(identifier)},
+        key=len,
+        reverse=True,
+    )
+    if len(identifiers) < 2:
+        return markdown_text
+
+    alternatives = "|".join(re.escape(identifier) for identifier in identifiers)
+    # Only accept a token boundary after an exact CSL ID. A final sentence
+    # period is allowed, but a period followed by a letter remains part of an ID.
+    token = (
+        rf"@(?:{alternatives})"
+        r"(?=$|[\s,;)\]}!?]|\.(?![A-Za-z0-9]))"
+    )
+    separator = r"(?:[ \t]+|[ \t]*,[ \t]*)"
+    chain_re = re.compile(
+        rf"(?<![A-Za-z0-9_@])({token}(?:{separator}{token})+)"
+    )
+
+    def replace(match: re.Match[str]) -> str:
+        original = match.group(1)
+        prefix = markdown_text[:match.start()]
+        suffix = markdown_text[match.end():]
+
+        # Do not rewrite content inside a Markdown bracket expression, and do
+        # not partially consume a longer adjacent chain containing an unknown ID.
+        if prefix.rfind("[") > prefix.rfind("]"):
+            return original
+        if re.search(
+            r"@[^\s,;()\[\]{}<>]+(?:[ \t]+|[ \t]*,[ \t]*)$",
+            prefix,
+        ):
+            return original
+        if re.match(separator + r"@", suffix):
+            return original
+
+        citations = re.findall(r"@(?:" + alternatives + r")", original)
+        return "[" + "; ".join(citations) + "]"
+
+    return chain_re.sub(replace, markdown_text)
+
+
 def _anchor_references_and_remove_empty_tail_headings(
     markdown_text: str, *, add_missing_heading: bool = False
 ) -> str:
-    """Place Pandoc's bibliography div under a References heading.
-
-    When a non-empty canonical bibliography and live citations are supplied,
-    create the heading and anchor if the source omitted them.
-    """
+    """Place the bibliography anchor and remove stale bibliography placeholders."""
     lines = markdown_text.splitlines()
+    placeholder_re = re.compile(
+        r"^\s*\[AUTHOR INPUT REQUIRED:\s*bibliography\b.*\]\s*$",
+        re.IGNORECASE,
+    )
+    # A stale placeholder is not useful author-facing content, regardless of
+    # whether it appears under References or elsewhere in the source document.
+    lines = [line for line in lines if placeholder_re.fullmatch(line) is None]
+
+    references_heading_re = re.compile(
+        r" {0,3}(#{1,2})[ \t]+References[ \t]*#*[ \t]*",
+        re.IGNORECASE,
+    )
     reference_index = next(
         (
             index for index, line in enumerate(lines)
-            if re.fullmatch(
-                r" {0,3}(#{1,2})[ \t]+References[ \t]*#*[ \t]*",
-                line,
-                re.IGNORECASE,
-            )
+            if references_heading_re.fullmatch(line)
         ),
         None,
     )
 
     if reference_index is not None:
-        heading = re.fullmatch(
-            r" {0,3}(#{1,2})[ \t]+References[ \t]*#*[ \t]*",
-            lines[reference_index],
-            re.IGNORECASE,
-        )
+        heading = references_heading_re.fullmatch(lines[reference_index])
         assert heading is not None
         level = len(heading.group(1))
         section_end = len(lines)
@@ -716,29 +772,30 @@ def _anchor_references_and_remove_empty_tail_headings(
             first_content = reference_index + 1
             while first_content < section_end and not lines[first_content].strip():
                 first_content += 1
-            if (
-                first_content < section_end
-                and re.match(
-                    r"^\s*\[AUTHOR INPUT REQUIRED:\s*bibliography\b.*\]\s*$",
-                    lines[first_content],
-                    re.IGNORECASE,
-                )
-            ):
-                first_content += 1
-                while first_content < section_end and not lines[first_content].strip():
-                    first_content += 1
             lines[reference_index + 1:first_content] = ["", "::: {#refs}", ":::", ""]
     elif add_missing_heading:
-        anchor_index = next(
+        # Move any orphan anchor to the proper References location rather than
+        # leaving it after declarations or creating a second bibliography div.
+        lines = [
+            line for line in lines
+            if re.fullmatch(r" {0,3}:::\s*\{#refs\}\s*", line) is None
+        ]
+        tail_declaration_re = re.compile(
+            r" {0,3}#{1,2}[ \t]+"
+            r"(?:Acknowledgements|Author Contributions|Competing Interests)"
+            r"[ \t]*#*[ \t]*",
+            re.IGNORECASE,
+        )
+        insertion_index = next(
             (
                 index for index, line in enumerate(lines)
-                if re.fullmatch(r" {0,3}:::\s*\{#refs\}\s*", line)
+                if tail_declaration_re.fullmatch(line)
             ),
             None,
         )
-        if anchor_index is not None:
-            lines[anchor_index:anchor_index] = ["## References", ""]
-        else:
+        if insertion_index is None:
+            # Retain the previous cleanup of empty terminal headings, then put
+            # References at the true end of the manuscript/SI.
             while lines and not lines[-1].strip():
                 lines.pop()
             while lines and re.fullmatch(
@@ -747,11 +804,23 @@ def _anchor_references_and_remove_empty_tail_headings(
                 lines.pop()
                 while lines and not lines[-1].strip():
                     lines.pop()
-            if lines:
-                lines.extend(["", "## References", "", "::: {#refs}", ":::"])
-            else:
-                lines = ["## References", "", "::: {#refs}", ":::"]
+            insertion_index = len(lines)
 
+        before = lines[:insertion_index]
+        after = lines[insertion_index:]
+        while before and not before[-1].strip():
+            before.pop()
+        while after and not after[0].strip():
+            after.pop()
+
+        block = ["## References", "", "::: {#refs}", ":::"]
+        if before:
+            before.append("")
+        if after:
+            block.append("")
+        lines = before + block + after
+
+    # Preserve the established behavior of dropping empty trailing headings.
     while lines and not lines[-1].strip():
         lines.pop()
     while lines and re.fullmatch(
@@ -931,6 +1000,8 @@ def prepare_markdown_for_pandoc(
         prepared = _convert_mixed_numeric_citation_chains(prepared, reference_ids)
         prepared = _convert_numeric_citations(prepared, reference_ids)
     prepared = _merge_adjacent_pandoc_citations(prepared)
+    if reference_ids:
+        prepared = _merge_adjacent_bare_pandoc_citations(prepared, reference_ids)
     prepared = _anchor_references_and_remove_empty_tail_headings(
         prepared,
         add_missing_heading=bool(reference_ids) and _contains_pandoc_citation(prepared),

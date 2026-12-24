@@ -259,6 +259,92 @@ class MarkdownPrebuildNormalisationTests(unittest.TestCase):
             self.assertIn("After display math [@id1].", display_prepared)
             self.assertIn(f"{code_fence}text\n[8]\n{code_fence}", prepared)
 
+    def test_yaml_title_also_removes_standalone_bold_si_title(self):
+        cases = (
+            (
+                "title: \"Supplementary Information.\"",
+                "**  SUPPLEMENTARY Information  **",
+            ),
+            (
+                "title: Main Manuscript.",
+                "# main manuscript",
+            ),
+            (
+                "title: Main Manuscript",
+                "# Main Manuscript.",
+            ),
+        )
+        for metadata, duplicate in cases:
+            with self.subTest(duplicate=duplicate):
+                source = f"---\n{metadata}\n---\n\n{duplicate}\n\nActual content.\n"
+                prepared = prepare_markdown_for_pandoc(source)
+                self.assertNotIn(duplicate, prepared)
+                self.assertIn("Actual content.", prepared)
+
+    def test_bracketed_and_bare_doi_citation_chains_are_merged_only_for_known_ids(self):
+        with tempfile.TemporaryDirectory() as temp:
+            bibliography = Path(temp) / "doi-refs.csl.json"
+            bibliography.write_text(
+                json.dumps([
+                    {"id": "10.1021/a", "type": "article-journal"},
+                    {"id": "10.1016/b", "type": "article-journal"},
+                    {"id": "10.1021/c", "type": "article-journal"},
+                    {"id": "a", "type": "article-journal"},
+                    {"id": "b", "type": "article-journal"},
+                    {"id": "c", "type": "article-journal"},
+                    {"id": "d", "type": "article-journal"},
+                ]),
+                encoding="utf-8",
+            )
+            tick = chr(96)
+            source = (
+                "Known DOI chain @10.1021/a @10.1016/b, @10.1021/c. "
+                "Bracketed [@a], [@b] and [@c] [@d]. "
+                f"Inline code {tick}@10.1021/a @10.1016/b{tick} stays literal. "
+                "Unknown chain @10.1021/a @unknown/ref must stay unchanged.\n"
+            )
+            prepared = prepare_markdown_for_pandoc(
+                source, csl_json_path=bibliography
+            )
+            self.assertIn(
+                "[@10.1021/a; @10.1016/b; @10.1021/c]",
+                prepared,
+            )
+            self.assertIn("[@a; @b]", prepared)
+            self.assertIn("[@c; @d]", prepared)
+            self.assertIn(
+                f"Inline code {tick}@10.1021/a @10.1016/b{tick}",
+                prepared,
+            )
+            self.assertIn(
+                "Unknown chain @10.1021/a @unknown/ref must stay unchanged",
+                prepared,
+            )
+
+    def test_references_anchor_precedes_acknowledgements_and_removes_any_bibliography_placeholder(self):
+        with tempfile.TemporaryDirectory() as temp:
+            bibliography = Path(temp) / "refs.csl.json"
+            bibliography.write_text(
+                json.dumps([{"id": "ref-a", "type": "article-journal"}]),
+                encoding="utf-8",
+            )
+            source = (
+                "Evidence [@ref-a].\n\n"
+                "[AUTHOR INPUT REQUIRED: bibliography metadata pending]\n\n"
+                "## Acknowledgements\n"
+                "We thank the synthetic contributors.\n"
+            )
+            prepared = prepare_markdown_for_pandoc(
+                source, csl_json_path=bibliography
+            )
+            self.assertLess(
+                prepared.index("## References"),
+                prepared.index("## Acknowledgements"),
+            )
+            self.assertIn("## References\n\n::: {#refs}\n:::", prepared)
+            self.assertNotIn("AUTHOR INPUT REQUIRED: bibliography", prepared)
+            self.assertEqual(prepared.count("::: {#refs}"), 1)
+
     def test_invalid_numeric_citation_index_is_left_unchanged(self):
         with tempfile.TemporaryDirectory() as temp:
             bibliography = self._write_bibliography(Path(temp) / "refs.csl.json", 2)
