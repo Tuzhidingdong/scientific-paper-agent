@@ -23,6 +23,7 @@ from xml.sax.saxutils import escape
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math"
+A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
 REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
 CT_NS = "http://schemas.openxmlformats.org/package/2006/content-types"
 XML_NS = "http://www.w3.org/XML/1998/namespace"
@@ -30,12 +31,26 @@ XML_NS = "http://www.w3.org/XML/1998/namespace"
 ET.register_namespace("w", W_NS)
 ET.register_namespace("r", R_NS)
 ET.register_namespace("m", M_NS)
+ET.register_namespace("a", A_NS)
 
 def _w(local: str) -> str:
     return f"{{{W_NS}}}{local}"
 
 def _xml_bytes(root: ET.Element) -> bytes:
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
+def _normalise_theme_fonts(theme_bytes: bytes) -> tuple[bytes, int]:
+    """Pin every declared DrawingML theme font to Arial."""
+    root = ET.fromstring(theme_bytes)
+    changed = 0
+    for local_name in ("latin", "ea", "cs"):
+        for node in root.iter(f"{{{A_NS}}}{local_name}"):
+            typeface = node.get("typeface")
+            if typeface and typeface.strip() and typeface != "Arial":
+                node.set("typeface", "Arial")
+                changed += 1
+    return _xml_bytes(root), changed
 
 def find_pandoc() -> str:
     """Locate Pandoc from PATH, then from pypandoc/pypandoc-binary."""
@@ -267,13 +282,43 @@ def _normalise_colours(root: ET.Element) -> int:
                 changed += 1
     return changed
 
-def _normalise_fonts(root: ET.Element) -> int:
-    """Remove theme-font fallbacks and pin every explicit run font to Arial."""
+def _ensure_arial_rfonts(rpr: ET.Element) -> int:
+    """Ensure an rPr has all four explicit Arial font slots."""
+    changed = 0
+    fonts = _ensure_child(rpr, _w("rFonts"), first=True)
     theme_attributes = {
         _w("asciiTheme"), _w("hAnsiTheme"), _w("eastAsiaTheme"),
         _w("cstheme"), _w("csTheme"),
     }
+    for attribute in theme_attributes:
+        if attribute in fonts.attrib:
+            del fonts.attrib[attribute]
+            changed += 1
+    for attribute in (_w("ascii"), _w("hAnsi"), _w("eastAsia"), _w("cs")):
+        if fonts.get(attribute) != "Arial":
+            fonts.set(attribute, "Arial")
+            changed += 1
+    return changed
+
+
+def _ensure_style_rpr(style: ET.Element) -> ET.Element:
+    rpr = style.find(_w("rPr"))
+    if rpr is not None:
+        return rpr
+    rpr = ET.Element(_w("rPr"))
+    following_tags = {_w("tblPr"), _w("trPr"), _w("tcPr"), _w("tblStylePr")}
+    index = next((i for i, child in enumerate(list(style)) if child.tag in following_tags), len(style))
+    style.insert(index, rpr)
+    return rpr
+
+
+def _normalise_fonts(root: ET.Element) -> int:
+    """Remove theme fallbacks, pin explicit runs, and complete style font defaults."""
     changed = 0
+    theme_attributes = {
+        _w("asciiTheme"), _w("hAnsiTheme"), _w("eastAsiaTheme"),
+        _w("cstheme"), _w("csTheme"),
+    }
     for fonts in root.iter(_w("rFonts")):
         for attribute in theme_attributes:
             if attribute in fonts.attrib:
@@ -283,6 +328,16 @@ def _normalise_fonts(root: ET.Element) -> int:
             if fonts.get(attribute) != "Arial":
                 fonts.set(attribute, "Arial")
                 changed += 1
+
+    if root.tag == _w("styles"):
+        doc_defaults = _ensure_child(root, _w("docDefaults"), first=True)
+        rpr_default = _ensure_child(doc_defaults, _w("rPrDefault"), first=True)
+        default_rpr = _ensure_child(rpr_default, _w("rPr"), first=True)
+        changed += _ensure_arial_rfonts(default_rpr)
+        for style in root.iter(_w("style")):
+            if style.get(_w("type"), "paragraph") not in {"paragraph", "character"}:
+                continue
+            changed += _ensure_arial_rfonts(_ensure_style_rpr(style))
     return changed
 
 
@@ -302,35 +357,152 @@ def _set_paragraph_alignment(paragraph: ET.Element, value: str) -> bool:
 def _normalise_paragraph_alignments(
     document_root: ET.Element, styles_root: ET.Element
 ) -> dict[str, int]:
-    """Set title/body/caption alignment without touching headings, tables or references."""
+    """Justify manuscript paragraph styles and body paragraphs, preserving headings and images."""
     centered = 0
     justified = 0
+    excluded = {"heading1", "heading2", "heading3", "bibliography", "smaftabletext"}
     for style in styles_root.iter(_w("style")):
-        if (style.get(_w("styleId")) or "").casefold() == "title":
+        if style.get(_w("type"), "paragraph") != "paragraph":
+            continue
+        raw_id = style.get(_w("styleId")) or ""
+        style_id = re.sub(r"[^a-z0-9]", "", raw_id.casefold())
+        if style_id in {"title", "smaffigureimage"}:
             centered += int(_set_paragraph_alignment(style, "center"))
+        elif style_id not in excluded and style_id not in {"header", "footer"}:
+            justified += int(_set_paragraph_alignment(style, "both"))
 
     body = document_root.find(_w("body"))
     if body is None:
         return {"titles_centered": centered, "paragraphs_justified": justified}
-    body_style_ids = {"normal", "bodytext", "firstparagraph", "compact", "caption", "imagecaption"}
-    caption_pattern = re.compile(r"^(?:Figure\s+|Fig\.|Table\s+)", re.IGNORECASE)
     for paragraph in body.findall(_w("p")):
         ppr = paragraph.find(_w("pPr"))
         style_node = ppr.find(_w("pStyle")) if ppr is not None else None
-        style_id = (style_node.get(_w("val")) or "").casefold() if style_node is not None else ""
-        paragraph_text = "".join(node.text or "" for node in paragraph.iter(_w("t"))).lstrip()
+        raw_id = (style_node.get(_w("val")) or "") if style_node is not None else ""
+        style_id = re.sub(r"[^a-z0-9]", "", raw_id.casefold())
+        paragraph_text = "".join(node.text or "" for node in paragraph.iter(_w("t"))).strip()
+        has_drawing = paragraph.find(f".//{_w('drawing')}") is not None
         if style_id == "title":
             centered += int(_set_paragraph_alignment(paragraph, "center"))
-        elif (
-            style_id not in {"heading1", "heading2", "heading3", "bibliography"}
-            and (
-                style_id in body_style_ids
-                or not style_id
-                or caption_pattern.match(paragraph_text) is not None
-            )
-        ):
+        elif has_drawing and not paragraph_text:
+            centered += int(_set_paragraph_alignment(paragraph, "center"))
+        elif style_id not in excluded:
             justified += int(_set_paragraph_alignment(paragraph, "both"))
     return {"titles_centered": centered, "paragraphs_justified": justified}
+
+
+_FIGURE_CAPTION_START_RE = re.compile(r"^\s*Figure\s+(\d+[A-Za-z]?)\.\s*", re.IGNORECASE)
+
+
+def _paragraph_text(paragraph: ET.Element) -> str:
+    return "".join(node.text or "" for node in paragraph.iter(_w("t")))
+
+
+def _is_section_heading(paragraph: ET.Element) -> bool:
+    ppr = paragraph.find(_w("pPr"))
+    style_node = ppr.find(_w("pStyle")) if ppr is not None else None
+    style_id = (style_node.get(_w("val")) or "").casefold() if style_node is not None else ""
+    text = _paragraph_text(paragraph).strip().casefold()
+    return (
+        re.sub(r"[^a-z0-9]", "", style_id) in {"heading1", "heading2", "heading3", "title"}
+        or text in {"references", "bibliography", "supporting information"}
+    )
+
+
+def _replace_caption_text(paragraph: ET.Element, canonical_text: str) -> None:
+    """Replace caption content while keeping its paragraph and run properties."""
+    text_nodes = list(paragraph.iter(_w("t")))
+    if not text_nodes:
+        return
+    label_match = _FIGURE_CAPTION_START_RE.match(canonical_text)
+    if len(text_nodes) >= 2 and label_match is not None:
+        text_nodes[0].text = canonical_text[:label_match.end()]
+        text_nodes[1].text = canonical_text[label_match.end():]
+        for node in text_nodes[2:]:
+            node.text = ""
+    else:
+        text_nodes[0].text = canonical_text
+        for node in text_nodes[1:]:
+            node.text = ""
+    for node in text_nodes:
+        if node.text and (node.text.startswith(" ") or node.text.endswith(" ")):
+            node.set(f"{{{XML_NS}}}space", "preserve")
+
+
+def _deduplicate_docx_figure_caption_sections(document_root: ET.Element) -> dict[str, int]:
+    """Prefer inline figure captions, upgrade Unicode from the duplicate section, and remove duplicates."""
+    body = document_root.find(_w("body"))
+    empty_report = {"inline_captions_upgraded": 0, "duplicate_captions_removed": 0, "sections_removed": 0}
+    if body is None:
+        return empty_report
+
+    paragraphs = body.findall(_w("p"))
+    inline_captions: dict[str, ET.Element] = {}
+    for index, paragraph in enumerate(paragraphs[:-1]):
+        if paragraph.find(f".//{_w('drawing')}") is None:
+            continue
+        following = paragraphs[index + 1]
+        match = _FIGURE_CAPTION_START_RE.match(_paragraph_text(following).lstrip())
+        if match is not None:
+            inline_captions.setdefault(match.group(1).casefold(), following)
+
+    if not inline_captions:
+        return empty_report
+
+    upgraded = removed = sections_removed = 0
+    for heading in list(body.findall(_w("p"))):
+        if _paragraph_text(heading).strip().casefold() != "figure captions":
+            continue
+        current_children = list(body)
+        try:
+            heading_index = current_children.index(heading)
+        except ValueError:
+            continue
+        section_nodes: list[ET.Element] = []
+        for child in current_children[heading_index + 1:]:
+            if child.tag == _w("p") and _is_section_heading(child):
+                break
+            section_nodes.append(child)
+
+        duplicate_nodes: list[ET.Element] = []
+        nonduplicate_content = False
+        for child in section_nodes:
+            if child.tag != _w("p"):
+                nonduplicate_content = True
+                continue
+            text = _paragraph_text(child).strip()
+            if not text:
+                continue
+            match = _FIGURE_CAPTION_START_RE.match(text)
+            if match is None:
+                nonduplicate_content = True
+                continue
+            number = match.group(1).casefold()
+            inline = inline_captions.get(number)
+            if inline is None:
+                nonduplicate_content = True
+                continue
+            if any(symbol in text and symbol not in _paragraph_text(inline) for symbol in ("β", "Δ", "−")):
+                _replace_caption_text(inline, text)
+                upgraded += 1
+            duplicate_nodes.append(child)
+
+        for duplicate in duplicate_nodes:
+            if duplicate in list(body):
+                body.remove(duplicate)
+                removed += 1
+        if duplicate_nodes and not nonduplicate_content:
+            if heading in list(body):
+                body.remove(heading)
+                sections_removed += 1
+            for child in section_nodes:
+                if child.tag == _w("p") and not _paragraph_text(child).strip() and child in list(body):
+                    body.remove(child)
+
+    return {
+        "inline_captions_upgraded": upgraded,
+        "duplicate_captions_removed": removed,
+        "sections_removed": sections_removed,
+    }
 
 
 def _enforce_caption_and_bibliography_formatting(
@@ -523,10 +695,19 @@ def postprocess_docx(path: str | Path) -> dict[str, Any]:
     with zipfile.ZipFile(target, "r") as source:
         document_bytes = source.read("word/document.xml")
         styles_bytes = source.read("word/styles.xml")
+        theme_bytes = (
+            source.read("word/theme/theme1.xml")
+            if "word/theme/theme1.xml" in source.namelist()
+            else None
+        )
 
     protected_document, protected_math = _protect_math(document_bytes)
     document_root = ET.fromstring(protected_document)
     styles_root = ET.fromstring(styles_bytes)
+    figure_caption_report = _deduplicate_docx_figure_caption_sections(document_root)
+    theme_bytes_out, theme_fonts_rewritten = (
+        _normalise_theme_fonts(theme_bytes) if theme_bytes is not None else (None, 0)
+    )
 
     colour_changes = _normalise_colours(document_root) + _normalise_colours(styles_root)
     decoration_removals = _remove_heading_decoration(document_root) + _remove_heading_decoration(styles_root)
@@ -557,6 +738,8 @@ def postprocess_docx(path: str | Path) -> dict[str, Any]:
                     payload = document_bytes_out
                 elif item.filename == "word/styles.xml":
                     payload = styles_bytes_out
+                elif item.filename == "word/theme/theme1.xml" and theme_bytes_out is not None:
+                    payload = theme_bytes_out
                 else:
                     payload = source.read(item.filename)
                 destination.writestr(item, payload)
@@ -578,6 +761,8 @@ def postprocess_docx(path: str | Path) -> dict[str, Any]:
         "fonts_locked_to_arial": fonts_locked,
         "alignment": alignment_report,
         "caption_bibliography_formatting": caption_bibliography_report,
+        "theme_fonts_rewritten": theme_fonts_rewritten,
+        "figure_caption_deduplication": figure_caption_report,
     }
 
 def _builtin_csl_path(journal: str) -> Path:

@@ -601,6 +601,10 @@ def insert_figure_after_first_citation(
 
     target.parent.mkdir(parents=True, exist_ok=True)
     doc.save(target)
+    # Keep figure insertion on the same OOXML normalization path as manuscript builds.
+    from .docx_builder import postprocess_docx
+
+    postprocess_docx(target)
     return target
 
 

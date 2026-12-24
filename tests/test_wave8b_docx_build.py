@@ -1042,3 +1042,199 @@ class FigureCaptionSectionDedupTests(unittest.TestCase):
         self.assertEqual(prepared.count("Figure 1."), 1)
 
 
+
+
+class FigureThemeAndInsertRegressionTests(unittest.TestCase):
+    A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
+
+    def test_theme_fonts_and_missing_style_rfonts_are_pinned_to_arial(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "theme-fonts.docx"
+            document = (
+                f'<w:document xmlns:w="{W_NS}"><w:body>'
+                '<w:p><w:pPr><w:pStyle w:val="Abstract"/></w:pPr><w:r><w:t>Abstract text</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="SMAFFigureCaption"/></w:pPr><w:r><w:t>Figure 1. Caption</w:t></w:r></w:p>'
+                '<w:p><w:r><w:drawing/></w:r></w:p>'
+                '</w:body></w:document>'
+            )
+            styles = (
+                f'<w:styles xmlns:w="{W_NS}">'
+                '<w:docDefaults><w:pPrDefault><w:pPr/></w:pPrDefault></w:docDefaults>'
+                '<w:style w:type="paragraph" w:styleId="Abstract"><w:name w:val="Abstract"/></w:style>'
+                '<w:style w:type="paragraph" w:styleId="SMAFFigureCaption"><w:name w:val="SMAF Figure Caption"/></w:style>'
+                '<w:style w:type="character" w:styleId="Emphasis"><w:name w:val="Emphasis"/></w:style>'
+                '<w:style w:type="paragraph" w:styleId="Title"><w:pPr><w:jc w:val="left"/></w:pPr></w:style>'
+                '<w:style w:type="paragraph" w:styleId="Heading1"><w:pPr><w:jc w:val="center"/></w:pPr></w:style>'
+                '<w:style w:type="paragraph" w:styleId="Bibliography"><w:pPr><w:jc w:val="left"/></w:pPr></w:style>'
+                '</w:styles>'
+            )
+            theme = (
+                f'<a:theme xmlns:a="{self.A_NS}" name="Office Theme"><a:themeElements>'
+                '<a:fontScheme name="Office"><a:majorFont>'
+                '<a:latin typeface="Aptos"/><a:ea typeface="Calibri"/><a:cs typeface="Aptos Display"/>'
+                '</a:majorFont><a:minorFont><a:latin typeface="Calibri"/>'
+                '<a:ea typeface=""/><a:cs typeface="Arial"/></a:minorFont></a:fontScheme>'
+                '</a:themeElements></a:theme>'
+            )
+            with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("word/document.xml", document)
+                archive.writestr("word/styles.xml", styles)
+                archive.writestr("word/theme/theme1.xml", theme)
+
+            postprocess_docx(path)
+
+            with zipfile.ZipFile(path) as archive:
+                document_root = ET.fromstring(archive.read("word/document.xml"))
+                styles_root = ET.fromstring(archive.read("word/styles.xml"))
+                theme_bytes = archive.read("word/theme/theme1.xml")
+                theme_root = ET.fromstring(theme_bytes)
+
+            self.assertNotIn(b"Aptos", theme_bytes)
+            self.assertNotIn(b"Calibri", theme_bytes)
+            for node in theme_root.iter():
+                if node.tag in {
+                    f"{{{self.A_NS}}}latin", f"{{{self.A_NS}}}ea", f"{{{self.A_NS}}}cs"
+                } and node.get("typeface"):
+                    self.assertEqual(node.get("typeface"), "Arial")
+
+            defaults = styles_root.find(f"./{_w('docDefaults')}/{_w('rPrDefault')}/{_w('rPr')}")
+            self.assertIsNotNone(defaults)
+            self.assertEqual(
+                [defaults.find(_w("rFonts")).get(_w(name)) for name in ("ascii", "hAnsi", "eastAsia", "cs")],
+                ["Arial"] * 4,
+            )
+            for style in styles_root.iter(_w("style")):
+                if style.get(_w("type")) in {"paragraph", "character"}:
+                    fonts = style.find(f"./{_w('rPr')}/{_w('rFonts')}")
+                    self.assertIsNotNone(fonts, style.get(_w("styleId")))
+                    self.assertEqual(
+                        [fonts.get(_w(name)) for name in ("ascii", "hAnsi", "eastAsia", "cs")],
+                        ["Arial"] * 4,
+                    )
+
+            paragraphs = document_root.find(_w("body")).findall(_w("p"))
+            def paragraph_alignment(paragraph):
+                return paragraph.find(f"./{_w('pPr')}/{_w('jc')}").get(_w("val"))
+            self.assertEqual(paragraph_alignment(paragraphs[0]), "both")
+            self.assertEqual(paragraph_alignment(paragraphs[1]), "both")
+            self.assertEqual(paragraph_alignment(paragraphs[2]), "center")
+            styles_by_id = {s.get(_w("styleId")): s for s in styles_root.iter(_w("style"))}
+            self.assertEqual(styles_by_id["Title"].find(f"./{_w('pPr')}/{_w('jc')}").get(_w("val")), "center")
+            self.assertEqual(styles_by_id["Heading1"].find(f"./{_w('pPr')}/{_w('jc')}").get(_w("val")), "center")
+            self.assertEqual(styles_by_id["Bibliography"].find(f"./{_w('pPr')}/{_w('jc')}").get(_w("val")), "left")
+
+    def test_docx_figure_captions_upgrade_unicode_then_remove_duplicate_section(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "build-then-insert.docx"
+            document = (
+                f'<w:document xmlns:w="{W_NS}"><w:body>'
+                '<w:p><w:r><w:drawing/></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="SMAFFigureCaption"/></w:pPr>'
+                '<w:r><w:rPr><w:b/></w:rPr><w:t>Figure 1. </w:t></w:r>'
+                '<w:r><w:t>The beta3 intermediate shifts DeltaG by -0.5 V.</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Figure Captions</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="SMAFFigureCaption"/></w:pPr><w:r>'
+                '<w:t>Figure 1. The β3 intermediate shifts ΔG by −0.5 V.</w:t></w:r></w:p>'
+                '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>References</w:t></w:r></w:p>'
+                '<w:p><w:r><w:t>[1] A preserved reference entry.</w:t></w:r></w:p>'
+                '</w:body></w:document>'
+            )
+            styles = (
+                f'<w:styles xmlns:w="{W_NS}"><w:docDefaults><w:rPrDefault><w:rPr/></w:rPrDefault></w:docDefaults>'
+                '<w:style w:type="paragraph" w:styleId="Normal"><w:rPr/><w:pPr/></w:style>'
+                '<w:style w:type="paragraph" w:styleId="SMAFFigureCaption"><w:rPr/><w:pPr/></w:style>'
+                '<w:style w:type="paragraph" w:styleId="Heading1"><w:rPr/><w:pPr/></w:style>'
+                '</w:styles>'
+            )
+            with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("word/document.xml", document)
+                archive.writestr("word/styles.xml", styles)
+
+            report = postprocess_docx(path)
+            with zipfile.ZipFile(path) as archive:
+                document_root = ET.fromstring(archive.read("word/document.xml"))
+            body = document_root.find(_w("body"))
+            all_text = "".join(node.text or "" for node in body.iter(_w("t")))
+            paragraphs = body.findall(_w("p"))
+            inline = next(p for p in paragraphs if "Figure 1." in "".join(t.text or "" for t in p.iter(_w("t"))))
+            inline_text = "".join(node.text or "" for node in inline.iter(_w("t")))
+            self.assertIn("β3", inline_text)
+            self.assertIn("ΔG", inline_text)
+            self.assertIn("−0.5 V", inline_text)
+            self.assertNotIn("beta3", all_text)
+            self.assertNotIn("Figure Captions", all_text)
+            self.assertIn("References", all_text)
+            self.assertIn("A preserved reference entry", all_text)
+            self.assertEqual(report["figure_caption_deduplication"]["inline_captions_upgraded"], 1)
+            self.assertEqual(report["figure_caption_deduplication"]["duplicate_captions_removed"], 1)
+            self.assertEqual(report["figure_caption_deduplication"]["sections_removed"], 1)
+            ppr = inline.find(_w("pPr"))
+            self.assertEqual(ppr.find(_w("pStyle")).get(_w("val")), "SMAFFigureCaption")
+
+    def test_insert_figure_postprocesses_caption_as_arial_11pt_single_line_justified_black(self):
+        try:
+            from docx import Document
+        except ImportError:
+            self.skipTest("python-docx is not installed in this environment")
+        import base64
+        from smaf.manuscript import formatting as formatting_module
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "source.docx"
+            image = root / "figure.png"
+            qc = root / "qc.json"
+            output = root / "inserted.docx"
+            image.write_bytes(base64.b64decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/F/8AAAAASUVORK5CYII="
+            ))
+            doc = Document()
+            formatting_module._configure_styles(doc)
+            doc.add_paragraph("The electrochemical response is shown in Figure 1.")
+            doc.save(source)
+            qc.write_text(json.dumps({"status": "PASS"}), encoding="utf-8")
+
+            formatting_module.insert_figure_after_first_citation(
+                source, image, 1, "The β3 intermediate shifts ΔG by −0.5 V.", qc, output,
+            )
+            self.assertTrue(output.is_file())
+            with zipfile.ZipFile(output) as archive:
+                document_root = ET.fromstring(archive.read("word/document.xml"))
+                styles_root = ET.fromstring(archive.read("word/styles.xml"))
+                theme_bytes = archive.read("word/theme/theme1.xml")
+                theme_root = ET.fromstring(theme_bytes)
+
+            body = document_root.find(_w("body"))
+            caption = next(
+                p for p in body.findall(_w("p"))
+                if "".join(t.text or "" for t in p.iter(_w("t"))).startswith("Figure 1.")
+            )
+            caption_text = "".join(t.text or "" for t in caption.iter(_w("t")))
+            self.assertIn("β3", caption_text)
+            self.assertIn("ΔG", caption_text)
+            self.assertIn("−0.5 V", caption_text)
+            self.assertEqual(caption.find(f"./{_w('pPr')}/{_w('jc')}").get(_w("val")), "both")
+            spacing = caption.find(f"./{_w('pPr')}/{_w('spacing')}")
+            self.assertEqual(spacing.get(_w("line")), "240")
+            self.assertEqual(spacing.get(_w("lineRule")), "auto")
+            for run in caption.iter(_w("r")):
+                rpr = run.find(_w("rPr"))
+                self.assertIsNotNone(rpr)
+                self.assertEqual(rpr.find(_w("sz")).get(_w("val")), "22")
+                self.assertEqual(rpr.find(_w("szCs")).get(_w("val")), "22")
+
+            style = next(s for s in styles_root.iter(_w("style")) if s.get(_w("styleId")) == "SMAFFigureCaption")
+            style_fonts = style.find(f"./{_w('rPr')}/{_w('rFonts')}")
+            self.assertEqual(
+                [style_fonts.get(_w(name)) for name in ("ascii", "hAnsi", "eastAsia", "cs")],
+                ["Arial"] * 4,
+            )
+            for xml_root in (document_root, styles_root):
+                for color in xml_root.iter(_w("color")):
+                    self.assertEqual(color.get(_w("val")), "000000")
+                    self.assertIsNone(color.get(_w("themeColor")))
+            with zipfile.ZipFile(output) as archive:
+                self.assertIn("word/theme/theme1.xml", archive.namelist())
+            self.assertNotIn(b"Aptos", theme_bytes)
+            self.assertNotIn(b"Calibri", theme_bytes)
+            self.assertGreater(sum(1 for node in theme_root.iter() if node.get("typeface") == "Arial"), 0)
