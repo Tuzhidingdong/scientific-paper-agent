@@ -387,14 +387,50 @@ def raw_float_precision_gate(text: str, *, max_decimals: int = 6) -> dict[str, A
             })
     return {"ok": not hits, "max_decimals": max_decimals, "count": len(hits), "hits": hits}
 
+def html_markup_leak_gate(text: str) -> dict[str, Any]:
+    """Reject residual formatting tags and undecoded HTML entities in prose.
+
+    The sup tag remains allowed because existing manuscripts use it as a
+    semantic citation/exponent marker rather than presentation markup.
+    """
+    pattern = re.compile(
+        r"</?(?!sup\b)[A-Za-z][A-Za-z0-9:-]*(?:\s+[^<>]*?)?/?>"
+        r"|&(?:amp|lt|gt);",
+        re.IGNORECASE,
+    )
+    findings = []
+    lines = str(text).splitlines()
+    source = str(text)
+    for match in pattern.finditer(source):
+        line_number = source.count("\n", 0, match.start()) + 1
+        line = lines[line_number - 1] if line_number <= len(lines) else ""
+        findings.append({
+            "kind": "html-entity" if match.group(0).startswith("&") else "html-tag",
+            "term": match.group(0),
+            "line": line_number,
+            "context": line[:160],
+        })
+    return {"ok": not findings, "count": len(findings), "findings": findings}
+
+
 def heading_structure_gate(markdown: str) -> dict[str, Any]:
-    """Reject consecutive/end-empty headings and duplicate titles ignoring case."""
+    """Reject empty/orphaned headings and duplicate titles ignoring case."""
     lines = markdown.splitlines()
     headings, empty_sections, duplicates = [], [], []
     seen: dict[str, dict[str, Any]] = {}
+    blank_heading = re.compile(r"^\s*(#{1,6})\s*#*\s*$")
     for index, line in enumerate(lines):
         parsed = _heading_parts(line)
-        if not parsed:
+        if parsed is None:
+            blank = blank_heading.match(line)
+            if not blank:
+                continue
+            level, title = len(blank.group(1)), ""
+            empty_sections.append({
+                "title": title, "level": level, "line": index + 1,
+                "kind": "empty-heading",
+            })
+            headings.append({"title": title, "level": level, "line": index + 1})
             continue
         level, title = parsed
         current = {"title": title, "level": level, "line": index+1}
@@ -410,7 +446,7 @@ def heading_structure_gate(markdown: str) -> dict[str, Any]:
         next_index = index+1
         while next_index < len(lines) and not lines[next_index].strip():
             next_index += 1
-        if next_index >= len(lines) or _heading_parts(lines[next_index]):
+        if next_index >= len(lines) or _heading_parts(lines[next_index]) or blank_heading.match(lines[next_index]):
             empty_sections.append({
                 "title": title, "line": index+1,
                 "kind": "empty-at-end" if next_index >= len(lines) else "consecutive-empty-heading",
@@ -902,6 +938,49 @@ def docx_markup_leak_gate(path: str | Path, *, allow: Sequence[str] = ()) -> dic
     return {"ok": not findings, "count": len(findings), "findings": findings, "allow": list(allow)}
 
 
+def docx_heading_structure_gate(path: str | Path) -> dict[str, Any]:
+    """Reject empty heading paragraphs and a final heading without body content."""
+    root = _docx_root(path, "word/document.xml")
+    paragraphs = []
+    for index, node in enumerate(root.iter(f"{{{W}}}p")):
+        value = "".join(
+            item.text or "" for item in node.iter()
+            if item.tag in (f"{{{W}}}t", f"{{{M}}}t")
+        ).strip()
+        style_node = node.find(f"./{{{W}}}pPr/{{{W}}}pStyle")
+        style = style_node.get(f"{{{W}}}val", "") if style_node is not None else ""
+        is_heading = bool(re.match(r"^heading\s*\d+$", style, re.I))
+        paragraphs.append({
+            "index": index, "text": value, "style": style,
+            "is_heading": is_heading,
+        })
+
+    findings = []
+    for position, paragraph in enumerate(paragraphs):
+        if not paragraph["is_heading"]:
+            continue
+        if not paragraph["text"]:
+            findings.append({
+                "code": "EMPTY_HEADING", "paragraph": paragraph["index"],
+                "style": paragraph["style"],
+            })
+            continue
+        following = next(
+            (item for item in paragraphs[position + 1:] if item["text"]),
+            None,
+        )
+        if following is None or following["is_heading"]:
+            findings.append({
+                "code": "ORPHANED_EMPTY_HEADING", "paragraph": paragraph["index"],
+                "title": paragraph["text"],
+                "next_heading": following["text"] if following else None,
+            })
+    return {
+        "ok": not findings, "status": "PASS" if not findings else "FAIL",
+        "paragraph_count": len(paragraphs), "findings": findings,
+    }
+
+
 def _normalise_figure_id(value: Any) -> str:
     """Normalise ``S01``/``s1``/``1a`` so caption and mention ids compare equally."""
     match = re.fullmatch(r"\s*(S?)(\d+)([A-Za-z]?)\s*", str(value or ""), re.I)
@@ -1021,16 +1100,20 @@ def audit_docx(
     cjk = {**cjk, "ok": cjk["ok"] if english_only else True, "enforced": english_only}
     precision = raw_float_precision_gate(source, max_decimals=max_decimals)
     markup = docx_markup_leak_gate(path, allow=allow)
+    html_markup = html_markup_leak_gate(source)
+    headings = docx_heading_structure_gate(path)
     placement = docx_figure_placement_gate(
         path, figures_at_end=figures_at_end, max_paragraph_lag=max_paragraph_lag,
     )
     ok = (colours["ok"] and typography["ok"] and phi["ok"] and not notation
-          and cjk["ok"] and precision["ok"] and markup["ok"] and placement["ok"])
+          and cjk["ok"] and precision["ok"] and markup["ok"] and html_markup["ok"]
+          and headings["ok"] and placement["ok"])
     return {
         "file": str(path), "ok": ok, "status": "PASS" if ok else "FAIL",
         "colours": colours, "typography": typography, "phi_glyph": phi,
         "code_scientific_notation": notation, "cjk_characters": cjk,
         "raw_float_precision": precision, "docx_markup_leaks": markup,
+        "html_markup_leaks": html_markup, "heading_structure": headings,
         "figure_placement": placement,
     }
 
@@ -1084,11 +1167,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                "enforced": not args.allow_cjk}
         precision = raw_float_precision_gate(source)
         structure = heading_structure_gate(source)
+        html_markup = html_markup_leak_gate(source)
         entry: dict[str, Any] = {
             "jargon": jargon, "phi_glyph": phi, "code_scientific_notation": notation,
             "citation_superscripts": citation_shape, "citation_order": citation_order,
             "equation_numbering": equations, "cjk_characters": cjk,
             "raw_float_precision": precision, "heading_structure": structure,
+            "html_markup_leaks": html_markup,
         }
         if not args.skip_methods_citations or args.check_methods_citations:
             entry["methods_citations"] = methods_citation_completeness_gate(source)
@@ -1099,7 +1184,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["ok"] &= (
             not jargon and phi["ok"] and not notation and not citation_shape
             and citation_order["ok"] and equations["ok"] and cjk["ok"]
-            and precision["ok"] and structure["ok"]
+            and precision["ok"] and structure["ok"] and html_markup["ok"]
             and entry.get("methods_citations", {}).get("ok", True)
             and entry.get("citation_coverage", {}).get("ok", True)
             and entry.get("bibliography_closure", {}).get("ok", True)

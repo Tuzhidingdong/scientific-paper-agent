@@ -34,6 +34,8 @@ from .editorial_gates import (
     citation_coverage_gate,
     docx_figure_placement_gate,
     DEFAULT_METHODS_KEYWORDS,
+    html_markup_leak_gate,
+    docx_heading_structure_gate,
 )
 
 from .table_sanitizer import sanitize_table, round_numeric
@@ -85,4 +87,6 @@ __all__ = [
     "load_deprecated_registry",
     "methods_citation_completeness_gate",
     "DEFAULT_METHODS_KEYWORDS",
+    "html_markup_leak_gate",
+    "docx_heading_structure_gate",
 ]
