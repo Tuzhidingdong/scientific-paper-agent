@@ -245,10 +245,10 @@ class MarkdownPrebuildNormalisationTests(unittest.TestCase):
             self.assertIn("$[7]$", prepared)
             display_math = (
                 "Before display math.\n"
-                "\\u0024\\u0024\n"
-                "[9] + x = y\n"
-                "\\u0024\\u0024\n"
-                "After display math [1].\n"
+                + "$" * 2 + "\n"
+                + "[9] + x = y\n"
+                + "$" * 2 + "\n"
+                + "After display math [1].\n"
             )
             display_prepared = prepare_markdown_for_pandoc(
                 display_math, csl_json_path=bibliography
