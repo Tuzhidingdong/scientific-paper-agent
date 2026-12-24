@@ -20,8 +20,8 @@ data registry and relevant dependency state. Use:
 - `smaf-data-status --project-root <project>`
 Inspect only relevant requests, artifacts, analyses, evidence, claims, sections and dependencies. A new project gets
 a persistent workspace and registries; do not block on missing data, journal, author metadata or sections.
-Map the request to `docs/iterative_project_workflow.md`; create a CR via `smaf-change create` and
-`schemas/change_request.schema.json`. Preserve original wording, task type, target artifact IDs/locations, base
+Map the request to `docs/iterative_project_workflow.md`. Create a Change Request record via
+`smaf-change create` and `schemas/change_request.schema.json`. Preserve original wording, task type, target artifact IDs/locations, base
 snapshot/version, constraints, expected outputs, recomputation needs and explicit Worker B/C requests. Infer the
 narrowest safe scope; ask only when a missing fact prevents safe execution. Never turn a paragraph edit into a full
 rewrite. Snapshots capture metadata, not a full backup; pass `--manuscript-file` for relevant files whose exact
