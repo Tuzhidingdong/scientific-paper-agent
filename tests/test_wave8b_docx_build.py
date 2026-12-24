@@ -56,7 +56,7 @@ def _write_minimal_docx(path: Path, *, with_table: bool = True) -> Path:
         f'<w:styles xmlns:w="{W_NS}">'
         '<w:style w:type="paragraph" w:default="1" w:styleId="Normal">'
         '<w:name w:val="Normal"/><w:rPr><w:color w:val="FF0000" w:themeColor="accent1"/>'
-        '<w:sz w:val="22"/></w:rPr><w:pPr><w:spacing w:line="360"/></w:pPr></w:style>'
+        '<w:sz w:val="19"/></w:rPr><w:pPr><w:spacing w:line="276"/></w:pPr></w:style>'
         '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/>'
         '<w:pPr><w:pBdr><w:bottom w:val="single" w:color="0000FF"/></w:pBdr>'
         '<w:shd w:fill="0000FF"/></w:pPr>'
@@ -145,6 +145,13 @@ class PostprocessDocxTests(unittest.TestCase):
                 for color in root.iter(_w("color")):
                     self.assertEqual(color.get(_w("val")), "000000")
                     self.assertIsNone(color.get(_w("themeColor")))
+
+            normal_style = next(
+                style for style in styles.iter(_w("style"))
+                if style.get(_w("styleId")) == "Normal"
+            )
+            self.assertEqual(normal_style.find(".//w:sz", {"w": W_NS}).get(_w("val")), "22")
+            self.assertEqual(normal_style.find(".//w:spacing", {"w": W_NS}).get(_w("line")), "360")
 
             heading_style = next(
                 style for style in styles.iter(_w("style"))
