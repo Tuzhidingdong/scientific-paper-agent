@@ -14,6 +14,7 @@ dependencies = []
 [project.optional-dependencies]
 validation = ["jsonschema>=4.20", "PyYAML>=6.0"]
 dev = ["pytest>=8.0", "ruff>=0.6"]
+build = ["pypandoc-binary>=1.13"]
 
 [project.scripts]
 smaf-audit-submission = "smaf.audit_submission:main"
@@ -36,6 +37,7 @@ smaf-delivery-gate = "smaf.delivery_gate:main"
 smaf-manuscript-insert-figure = "smaf.manuscript.formatting:insert_figure_main"
 smaf-manuscript-template = "smaf.manuscript.formatting:template_main"
 smaf-manuscript-qc = "smaf.manuscript.formatting:qc_main"
+smaf-docx-build = "smaf.manuscript.docx_builder:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -47,3 +49,6 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+
+[tool.setuptools.package-data]
+smaf = ["csl/*.csl"]
