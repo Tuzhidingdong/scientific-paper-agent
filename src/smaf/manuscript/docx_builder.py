@@ -844,49 +844,56 @@ def build_docx(
     pandoc = find_pandoc()
     output.parent.mkdir(parents=True, exist_ok=True)
     command: list[str]
-    with tempfile.TemporaryDirectory(
-        prefix="smaf-markdown-", dir=str(manuscript.parent)
-    ) as markdown_temp_dir:
-        prepared_markdown = Path(markdown_temp_dir) / manuscript.name
-        prepared_markdown.write_text(
-            prepare_markdown_for_pandoc(
-                manuscript.read_text(encoding="utf-8"),
-                csl_json_path=csl_json_path,
-            ),
+    prepared_markdown: Path | None = None
+    temporary_reference: tempfile.TemporaryDirectory[str] | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            prefix=f".{manuscript.stem}.",
+            suffix=manuscript.suffix or ".md",
+            dir=str(manuscript.parent),
+            mode="w",
             encoding="utf-8",
-        )
-
-        temporary_reference: tempfile.TemporaryDirectory[str] | None = None
-        try:
-            if reference_doc is None:
-                temporary_reference = tempfile.TemporaryDirectory(prefix="smaf-reference-")
-                reference = build_reference_docx(
-                    Path(temporary_reference.name) / "reference.docx"
+            delete=False,
+        ) as markdown_temp:
+            prepared_markdown = Path(markdown_temp.name)
+            markdown_temp.write(
+                prepare_markdown_for_pandoc(
+                    manuscript.read_text(encoding="utf-8"),
+                    csl_json_path=csl_json_path,
                 )
-            else:
-                reference = Path(reference_doc)
-
-            command = [
-                pandoc,
-                "--from=markdown+yaml_metadata_block+tex_math_dollars+pipe_tables",
-                "--to=docx",
-                f"--reference-doc={reference}",
-                f"--output={output}",
-                str(prepared_markdown),
-            ]
-            if csl_json_path is not None or csl_path is not None:
-                command.append("--citeproc")
-                if csl_json_path is not None:
-                    command.append(f"--bibliography={Path(csl_json_path)}")
-                if custom_csl is not None:
-                    command.append(f"--csl={custom_csl}")
-
-            completed = subprocess.run(
-                command, check=True, capture_output=True, text=True
             )
-        finally:
-            if temporary_reference is not None:
-                temporary_reference.cleanup()
+
+        if reference_doc is None:
+            temporary_reference = tempfile.TemporaryDirectory(prefix="smaf-reference-")
+            reference = build_reference_docx(
+                Path(temporary_reference.name) / "reference.docx"
+            )
+        else:
+            reference = Path(reference_doc)
+
+        command = [
+            pandoc,
+            "--from=markdown+yaml_metadata_block+tex_math_dollars+pipe_tables",
+            "--to=docx",
+            f"--reference-doc={reference}",
+            f"--output={output}",
+            str(prepared_markdown),
+        ]
+        if csl_json_path is not None or csl_path is not None:
+            command.append("--citeproc")
+            if csl_json_path is not None:
+                command.append(f"--bibliography={Path(csl_json_path)}")
+            if custom_csl is not None:
+                command.append(f"--csl={custom_csl}")
+
+        completed = subprocess.run(
+            command, check=True, capture_output=True, text=True
+        )
+    finally:
+        if prepared_markdown is not None:
+            prepared_markdown.unlink(missing_ok=True)
+        if temporary_reference is not None:
+            temporary_reference.cleanup()
 
     postprocess_report = postprocess_docx(output)
     report: dict[str, Any] = {
