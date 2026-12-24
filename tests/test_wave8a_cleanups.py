@@ -1,0 +1,293 @@
+import contextlib
+import io
+import json
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+from smaf.contract_audit import audit_figure_table_contract
+from smaf.editorial_gates import (
+    audit_docx,
+    docx_heading_structure_gate,
+    heading_structure_gate,
+    html_markup_leak_gate,
+)
+from smaf.literature.canonical import fetch_canonical_record, render_bibliography
+from smaf.literature.cli import render_main
+from smaf.literature.verifier import verify_reference
+from smaf.table_sanitizer import sanitize_table
+
+
+DOI = "10.1234/synthetic-record"
+TITLE = "A Clean Metadata Record"
+AUTHOR = [{"given": "<b>Ada</b> &amp; Co", "family": "<i>Lovelace</i>"}]
+CROSSREF = {
+    "DOI": DOI,
+    "type": "journal-article",
+    "title": ["<jats:title> A &amp; B\n  Study </jats:title>"],
+    "author": AUTHOR,
+    "container-title": ["<i>Journal</i> of\n  Example &amp; Research"],
+    "short-container-title": ["<jats:abbrev>J. Example</jats:abbrev>"],
+    "published-print": {"date-parts": [[2024, 1, 1]]},
+    "volume": "12",
+    "issue": "3",
+    "page": "101-110",
+    "relation": {},
+}
+
+
+class SyntheticLiteratureClient:
+    def __init__(self, record=None):
+        self.record = dict(CROSSREF if record is None else record)
+
+    def crossref_work(self, doi):
+        return dict(self.record)
+
+    def openalex_work(self, doi):
+        return {}
+
+
+class Wave8ContractTests(unittest.TestCase):
+    def contract(self, coordinate, caption):
+        return {
+            "figures": [{
+                "figure_id": "1",
+                "preflight_passed": True,
+                "preflight_sha256": "a" * 64,
+                "coordinate_system": coordinate,
+                "caption": caption,
+            }],
+            "counts": {"si_figures": 0, "si_tables": 0, "si_references": 0},
+        }
+
+    def test_placeholder_coordinate_systems_do_not_pollute_captions(self):
+        for coordinate in ("", None, "none", "n/a", "schematic"):
+            with self.subTest(coordinate=coordinate):
+                report = audit_figure_table_contract(
+                    self.contract(coordinate, "A schematic overview."),
+                    manuscript_text="Figure 1. A schematic overview.",
+                )
+                codes = {item["code"] for item in report["findings"]}
+                self.assertNotIn("COORDINATE_SYSTEM_MISMATCH", codes)
+
+    def test_real_coordinate_system_still_required(self):
+        report = audit_figure_table_contract(
+            self.contract("Cartesian", "A schematic overview."),
+            manuscript_text="Figure 1. A schematic overview.",
+        )
+        self.assertIn(
+            "COORDINATE_SYSTEM_MISMATCH",
+            {item["code"] for item in report["findings"]},
+        )
+
+    def test_machine_caption_metadata_is_blocked(self):
+        report = audit_figure_table_contract(
+            self.contract(
+                "none",
+                "A schematic overview. Coordinate system: none. Panels: (a), (b).",
+            ),
+            manuscript_text=(
+                "Figure 1. A schematic overview. Coordinate system: none. "
+                "Panels: (a), (b)."
+            ),
+        )
+        self.assertIn(
+            "CAPTION_METADATA_LEAK",
+            {item["code"] for item in report["findings"]},
+        )
+
+
+class Wave8CanonicalReferenceTests(unittest.TestCase):
+    def test_canonical_metadata_cleans_markup_entities_and_whitespace(self):
+        record = fetch_canonical_record(DOI, client=SyntheticLiteratureClient())
+        self.assertEqual(record["title"], "A & B Study")
+        self.assertEqual(record["journal"], "Journal of Example & Research")
+        self.assertEqual(record["journal_abbrev"], "J. Example")
+        self.assertEqual(record["authors"][0]["given"], "Ada & Co")
+        self.assertEqual(record["authors"][0]["family"], "Lovelace")
+        self.assertNotIn("<", json.dumps(record, ensure_ascii=False))
+
+    def test_csl_json_style_emits_clean_standard_record_and_author_flag(self):
+        source = dict(CROSSREF)
+        source["author"] = []
+        record = fetch_canonical_record(DOI, client=SyntheticLiteratureClient(source))
+        payload = json.loads(render_bibliography([record], style="csl-json"))
+        self.assertEqual(len(payload), 1)
+        self.assertEqual(payload[0]["type"], "article-journal")
+        self.assertEqual(payload[0]["title"], "A & B Study")
+        self.assertEqual(payload[0]["author"], [])
+        self.assertTrue(payload[0]["missing_authors"])
+
+    def test_missing_authors_fails_without_editor_or_organization(self):
+        report = verify_reference(
+            {"doi": DOI, "title": "A Clean Metadata Record"},
+            client=SyntheticLiteratureClient(),
+        )
+        self.assertEqual(report["status"], "FAIL")
+        self.assertEqual(report["error_codes"], ["MISSING_AUTHORS"])
+
+    def test_editor_or_organization_is_an_institutional_author_path(self):
+        source = dict(CROSSREF)
+        source["author"] = []
+        entry = {
+            "doi": DOI,
+            "title": "A & B Study",
+            "organization": "Example Organization",
+            "journal": "Journal of Example & Research",
+            "year": 2024,
+            "volume": "12",
+            "issue": "3",
+            "pages": "101-110",
+        }
+        report = verify_reference(entry, client=SyntheticLiteratureClient(source))
+        self.assertNotIn("MISSING_AUTHORS", report["error_codes"])
+
+    def test_ref_render_cli_accepts_csl_json(self):
+        record = {
+            "doi": DOI, "title": "Example", "authors": [],
+            "journal": "Journal", "journal_abbrev": "J.",
+            "year": 2024, "volume": "1", "issue": "2", "pages": "3-4",
+            "missing_authors": True,
+        }
+        output = io.StringIO()
+        with mock.patch(
+            "smaf.literature.cli.fetch_canonical_record", return_value=record
+        ), contextlib.redirect_stdout(output):
+            code = render_main(["--doi", DOI, "--style", "csl-json"])
+        self.assertEqual(code, 0)
+        self.assertTrue(json.loads(output.getvalue())[0]["missing_authors"])
+
+
+class Wave8TableSanitizerTests(unittest.TestCase):
+    DISPLAY = {
+        "id": "Identifier",
+        "group": "Group",
+        "count": "Count",
+        "p_value": "p value",
+        "score": "Score",
+    }
+
+    def test_generic_placeholder_titles_are_rejected(self):
+        for title in ("Standardised audit data", "Standardized audit data", "Table data"):
+            with self.subTest(title=title), self.assertRaises(ValueError):
+                sanitize_table(
+                    [{"id": "x", "group": "a", "count": 1}],
+                    column_display_map=self.DISPLAY,
+                    title=title,
+                )
+
+    def test_integer_count_values_drop_trailing_decimal(self):
+        report = sanitize_table(
+            [{"id": "x", "group": "a", "count": 903636.0}],
+            column_display_map=self.DISPLAY,
+        )
+        self.assertEqual(report["tables"][0]["rows"][0]["count"], 903636)
+        self.assertIsInstance(report["tables"][0]["rows"][0]["count"], int)
+
+    def test_zero_p_values_are_rejected(self):
+        for value in (0, 0.0, "0", "0.0"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                sanitize_table(
+                    [{"id": "x", "group": "a", "p_value": value}],
+                    column_display_map=self.DISPLAY,
+                )
+
+    def test_small_nonzero_p_value_uses_scientific_notation_when_rounding_to_zero(self):
+        report = sanitize_table(
+            [{"id": "x", "group": "a", "p_value": 1e-17}],
+            column_display_map=self.DISPLAY,
+            rounding_rules={"p_value": 6},
+        )
+        self.assertIn("E-17", report["tables"][0]["rows"][0]["p_value"])
+
+    def test_empty_numeric_rows_fail_by_ratio_and_are_reported(self):
+        rows = [
+            {"id": "a", "group": "x", "count": 1},
+            {"id": "b", "group": "x", "count": None},
+            {"id": "c", "group": "x", "count": None},
+            {"id": "d", "group": "x", "count": 2},
+        ]
+        report = sanitize_table(
+            rows, column_display_map=self.DISPLAY, min_non_empty_ratio=0.75
+        )
+        self.assertEqual(report["status"], "FAIL")
+        self.assertEqual(report["empty_data_rows"], [2, 3])
+
+    def test_more_than_three_consecutive_empty_numeric_rows_fail(self):
+        rows = [
+            {"id": str(index), "group": "x", "count": None}
+            for index in range(1, 5)
+        ] + [{"id": "5", "group": "x", "count": 1}]
+        report = sanitize_table(
+            rows, column_display_map=self.DISPLAY, min_non_empty_ratio=0.1
+        )
+        self.assertEqual(report["status"], "FAIL")
+        self.assertEqual(report["empty_data_rows"], [1, 2, 3, 4])
+
+    def test_debug_key_value_and_raw_row_leaks_are_rejected(self):
+        cases = ("conc=NaN", "value=1; count=2", "raw rows; retained per record")
+        for value in cases:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                sanitize_table(
+                    [{"id": "x", "group": "a", "score": value}],
+                    column_display_map=self.DISPLAY,
+                )
+
+
+class Wave8EditorialGateTests(unittest.TestCase):
+    W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    M = "http://schemas.openxmlformats.org/officeDocument/2006/math"
+
+    def fake_docx(self, path, body):
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr(
+                "word/document.xml",
+                f'<?xml version="1.0"?><w:document xmlns:w="{self.W}" xmlns:m="{self.M}">'
+                f"<w:body>{body}</w:body></w:document>",
+            )
+            archive.writestr(
+                "word/styles.xml",
+                f'<w:styles xmlns:w="{self.W}"><w:style w:type="paragraph" '
+                'w:styleId="Normal"><w:rPr><w:sz w:val="22"/></w:rPr>'
+                '<w:pPr><w:spacing w:line="360"/></w:pPr></w:style></w:styles>',
+            )
+        return path
+
+    def test_markdown_orphaned_and_blank_headings_fail(self):
+        report = heading_structure_gate("## Methods\nBody text.\n## Figure Captions\n")
+        self.assertFalse(report["ok"])
+        self.assertEqual(report["empty_sections"][-1]["kind"], "empty-at-end")
+        blank = heading_structure_gate("## Methods\nBody text.\n## \n")
+        self.assertFalse(blank["ok"])
+        self.assertIn("empty-heading", {item["kind"] for item in blank["empty_sections"]})
+
+    def test_markup_tags_and_entities_fail_but_semantic_sup_is_allowed(self):
+        report = html_markup_leak_gate(
+            "Text <b>bold</b> and <i>italic</i>; unresolved &amp; &lt; &gt;. Ref<sup>1</sup>."
+        )
+        self.assertFalse(report["ok"])
+        terms = {item["term"] for item in report["findings"]}
+        self.assertTrue({"<b>", "</b>", "<i>", "&amp;", "&lt;", "&gt;"}.issubset(terms))
+        self.assertNotIn("<sup>", terms)
+
+    def test_docx_audit_catches_orphaned_heading_and_html_markup(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = self.fake_docx(
+                Path(temp) / "heading.docx",
+                '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>'
+                "<w:r><w:t>Figure Captions</w:t></w:r></w:p>",
+            )
+            heading = docx_heading_structure_gate(path)
+            self.assertFalse(heading["ok"])
+            self.assertEqual(
+                heading["findings"][0]["code"], "ORPHANED_EMPTY_HEADING"
+            )
+            report = audit_docx(path, check_text="Residual <b>markup</b> &amp; entity.")
+            self.assertFalse(report["ok"])
+            self.assertFalse(report["html_markup_leaks"]["ok"])
+
+
+if __name__ == "__main__":
+    unittest.main()
