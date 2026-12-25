@@ -10,18 +10,8 @@ For literature-backed publication work and every Word/SI build, follow this sing
 `smaf-ref-select` → `smaf-ref-render --style csl-json` → `smaf-ref-verify` → `smaf-docx-build` →
 `smaf-delivery-gate`.
 `smaf-docx-build` is the sole Word construction entry point. Never assemble manuscript or SI body text with ad-hoc
-`python-docx`. For chemical formulas, ion charges, carbon-chain subscripts and simple exponents, use Pandoc `~sub~` / `^sup^` syntax for native Word scripts; reserve `$...---
-name: scientific-analysis-writing
-description: Analyse supplied research data, investigate literature, interpret evidence, and draft or revise only the manuscript scope requested by the author.
----
-
-# Scientific Analysis and Writing
-
-## Publication and Word-delivery spine
-For literature-backed publication work and every Word/SI build, follow this single sequence:
-`smaf-ref-select` → `smaf-ref-render --style csl-json` → `smaf-ref-verify` → `smaf-docx-build` →
-`smaf-delivery-gate`.
- for complex formulas.
+`python-docx`.
+For chemical formulas, ion charges, carbon-chain subscripts and simple exponents, use Pandoc `~sub~` / `^sup^` syntax for native Word scripts; reserve `$...$` for complex formulas.
 
 ## Work sequence
    1. Start with manuscript-project-management: resume durable project state and create/read the scoped Change
