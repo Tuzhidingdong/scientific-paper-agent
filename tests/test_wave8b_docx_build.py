@@ -1751,6 +1751,7 @@ class ZeroIndentAndFigureCenteringTests(unittest.TestCase):
                 "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/F/8AAAAASUVORK5CYII="
             ))
             doc = Document()
+            formatting_module._configure_styles(doc)
             section = doc.sections[0]
             section.left_margin = Inches(1.5)
             section.right_margin = Inches(1.5)
