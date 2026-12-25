@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import shutil
@@ -132,6 +133,8 @@ def _style_xml(font_name: str = "Arial") -> bytes:
   </w:docDefaults>
   {paragraph_style("Normal", "Normal", based_on=False, default=True)}
   {paragraph_style("Title", "Title", size=28, alignment="center", line=360, after=240, bold=True, keep_next=True)}
+  {paragraph_style("Author", "Author", size=22, alignment="center", line=276, after=80)}
+  {paragraph_style("Affiliation", "Affiliation", size=20, alignment="center", line=240, after=80, italic=True)}
   {paragraph_style("Heading1", "heading 1", size=24, alignment="left", before=240, after=120, bold=True, outline_level=0, keep_next=True)}
   {paragraph_style("Heading2", "heading 2", size=22, alignment="left", before=180, after=90, bold=True, outline_level=1, keep_next=True)}
   {paragraph_style("Heading3", "heading 3", size=22, alignment="left", before=120, after=60, bold=True, italic=True, outline_level=2, keep_next=True)}
@@ -146,11 +149,28 @@ def _style_xml(font_name: str = "Arial") -> bytes:
 </w:styles>'''
     return styles.encode("utf-8")
 
-def build_reference_docx(path: str | Path, *, font_name: str = "Arial") -> Path:
-    """Create a minimal reference.docx with the editorial-gate default profile."""
+def build_reference_docx(
+    path: str | Path,
+    *,
+    font_name: str = "Arial",
+    page_size: str = "a4",
+    margin_mm: float | None = None,
+) -> Path:
+    """Create a minimal A4/Letter reference.docx with a configurable uniform margin."""
     target = Path(path)
     if not str(font_name).strip():
         raise ValueError("font_name must be a non-empty font family name")
+    page_size_name = str(page_size).casefold()
+    page_dimensions = {"a4": (11906, 16838), "letter": (12240, 15840)}
+    if page_size_name not in page_dimensions:
+        raise ValueError("page_size must be one of: a4, letter")
+    if margin_mm is None:
+        margin_twips = 1440
+    else:
+        if not math.isfinite(float(margin_mm)) or float(margin_mm) <= 0:
+            raise ValueError("margin_mm must be a positive finite number")
+        margin_twips = int(round(float(margin_mm) * 1440 / 25.4))
+    page_width, page_height = page_dimensions[page_size_name]
     target.parent.mkdir(parents=True, exist_ok=True)
 
     content_types = f'''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -172,8 +192,8 @@ def build_reference_docx(path: str | Path, *, font_name: str = "Arial") -> Path:
     <w:p/>
     <w:sectPr>
       <w:footerReference w:type="default" r:id="rId3"/>
-      <w:pgSz w:w="12240" w:h="15840"/>
-      <w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>
+      <w:pgSz w:w="{page_width}" w:h="{page_height}"/>
+      <w:pgMar w:top="{margin_twips}" w:right="{margin_twips}" w:bottom="{margin_twips}" w:left="{margin_twips}" w:header="720" w:footer="720" w:gutter="0"/>
       <w:lnNumType w:countBy="1" w:restart="continuous" w:distance="360" w:pos="left"/>
     </w:sectPr>
   </w:body>
@@ -363,13 +383,13 @@ def _normalise_paragraph_alignments(
     """Justify manuscript paragraph styles and body paragraphs, preserving headings and images."""
     centered = 0
     justified = 0
-    excluded = {"heading1", "heading2", "heading3", "heading4", "heading5", "heading6", "bibliography", "smaftabletext"}
+    excluded = {"heading1", "heading2", "heading3", "heading4", "heading5", "heading6", "bibliography", "smaftabletext", "author", "affiliation"}
     for style in styles_root.iter(_w("style")):
         if style.get(_w("type"), "paragraph") != "paragraph":
             continue
         raw_id = style.get(_w("styleId")) or ""
         style_id = re.sub(r"[^a-z0-9]", "", raw_id.casefold())
-        if style_id in {"title", "smaffigureimage"}:
+        if style_id in {"title", "smaffigureimage", "author", "affiliation"}:
             centered += int(_set_paragraph_alignment(style, "center"))
         elif style_id not in excluded and style_id not in {"header", "footer"}:
             justified += int(_set_paragraph_alignment(style, "both"))
@@ -384,7 +404,7 @@ def _normalise_paragraph_alignments(
         style_id = re.sub(r"[^a-z0-9]", "", raw_id.casefold())
         paragraph_text = "".join(node.text or "" for node in paragraph.iter(_w("t"))).strip()
         has_drawing = paragraph.find(f".//{_w('drawing')}") is not None
-        if style_id == "title":
+        if style_id in {"title", "author", "affiliation"}:
             centered += int(_set_paragraph_alignment(paragraph, "center"))
         elif has_drawing and not paragraph_text:
             centered += int(_set_paragraph_alignment(paragraph, "center"))
@@ -792,6 +812,10 @@ def postprocess_docx(path: str | Path) -> dict[str, Any]:
     protected_document, protected_math = _protect_math(document_bytes)
     document_root = ET.fromstring(protected_document)
     styles_root = ET.fromstring(styles_bytes)
+    section_geometry = [
+        {name: deepcopy(section.find(_w(name))) for name in ("pgSz", "pgMar")}
+        for section in document_root.iter(_w("sectPr"))
+    ]
     figure_caption_report = _deduplicate_docx_figure_caption_sections(document_root)
     used_math_indices = {
         node.get("data-smaf-index")
@@ -822,6 +846,7 @@ def postprocess_docx(path: str | Path) -> dict[str, Any]:
 
     tables = list(document_root.iter(_w("tbl")))
     table_reports = [_format_table(table) for table in tables]
+    _restore_section_page_geometry(document_root, section_geometry)
     document_bytes_out = _restore_math(_xml_bytes(document_root), protected_math)
     styles_bytes_out = _xml_bytes(styles_root)
 
@@ -867,6 +892,49 @@ def postprocess_docx(path: str | Path) -> dict[str, Any]:
         "figure_caption_deduplication": figure_caption_report,
         "heading_bold_changes": heading_bold_changes,
     }
+
+def _restore_section_page_geometry(
+    document_root: ET.Element,
+    original_geometry: list[dict[str, ET.Element | None]],
+) -> None:
+    """Restore each source section's page size and margins without normalising them."""
+    sections = list(document_root.iter(_w("sectPr")))
+    for index, section in enumerate(sections):
+        if index >= len(original_geometry):
+            break
+        for local_name in ("pgSz", "pgMar"):
+            original = original_geometry[index].get(local_name)
+            if original is None:
+                continue
+            replacement = deepcopy(original)
+            current = section.find(_w(local_name))
+            if current is not None:
+                section.replace(current, replacement)
+            else:
+                children = list(section)
+                insert_at = len(children)
+                if local_name == "pgSz":
+                    margin = section.find(_w("pgMar"))
+                    if margin is not None:
+                        insert_at = children.index(margin)
+                else:
+                    page_size = section.find(_w("pgSz"))
+                    if page_size is not None:
+                        insert_at = children.index(page_size) + 1
+                section.insert(insert_at, replacement)
+
+
+def _find_journal_reference_docx(
+    journal: str, repository_root: str | Path | None = None
+) -> Path | None:
+    """Find an existing journal reference template in the documented priority order."""
+    root = Path(repository_root) if repository_root is not None else Path(__file__).resolve().parents[3]
+    candidates = (
+        root / "templates" / "docx" / f"{journal.casefold()}.docx",
+        root / "publisher_guides" / "journals" / journal.casefold() / "template.docx",
+    )
+    return next((candidate for candidate in candidates if candidate.is_file()), None)
+
 
 def _builtin_csl_path(journal: str) -> Path:
     name = journal.casefold()
@@ -1580,17 +1648,433 @@ def _remove_duplicate_figure_captions_section(markdown_text: str) -> str:
 
 
 
+_SUBSCRIPT_TRANSLATION = str.maketrans({
+    **dict(zip("₀₁₂₃₄₅₆₇₈₉", "0123456789")),
+    "₊": "+", "₋": "-", "₌": "=", "₍": "(", "₎": ")",
+    "ₐ": "a", "ₑ": "e", "ₕ": "h", "ᵢ": "i", "ⱼ": "j",
+    "ₖ": "k", "ₗ": "l", "ₘ": "m", "ₙ": "n", "ₒ": "o",
+    "ₚ": "p", "ᵣ": "r", "ₛ": "s", "ₜ": "t", "ᵤ": "u",
+    "ᵥ": "v", "ₓ": "x",
+})
+_SUPERSCRIPT_TRANSLATION = str.maketrans({
+    **dict(zip("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")),
+    "⁺": "+", "⁻": "-", "⁼": "=", "⁽": "(", "⁾": ")",
+    "ᵃ": "a", "ᵇ": "b", "ᶜ": "c", "ᵈ": "d", "ᵉ": "e",
+    "ᶠ": "f", "ᵍ": "g", "ʰ": "h", "ⁱ": "i", "ʲ": "j",
+    "ᵏ": "k", "ˡ": "l", "ᵐ": "m", "ⁿ": "n", "ᵒ": "o",
+    "ᵖ": "p", "ʳ": "r", "ˢ": "s", "ᵗ": "t", "ᵘ": "u",
+    "ᵛ": "v", "ʷ": "w", "ˣ": "x", "ʸ": "y", "ᶻ": "z",
+    "ᴬ": "A", "ᴮ": "B", "ᴰ": "D", "ᴱ": "E", "ᴳ": "G",
+    "ᴴ": "H", "ᴵ": "I", "ᴶ": "J", "ᴷ": "K", "ᴸ": "L",
+    "ᴹ": "M", "ᴺ": "N", "ᴼ": "O", "ᴾ": "P", "ᴿ": "R",
+    "ᵀ": "T", "ᵁ": "U", "ⱽ": "V", "ᵂ": "W",
+})
+_SUBSCRIPT_CHARS = "".join(chr(codepoint) for codepoint in _SUBSCRIPT_TRANSLATION)
+_SUPERSCRIPT_CHARS = "".join(chr(codepoint) for codepoint in _SUPERSCRIPT_TRANSLATION)
+_SUBSCRIPT_RE = re.compile("([" + re.escape(_SUBSCRIPT_CHARS) + "]+)")
+_SUPERSCRIPT_RE = re.compile(
+    "([" + re.escape(_SUPERSCRIPT_CHARS) + "](?: *[" +
+    re.escape(_SUPERSCRIPT_CHARS) + "])*)"
+)
+_FRONT_MATTER_AUTHOR_KEYS = {
+    "author", "authors", "affiliation", "affiliations",
+    "correspondence", "corresponding_author",
+}
+
+
+def _convert_unicode_scripts_to_pandoc(text: str) -> str:
+    """Convert Unicode script runs to Pandoc's native inline sub/superscript syntax."""
+    def subscript(match: re.Match[str]) -> str:
+        return "~" + match.group(1).translate(_SUBSCRIPT_TRANSLATION) + "~"
+
+    def superscript(match: re.Match[str]) -> str:
+        value = match.group(1).translate(_SUPERSCRIPT_TRANSLATION)
+        return "^" + value.replace(" ", r"\ ") + "^"
+
+    return _SUPERSCRIPT_RE.sub(superscript, _SUBSCRIPT_RE.sub(subscript, text))
+
+
+def _convert_unicode_scripts_in_markdown(markdown_text: str) -> str:
+    """Convert script characters outside YAML front matter and protected literals."""
+    lines = markdown_text.splitlines(keepends=True)
+    if not lines:
+        return markdown_text
+    start = 0
+    if lines[0].strip() == "---":
+        closing = next(
+            (index for index in range(1, len(lines)) if lines[index].strip() in {"---", "..."}),
+            None,
+        )
+        if closing is not None:
+            start = closing + 1
+    for index in range(start, len(lines)):
+        lines[index] = _convert_unicode_scripts_to_pandoc(lines[index])
+    return "".join(lines)
+
+
+def _split_yaml_flow_items(value: str) -> list[str]:
+    items: list[str] = []
+    start = 0
+    quote: str | None = None
+    depth = 0
+    escaped = False
+    for index, character in enumerate(value):
+        if escaped:
+            escaped = False
+            continue
+        if character == "\\" and quote == '"':
+            escaped = True
+            continue
+        if quote is not None:
+            if character == quote:
+                quote = None
+            continue
+        if character in {"'", '"'}:
+            quote = character
+        elif character in "[{":
+            depth += 1
+        elif character in "]}":
+            depth -= 1
+        elif character == "," and depth == 0:
+            items.append(value[start:index].strip())
+            start = index + 1
+    tail = value[start:].strip()
+    if tail:
+        items.append(tail)
+    return items
+
+
+def _yaml_scalar(value: str) -> Any:
+    value = value.strip()
+    if not value:
+        return ""
+    if value.startswith("[") and value.endswith("]"):
+        inner = value[1:-1].strip()
+        return [_yaml_scalar(item) for item in _split_yaml_flow_items(inner)] if inner else []
+    if value.startswith("{") and value.endswith("}"):
+        result: dict[str, Any] = {}
+        for item in _split_yaml_flow_items(value[1:-1]):
+            key, separator, raw = item.partition(":")
+            if separator:
+                result[str(_yaml_scalar(key))] = _yaml_scalar(raw)
+        return result
+    if value.startswith('"') and value.endswith('"'):
+        try:
+            return json.loads(value)
+        except json.JSONDecodeError:
+            return value[1:-1]
+    if value.startswith("'") and value.endswith("'"):
+        return value[1:-1].replace("''", "'")
+    value = re.sub(r"\s+#.*$", "", value).strip()
+    lowered = value.casefold()
+    if lowered in {"null", "~"}:
+        return None
+    if lowered in {"true", "false"}:
+        return lowered == "true"
+    if re.fullmatch(r"[+-]?\d+", value):
+        try:
+            return int(value)
+        except ValueError:
+            pass
+    if re.fullmatch(r"[+-]?(?:\d+\.\d*|\.\d+)", value):
+        try:
+            return float(value)
+        except ValueError:
+            pass
+    return value
+
+
+def _parse_simple_yaml(yaml_text: str) -> dict[str, Any]:
+    """Parse the nested mapping/list YAML subset used by metadata, with stdlib only."""
+    records: list[tuple[int, str]] = []
+    for raw_line in yaml_text.splitlines():
+        if not raw_line.strip() or raw_line.lstrip().startswith("#"):
+            continue
+        indent = len(raw_line) - len(raw_line.lstrip(" "))
+        content = raw_line[indent:].rstrip()
+        if content in {"---", "..."}:
+            continue
+        records.append((indent, content))
+
+    def parse_mapping(
+        index: int, indent: int, initial: dict[str, Any] | None = None
+    ) -> tuple[dict[str, Any], int]:
+        result = {} if initial is None else initial
+        while index < len(records):
+            current_indent, content = records[index]
+            if current_indent != indent or content.startswith("-"):
+                break
+            key, separator, raw_value = content.partition(":")
+            if not separator:
+                index += 1
+                continue
+            key = key.strip().strip('"').strip("'")
+            raw_value = raw_value.strip()
+            index += 1
+            if raw_value:
+                result[key] = _yaml_scalar(raw_value)
+            elif index < len(records) and records[index][0] > indent:
+                result[key], index = parse_block(index, records[index][0])
+            else:
+                result[key] = None
+        return result, index
+
+    def parse_sequence(index: int, indent: int) -> tuple[list[Any], int]:
+        result: list[Any] = []
+        while index < len(records):
+            current_indent, content = records[index]
+            if current_indent != indent or not content.startswith("-"):
+                break
+            raw_item = content[1:].strip()
+            index += 1
+            if not raw_item:
+                if index < len(records) and records[index][0] > indent:
+                    item, index = parse_block(index, records[index][0])
+                    result.append(item)
+                else:
+                    result.append(None)
+                continue
+            key, separator, raw_value = raw_item.partition(":")
+            if not separator:
+                result.append(_yaml_scalar(raw_item))
+                continue
+            item: dict[str, Any] = {}
+            key = key.strip().strip('"').strip("'")
+            raw_value = raw_value.strip()
+            if raw_value:
+                item[key] = _yaml_scalar(raw_value)
+            elif index < len(records) and records[index][0] > indent:
+                item[key], index = parse_block(index, records[index][0])
+            else:
+                item[key] = None
+            while index < len(records) and records[index][0] > indent:
+                child_indent = records[index][0]
+                if records[index][1].startswith("-"):
+                    break
+                item, index = parse_mapping(index, child_indent, item)
+            result.append(item)
+        return result, index
+
+    def parse_block(index: int, indent: int) -> tuple[Any, int]:
+        if records[index][1].startswith("-"):
+            return parse_sequence(index, indent)
+        return parse_mapping(index, indent)
+
+    parsed, _ = parse_mapping(0, 0)
+    return parsed
+
+
+def _extract_front_matter_metadata(
+    markdown_text: str,
+) -> tuple[str, dict[str, Any]]:
+    """Parse author-related front matter and remove those keys before Pandoc reads it."""
+    lines = markdown_text.splitlines(keepends=True)
+    if not lines or lines[0].strip() != "---":
+        return markdown_text, {}
+    closing = next(
+        (index for index in range(1, len(lines)) if lines[index].strip() in {"---", "..."}),
+        None,
+    )
+    if closing is None:
+        return markdown_text, {}
+    metadata = _parse_simple_yaml("".join(lines[1:closing]))
+    retained = [lines[0]]
+    skipping = False
+    for line in lines[1:closing]:
+        if not line.strip():
+            if not skipping:
+                retained.append(line)
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        match = re.match(r"^([A-Za-z_][A-Za-z0-9_-]*)\s*:", line.strip())
+        if indent == 0 and match:
+            skipping = match.group(1).casefold() in _FRONT_MATTER_AUTHOR_KEYS
+        if not skipping:
+            retained.append(line)
+    retained.append(lines[closing])
+    retained.extend(lines[closing + 1:])
+    return "".join(retained), metadata
+
+
+def _load_metadata_file(metadata_path: str | Path | None) -> dict[str, Any]:
+    if metadata_path is None:
+        return {}
+    path = Path(metadata_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Author metadata file does not exist: {path}")
+    content = path.read_text(encoding="utf-8-sig")
+    data = json.loads(content) if path.suffix.casefold() == ".json" else _parse_simple_yaml(content)
+    if not isinstance(data, dict):
+        raise ValueError("Metadata must be a JSON object or a simple YAML mapping")
+    return data
+
+
+def _metadata_value(metadata: dict[str, Any], *keys: str) -> Any:
+    lowered = {str(key).casefold(): value for key, value in metadata.items()}
+    for key in keys:
+        value = lowered.get(key.casefold())
+        if value is not None and value != "" and value != []:
+            return value
+    return None
+
+
+def _as_records(value: Any) -> list[Any]:
+    if value is None:
+        return []
+    if isinstance(value, list):
+        return value
+    if isinstance(value, dict):
+        if any(key in value for key in (
+            "name", "full_name", "display_name", "given", "given_name",
+            "family", "family_name", "email", "institution",
+        )):
+            return [value]
+        return [{"id": key, "name": item} for key, item in value.items()]
+    return [value]
+
+
+def _author_display_name(author: Any) -> str:
+    if isinstance(author, dict):
+        name = author.get("name") or author.get("full_name") or author.get("display_name")
+        if not name:
+            given = author.get("given") or author.get("given_name") or ""
+            family = author.get("family") or author.get("family_name") or ""
+            name = " ".join(part for part in (str(given).strip(), str(family).strip()) if part)
+        return str(name).strip()
+    return str(author).strip()
+
+
+def _record_affiliation_ids(author: Any) -> list[str]:
+    if not isinstance(author, dict):
+        return []
+    value = (
+        author.get("affiliations") or author.get("affiliation_ids")
+        or author.get("affiliation") or author.get("institution_ids")
+    )
+    values = value if isinstance(value, list) else ([value] if value is not None else [])
+    result: list[str] = []
+    for item in values:
+        if isinstance(item, dict):
+            item = item.get("id") or item.get("number") or item.get("name")
+        if item is not None and str(item).strip():
+            result.append(str(item).strip())
+    return result
+
+
+def _metadata_authorship_block(
+    metadata: dict[str, Any],
+) -> tuple[list[str], list[str], str | None]:
+    authors = _as_records(_metadata_value(metadata, "authors", "author"))
+    affiliations_raw = _as_records(_metadata_value(metadata, "affiliations", "affiliation"))
+    affiliations: list[tuple[str, str]] = []
+    for index, record in enumerate(affiliations_raw, start=1):
+        if isinstance(record, dict):
+            identifier = str(record.get("id") or record.get("number") or record.get("index") or index)
+            name = record.get("name") or record.get("institution") or record.get("department") or record.get("text")
+        else:
+            identifier, name = str(index), record
+        if name is not None and str(name).strip():
+            affiliations.append((identifier, str(name).strip()))
+
+    known_ids = [identifier for identifier, _ in affiliations]
+    author_parts: list[str] = []
+    for author in authors:
+        name = _author_display_name(author)
+        if not name:
+            continue
+        identifiers = _record_affiliation_ids(author)
+        if affiliations and not identifiers:
+            identifiers = known_ids
+        matched = [identifier for identifier in identifiers if identifier in known_ids]
+        suffix = "^" + ",".join(matched) + "^" if matched else ""
+        author_parts.append(name + suffix)
+    author_lines = [", ".join(author_parts)] if author_parts else []
+    affiliation_lines = [f"^{identifier}^ {name}" for identifier, name in affiliations]
+
+    correspondence = _metadata_value(metadata, "correspondence", "corresponding_author")
+    correspondence_text: str | None = None
+    if isinstance(correspondence, dict):
+        email = correspondence.get("email") or correspondence.get("e_mail")
+        name = correspondence.get("name") or correspondence.get("author")
+        if email:
+            correspondence_text = (
+                f"Correspondence: {name} ({email})" if name else f"Correspondence: {email}"
+            )
+    elif correspondence is not None:
+        raw = str(correspondence).strip()
+        if re.search(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", raw, re.IGNORECASE):
+            correspondence_text = "Correspondence: " + raw
+    return author_lines, affiliation_lines, correspondence_text
+
+
+def _inject_authorship_block(markdown_text: str, metadata: dict[str, Any]) -> str:
+    author_lines, affiliation_lines, correspondence_line = _metadata_authorship_block(metadata)
+    if not author_lines and not affiliation_lines and not correspondence_line:
+        return markdown_text
+    author_names = [
+        _author_display_name(author)
+        for author in _as_records(_metadata_value(metadata, "authors", "author"))
+    ]
+    author_names = [name for name in author_names if name]
+    lines = markdown_text.splitlines()
+    frontmatter_end = None
+    if lines and lines[0].strip() == "---":
+        frontmatter_end = next(
+            (index for index in range(1, len(lines)) if lines[index].strip() in {"---", "..."}),
+            None,
+        )
+    body_lines = lines[frontmatter_end + 1:] if frontmatter_end is not None else lines
+    top_text = "\n".join(line for line in body_lines if line.strip())[:3000].casefold()
+    if author_names and all(name.casefold() in top_text for name in author_names):
+        return markdown_text
+
+    block: list[str] = []
+    if author_lines:
+        block.extend(['::: {custom-style="Author"}', *author_lines, ":::"])
+    if affiliation_lines:
+        if block:
+            block.append("")
+        block.extend(['::: {custom-style="Affiliation"}', *affiliation_lines, ":::"])
+    if correspondence_line:
+        if block:
+            block.append("")
+        block.extend(['::: {custom-style="Affiliation"}', correspondence_line, ":::"])
+    if not block:
+        return markdown_text
+
+    if frontmatter_end is not None:
+        prefix = lines[:frontmatter_end + 1]
+        body = lines[frontmatter_end + 1:]
+        while body and not body[0].strip():
+            body.pop(0)
+        output = prefix + [""] + block + ([""] if body else []) + body
+    else:
+        body = lines
+        while body and not body[0].strip():
+            body.pop(0)
+        output = block + ([""] if body else []) + body
+    return "\n".join(output) + ("\n" if markdown_text.endswith(("\n", "\r")) else "")
+
+
 def prepare_markdown_for_pandoc(
-    markdown_text: str, *, csl_json_path: str | Path | None = None
+    markdown_text: str,
+    *,
+    csl_json_path: str | Path | None = None,
+    metadata_path: str | Path | None = None,
 ) -> str:
     """Apply deterministic, transparent Markdown normalisation before Pandoc.
 
     The source string and source Markdown file are never modified. Code and math
     regions are protected from citation rewriting.
     """
-    protected_text, protected = _protect_markdown_literals(markdown_text)
+    markdown_without_author_front_matter, front_matter_metadata = _extract_front_matter_metadata(markdown_text)
+    metadata = dict(front_matter_metadata)
+    metadata.update(_load_metadata_file(metadata_path))
+    protected_text, protected = _protect_markdown_literals(markdown_without_author_front_matter)
     prepared = _remove_duplicate_figure_captions_section(protected_text)
     prepared = _remove_duplicate_front_matter_title(prepared)
+    prepared = _inject_authorship_block(prepared, metadata)
+    prepared = _convert_unicode_scripts_in_markdown(prepared)
     reference_ids: list[str] = []
     if csl_json_path is not None:
         reference_ids = _load_csl_reference_ids(csl_json_path)
@@ -1615,6 +2099,9 @@ def build_docx(
     journal: str = "nature",
     csl_path: str | Path | None = None,
     reference_doc: str | Path | None = None,
+    metadata_path: str | Path | None = None,
+    page_size: str = "a4",
+    margin_mm: float | None = None,
     run_audit: bool = True,
     preview_dir: str | Path | None = None,
 ) -> dict[str, Any]:
@@ -1627,6 +2114,10 @@ def build_docx(
         raise FileNotFoundError(f"CSL-JSON bibliography does not exist: {csl_json_path}")
     if reference_doc is not None and not Path(reference_doc).is_file():
         raise FileNotFoundError(f"Reference DOCX does not exist: {reference_doc}")
+    if metadata_path is not None and not Path(metadata_path).is_file():
+        raise FileNotFoundError(f"Author metadata file does not exist: {metadata_path}")
+    if page_size.casefold() not in {"a4", "letter"}:
+        raise ValueError("page_size must be one of: a4, letter")
 
     journal_name = journal.casefold()
     if journal_name not in {"nature", "angew", "jacs"}:
@@ -1658,20 +2149,28 @@ def build_docx(
                 prepare_markdown_for_pandoc(
                     manuscript.read_text(encoding="utf-8"),
                     csl_json_path=csl_json_path,
+                    metadata_path=metadata_path,
                 )
             )
 
-        if reference_doc is None:
+        automatic_reference = (
+            _find_journal_reference_docx(journal_name) if reference_doc is None else None
+        )
+        if reference_doc is not None:
+            reference = Path(reference_doc)
+        elif automatic_reference is not None:
+            reference = automatic_reference
+        else:
             temporary_reference = tempfile.TemporaryDirectory(prefix="smaf-reference-")
             reference = build_reference_docx(
-                Path(temporary_reference.name) / "reference.docx"
+                Path(temporary_reference.name) / "reference.docx",
+                page_size=page_size,
+                margin_mm=margin_mm,
             )
-        else:
-            reference = Path(reference_doc)
 
         command = [
             pandoc,
-            "--from=markdown+yaml_metadata_block+tex_math_dollars+pipe_tables",
+            "--from=markdown+yaml_metadata_block+tex_math_dollars+pipe_tables+subscript+superscript",
             "--to=docx",
             f"--reference-doc={reference}",
             f"--output={output}",
@@ -1701,7 +2200,12 @@ def build_docx(
         "command": command,
         "stdout": completed.stdout,
         "stderr": completed.stderr,
-        "reference_doc": str(reference_doc) if reference_doc is not None else "GENERATED_DEFAULT",
+        "reference_doc": str(reference),
+        "reference_doc_source": (
+            "EXPLICIT" if reference_doc is not None
+            else "JOURNAL_TEMPLATE" if automatic_reference is not None
+            else "GENERATED_DEFAULT"
+        ),
         "postprocess": postprocess_report,
     }
     if run_audit:
@@ -1740,6 +2244,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--journal", choices=("nature", "angew", "jacs"), default="nature")
     parser.add_argument("--csl", dest="csl_path", help="User-provided official CSL 1.0.2 style file")
     parser.add_argument("--reference-doc", help="Existing Pandoc reference.docx")
+    parser.add_argument("--metadata", dest="metadata_path", help="JSON or simple YAML author/affiliation metadata")
+    parser.add_argument("--page-size", choices=("a4", "letter"), default="a4", help="Built-in reference template paper size")
+    parser.add_argument("--margin-mm", type=float, help="Uniform built-in reference template margin in millimetres")
     parser.add_argument("--no-audit", action="store_true", help="Skip the post-build editorial audit")
     parser.add_argument("--preview-dir", help="Write an optional PDF preview when soffice is available")
     args = parser.parse_args(argv)
@@ -1751,6 +2258,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             journal=args.journal,
             csl_path=args.csl_path,
             reference_doc=args.reference_doc,
+            metadata_path=args.metadata_path,
+            page_size=args.page_size,
+            margin_mm=args.margin_mm,
             run_audit=not args.no_audit,
             preview_dir=args.preview_dir,
         )

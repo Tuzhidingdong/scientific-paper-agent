@@ -686,7 +686,7 @@ class PandocBuildTests(unittest.TestCase):
                 )
             command = report["command"]
             self.assertEqual(command[0], "pandoc")
-            self.assertIn("--from=markdown+yaml_metadata_block+tex_math_dollars+pipe_tables", command)
+            self.assertIn("--from=markdown+yaml_metadata_block+tex_math_dollars+pipe_tables+subscript+superscript", command)
             self.assertIn("--to=docx", command)
             self.assertIn("--citeproc", command)
             self.assertIn(f"--bibliography={bibliography}", command)
@@ -1390,3 +1390,234 @@ class SpacingHeadingAndCaptionMathRegressionTests(unittest.TestCase):
 
 def _paragraph_text_for_test(paragraph: ET.Element) -> str:
     return "".join(node.text or "" for node in paragraph.iter(_w("t")))
+
+
+
+class JournalTemplateScriptAndAuthorshipTests(unittest.TestCase):
+    def _geometry(self, path: Path):
+        with zipfile.ZipFile(path) as archive:
+            root = ET.fromstring(archive.read("word/document.xml"))
+        section = next(root.iter(_w("sectPr")))
+        page_size = section.find(_w("pgSz"))
+        page_margin = section.find(_w("pgMar"))
+        return (
+            dict(page_size.attrib) if page_size is not None else {},
+            dict(page_margin.attrib) if page_margin is not None else {},
+        )
+
+    def test_builtin_reference_defaults_to_a4_and_one_inch_margins(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = build_reference_docx(Path(temp) / "a4.docx")
+            size, margin = self._geometry(path)
+            self.assertEqual(size[_w("w")], "11906")
+            self.assertEqual(size[_w("h")], "16838")
+            self.assertEqual(
+                [margin[_w(side)] for side in ("top", "right", "bottom", "left")],
+                ["1440"] * 4,
+            )
+
+    def test_reference_docx_accepts_letter_and_margin_mm(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = build_reference_docx(
+                Path(temp) / "letter.docx", page_size="letter", margin_mm=20
+            )
+            size, margin = self._geometry(path)
+            self.assertEqual((size[_w("w")], size[_w("h")]), ("12240", "15840"))
+            expected = str(round(20 * 1440 / 25.4))
+            self.assertEqual(
+                [margin[_w(side)] for side in ("top", "right", "bottom", "left")],
+                [expected] * 4,
+            )
+
+    def test_postprocess_preserves_external_template_page_geometry(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "external.docx"
+            document = (
+                f'<w:document xmlns:w="{W_NS}"><w:body><w:p><w:r><w:t>Text</w:t></w:r></w:p>'
+                '<w:sectPr><w:pgSz w:w="10000" w:h="14000" w:orient="landscape"/>'
+                '<w:pgMar w:top="900" w:right="1100" w:bottom="1300" w:left="1500" '
+                'w:header="500" w:footer="600" w:gutter="20"/></w:sectPr>'
+                '</w:body></w:document>'
+            )
+            styles = (
+                f'<w:styles xmlns:w="{W_NS}"><w:style w:type="paragraph" '
+                'w:default="1" w:styleId="Normal"><w:rPr/><w:pPr/></w:style></w:styles>'
+            )
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("word/document.xml", document)
+                archive.writestr("word/styles.xml", styles)
+            before = self._geometry(path)
+            postprocess_docx(path)
+            self.assertEqual(self._geometry(path), before)
+
+    def test_unicode_scripts_convert_only_in_regular_markdown_text(self):
+        tick = chr(96)
+        fence = tick * 3
+        source = (
+            "---\ntitle: Formula H₂O\n---\n\n"
+            "H₂O and Zn²⁺ with 10⁻⁵⁶; inline " + tick + "H₂O" + tick + " and $H₂O$.\n\n"
+            + fence + "text\nZn²⁺ and H₂O\n" + fence + "\n"
+        )
+        prepared = prepare_markdown_for_pandoc(source)
+        self.assertIn("H~2~O", prepared)
+        self.assertIn("Zn^2+^", prepared)
+        self.assertIn("10^-56^", prepared)
+        self.assertIn("title: Formula H₂O", prepared)
+        self.assertIn(tick + "H₂O" + tick, prepared)
+        self.assertIn("$H₂O$", prepared)
+        self.assertIn("Zn²⁺ and H₂O", prepared)
+
+    def test_unicode_scripts_keep_spaces_escaped_in_superscript_run(self):
+        from smaf.manuscript.docx_builder import _convert_unicode_scripts_to_pandoc
+        self.assertEqual(
+            _convert_unicode_scripts_to_pandoc("x⁺ ⁻"),
+            "x^+\\ -^",
+        )
+
+    def test_front_matter_metadata_injects_author_affiliations_and_correspondence_once(self):
+        source = (
+            "---\ntitle: Synthetic paper\n"
+            "authors:\n"
+            "  - name: Alice Smith\n"
+            "    affiliations: [1]\n"
+            "  - name: Bob Jones\n"
+            "    affiliations: [2]\n"
+            "affiliations:\n"
+            "  - id: 1\n"
+            "    name: Department of Chemistry, Example University\n"
+            "  - id: 2\n"
+            "    name: Materials Research Centre, Example Institute\n"
+            "correspondence: alice@example.org\n"
+            "---\n\n# Synthetic paper\n\nBody text.\n"
+        )
+        prepared = prepare_markdown_for_pandoc(source)
+        self.assertIn('::: {custom-style="Author"}', prepared)
+        self.assertIn("Alice Smith^1^, Bob Jones^2^", prepared)
+        self.assertIn('::: {custom-style="Affiliation"}', prepared)
+        self.assertIn("^1^ Department of Chemistry, Example University", prepared)
+        self.assertIn("^2^ Materials Research Centre, Example Institute", prepared)
+        self.assertIn("Correspondence: alice@example.org", prepared)
+        self.assertNotRegex(prepared, r"(?m)^authors?:")
+        self.assertNotRegex(prepared, r"(?m)^affiliations?:")
+        self.assertEqual(prepared.count("Alice Smith^1^"), 1)
+
+    def test_external_json_metadata_is_shared_by_manuscript_and_si_builds(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            metadata = root / "authors.json"
+            metadata.write_text(json.dumps({
+                "authors": [{"name": "Alice Example", "affiliations": [1]}],
+                "affiliations": [{"id": 1, "name": "Department of Chemistry"}],
+                "corresponding_author": {"name": "Alice Example", "email": "alice@example.org"},
+            }), encoding="utf-8")
+            captured = []
+            for filename in ("manuscript.md", "supporting-information.md"):
+                manuscript = root / filename
+                manuscript.write_text("---\ntitle: Synthetic\n---\n\nBody.\n", encoding="utf-8")
+                output = root / (filename + ".docx")
+
+                def fake_run(command, **kwargs):
+                    prepared_path = next(
+                        Path(argument) for argument in command
+                        if isinstance(argument, str) and argument.endswith(".md")
+                    )
+                    captured.append(prepared_path.read_text(encoding="utf-8"))
+                    _write_minimal_docx(output, with_table=False)
+                    return SimpleNamespace(stdout="", stderr="")
+
+                with (
+                    mock.patch("smaf.manuscript.docx_builder.find_pandoc", return_value="pandoc"),
+                    mock.patch("smaf.manuscript.docx_builder.subprocess.run", side_effect=fake_run),
+                    mock.patch("smaf.manuscript.docx_builder.shutil.which", return_value=None),
+                ):
+                    report = build_docx(
+                        manuscript, output, metadata_path=metadata, run_audit=False
+                    )
+                self.assertEqual(report["status"], "PASS")
+            self.assertEqual(len(captured), 2)
+            for prepared in captured:
+                self.assertIn("Alice Example^1^", prepared)
+                self.assertIn("^1^ Department of Chemistry", prepared)
+                self.assertIn("Correspondence: Alice Example (alice@example.org)", prepared)
+
+    def test_metadata_path_accepts_simple_yaml(self):
+        with tempfile.TemporaryDirectory() as temp:
+            metadata = Path(temp) / "authors.yaml"
+            metadata.write_text(
+                "authors:\n  - name: Alice Example\n    affiliations: [1]\n"
+                "affiliations:\n  - id: 1\n    name: Chemistry Department\n"
+                "correspondence:\n  name: Alice Example\n  email: alice@example.org\n",
+                encoding="utf-8",
+            )
+            source = "---\ntitle: SI\n---\n\nContent.\n"
+            manuscript = Path(temp) / "si.md"
+            manuscript.write_text(source, encoding="utf-8")
+            prepared = prepare_markdown_for_pandoc(source, metadata_path=metadata)
+            self.assertIn("Alice Example^1^", prepared)
+            self.assertIn("^1^ Chemistry Department", prepared)
+            self.assertIn("Correspondence: Alice Example (alice@example.org)", prepared)
+
+    def test_journal_template_lookup_obeys_documented_candidate_order(self):
+        from smaf.manuscript.docx_builder import _find_journal_reference_docx
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            first = root / "templates" / "docx" / "nature.docx"
+            second = root / "publisher_guides" / "journals" / "nature" / "template.docx"
+            first.parent.mkdir(parents=True)
+            second.parent.mkdir(parents=True)
+            first.write_bytes(b"first")
+            second.write_bytes(b"second")
+            self.assertEqual(_find_journal_reference_docx("nature", root), first)
+            first.unlink()
+            self.assertEqual(_find_journal_reference_docx("nature", root), second)
+
+    def test_author_and_affiliation_styles_are_centered_and_typographically_distinct(self):
+        from smaf.manuscript.docx_builder import _style_xml
+        styles = ET.fromstring(_style_xml())
+        by_id = {
+            style.get(_w("styleId")): style
+            for style in styles.iter(_w("style"))
+        }
+        author = by_id["Author"]
+        affiliation = by_id["Affiliation"]
+        self.assertEqual(author.find(f"./{_w('rPr')}/{_w('sz')}").get(_w("val")), "22")
+        self.assertEqual(author.find(f"./{_w('pPr')}/{_w('jc')}").get(_w("val")), "center")
+        self.assertEqual(author.find(f"./{_w('pPr')}/{_w('spacing')}").get(_w("line")), "276")
+        self.assertEqual(author.find(f"./{_w('pPr')}/{_w('spacing')}").get(_w("after")), "80")
+        self.assertEqual(affiliation.find(f"./{_w('rPr')}/{_w('sz')}").get(_w("val")), "20")
+        self.assertIsNotNone(affiliation.find(f"./{_w('rPr')}/{_w('i')}"))
+        self.assertEqual(affiliation.find(f"./{_w('pPr')}/{_w('jc')}").get(_w("val")), "center")
+
+
+class DocxBuilderCliGeometryTests(unittest.TestCase):
+    def test_cli_exposes_geometry_and_metadata_options(self):
+        from smaf.manuscript import docx_builder
+        with (
+            mock.patch("smaf.manuscript.docx_builder.build_docx", return_value={"status": "PASS"}) as build,
+            mock.patch("builtins.print"),
+        ):
+            status = docx_builder.main([
+                "manuscript.md", "output.docx", "--metadata", "authors.yaml",
+                "--page-size", "letter", "--margin-mm", "18.5", "--no-audit",
+            ])
+        self.assertEqual(status, 0)
+        self.assertEqual(build.call_args.kwargs["metadata_path"], "authors.yaml")
+        self.assertEqual(build.call_args.kwargs["page_size"], "letter")
+        self.assertEqual(build.call_args.kwargs["margin_mm"], 18.5)
+
+
+class OptionalPandocNativeScriptTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("pandoc"), "Pandoc is not installed in this environment")
+    def test_real_docx_contains_native_subscript_and_superscript_vert_align(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            manuscript = root / "scripts.md"
+            manuscript.write_text("H₂O and Zn²⁺ with 10⁻⁵⁶.\n", encoding="utf-8")
+            output = root / "scripts.docx"
+            report = build_docx(manuscript, output, run_audit=False)
+            self.assertEqual(report["status"], "PASS")
+            with zipfile.ZipFile(output) as archive:
+                document = ET.fromstring(archive.read("word/document.xml"))
+            values = {node.get(_w("val")) for node in document.iter(_w("vertAlign"))}
+            self.assertIn("subscript", values)
+            self.assertIn("superscript", values)
