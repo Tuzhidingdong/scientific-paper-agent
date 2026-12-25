@@ -909,7 +909,9 @@ def _restore_section_page_geometry(
             replacement = deepcopy(original)
             current = section.find(_w(local_name))
             if current is not None:
-                section.replace(current, replacement)
+                insert_at = list(section).index(current)
+                section.remove(current)
+                section.insert(insert_at, replacement)
             else:
                 children = list(section)
                 insert_at = len(children)
