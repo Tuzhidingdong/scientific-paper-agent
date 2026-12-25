@@ -574,7 +574,16 @@ def insert_figure_after_first_citation(
             continue
         break
 
-    available_width = (A4_WIDTH - 2 * MARGIN_IN * 25.4) / 25.4
+    try:
+        section = doc.sections[0]
+        page_width = section.page_width
+        left_margin = section.left_margin
+        right_margin = section.right_margin
+        if page_width is None or left_margin is None or right_margin is None:
+            raise AttributeError("section page geometry is incomplete")
+        available_width = (page_width - left_margin - right_margin).inches
+    except (IndexError, AttributeError, TypeError):
+        available_width = (A4_WIDTH - 2 * MARGIN_IN * 25.4) / 25.4
     requested_width = min(width_inches if width_inches is not None else available_width, available_width)
     if requested_width <= 0:
         raise ValueError("Figure width must be positive.")
@@ -583,6 +592,10 @@ def insert_figure_after_first_citation(
     insert_after.addnext(image_p)
     image_para = Paragraph(image_p, doc._body)
     image_para.style = doc.styles["SMAF Figure Image"]
+    image_para.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    image_para.paragraph_format.left_indent = Inches(0)
+    image_para.paragraph_format.right_indent = Inches(0)
+    image_para.paragraph_format.first_line_indent = Inches(0)
     image_para.paragraph_format.keep_with_next = True
     image_para.paragraph_format.keep_together = True
     image_para.paragraph_format.line_spacing = SINGLE

@@ -106,6 +106,12 @@ def _style_xml(font_name: str = "Arial") -> bytes:
         if before:
             spacing_attrs = f'w:before="{before}" ' + spacing_attrs
         ppr.append(f"<w:spacing {spacing_attrs}/>")
+        if style_id in {
+            "Normal", "BodyText", "FirstParagraph", "Compact", "Caption",
+            "ImageCaption", "Title", "Author", "Affiliation",
+            "Heading1", "Heading2", "Heading3", "Heading4",
+        }:
+            ppr.append('<w:ind w:left="0" w:right="0" w:firstLine="0"/>')
         if alignment:
             ppr.append(f'<w:jc w:val="{alignment}"/>')
         if outline_level is not None:
@@ -377,19 +383,49 @@ def _set_paragraph_alignment(paragraph: ET.Element, value: str) -> bool:
     return changed
 
 
+def _set_paragraph_zero_indent(paragraph: ET.Element) -> bool:
+    """Explicitly remove paragraph indentation while retaining unrelated properties."""
+    ppr = _ensure_child(paragraph, _w("pPr"), first=True)
+    nodes = list(ppr.findall(_w("ind")))
+    changed = len(nodes) != 1
+    if nodes:
+        indent = nodes[0]
+        for duplicate in nodes[1:]:
+            ppr.remove(duplicate)
+    else:
+        indent = ET.SubElement(ppr, _w("ind"))
+
+    for attribute in (_w("left"), _w("right"), _w("firstLine")):
+        if indent.get(attribute) != "0":
+            indent.set(attribute, "0")
+            changed = True
+    for attribute in (
+        _w("hanging"), _w("firstLineChars"), _w("leftChars"), _w("rightChars")
+    ):
+        if attribute in indent.attrib:
+            del indent.attrib[attribute]
+            changed = True
+    return changed
+
+
 def _normalise_paragraph_alignments(
     document_root: ET.Element, styles_root: ET.Element
 ) -> dict[str, int]:
-    """Justify manuscript paragraph styles and body paragraphs, preserving headings and images."""
+    """Normalise manuscript alignment and zero indentation without disturbing lists or references."""
     centered = 0
     justified = 0
-    excluded = {"heading1", "heading2", "heading3", "heading4", "heading5", "heading6", "bibliography", "smaftabletext", "author", "affiliation"}
+    excluded = {
+        "heading1", "heading2", "heading3", "heading4", "heading5", "heading6",
+        "bibliography", "listparagraph", "smaftabletext", "author", "affiliation",
+    }
     for style in styles_root.iter(_w("style")):
         if style.get(_w("type"), "paragraph") != "paragraph":
             continue
         raw_id = style.get(_w("styleId")) or ""
         style_id = re.sub(r"[^a-z0-9]", "", raw_id.casefold())
-        if style_id in {"title", "smaffigureimage", "author", "affiliation"}:
+        if style_id not in {"bibliography", "listparagraph"}:
+            _set_paragraph_zero_indent(style)
+        if style_id in {"title", "smaffigureimage", "figure", "author", "affiliation"}:
             centered += int(_set_paragraph_alignment(style, "center"))
         elif style_id not in excluded and style_id not in {"header", "footer"}:
             justified += int(_set_paragraph_alignment(style, "both"))
@@ -397,21 +433,35 @@ def _normalise_paragraph_alignments(
     body = document_root.find(_w("body"))
     if body is None:
         return {"titles_centered": centered, "paragraphs_justified": justified}
+
+    # Direct children of w:body are body-level paragraphs. Paragraphs inside
+    # tables are deliberately excluded by this traversal.
     for paragraph in body.findall(_w("p")):
         ppr = paragraph.find(_w("pPr"))
         style_node = ppr.find(_w("pStyle")) if ppr is not None else None
         raw_id = (style_node.get(_w("val")) or "") if style_node is not None else ""
         style_id = re.sub(r"[^a-z0-9]", "", raw_id.casefold())
-        paragraph_text = "".join(node.text or "" for node in paragraph.iter(_w("t"))).strip()
-        has_drawing = paragraph.find(f".//{_w('drawing')}") is not None
-        if style_id in {"title", "author", "affiliation"}:
+        is_image = (
+            style_id in {"smaffigureimage", "figure"}
+            or paragraph.find(f".//{_w('drawing')}") is not None
+            or paragraph.find(f".//{_w('pict')}") is not None
+        )
+        if is_image:
             centered += int(_set_paragraph_alignment(paragraph, "center"))
-        elif has_drawing and not paragraph_text:
+            _set_paragraph_zero_indent(paragraph)
+            continue
+
+        is_list = ppr is not None and ppr.find(_w("numPr")) is not None
+        if is_list or style_id == "bibliography":
+            continue
+
+        _set_paragraph_zero_indent(paragraph)
+        if style_id in {"title", "author", "affiliation"}:
             centered += int(_set_paragraph_alignment(paragraph, "center"))
         elif style_id not in excluded:
             justified += int(_set_paragraph_alignment(paragraph, "both"))
-    return {"titles_centered": centered, "paragraphs_justified": justified}
 
+    return {"titles_centered": centered, "paragraphs_justified": justified}
 
 _FIGURE_CAPTION_START_RE = re.compile(r"^\s*Figure\s+(\d+[A-Za-z]?)\.\s*", re.IGNORECASE)
 

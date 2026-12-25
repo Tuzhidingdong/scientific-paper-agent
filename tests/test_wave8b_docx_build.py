@@ -1621,3 +1621,166 @@ class OptionalPandocNativeScriptTest(unittest.TestCase):
             values = {node.get(_w("val")) for node in document.iter(_w("vertAlign"))}
             self.assertIn("subscript", values)
             self.assertIn("superscript", values)
+
+
+class ZeroIndentAndFigureCenteringTests(unittest.TestCase):
+    def _write_docx(self, path: Path, document: str, styles: str) -> None:
+        with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("word/document.xml", document)
+            archive.writestr("word/styles.xml", styles)
+
+    def test_style_xml_declares_zero_indent_for_requested_paragraph_styles(self):
+        from smaf.manuscript.docx_builder import _style_xml
+
+        styles = ET.fromstring(_style_xml())
+        required = {
+            "Normal", "BodyText", "FirstParagraph", "Compact", "Caption",
+            "ImageCaption", "Title", "Author", "Affiliation",
+            "Heading1", "Heading2", "Heading3", "Heading4",
+        }
+        by_id = {
+            style.get(_w("styleId")): style
+            for style in styles.iter(_w("style"))
+        }
+        for style_id in required:
+            with self.subTest(style_id=style_id):
+                indent = by_id[style_id].find(f"./{_w('pPr')}/{_w('ind')}")
+                self.assertIsNotNone(indent)
+                self.assertEqual(
+                    [indent.get(_w(key)) for key in ("left", "right", "firstLine")],
+                    ["0", "0", "0"],
+                )
+        bibliography = by_id["Bibliography"]
+        self.assertIsNone(bibliography.find(f"./{_w('pPr')}/{_w('ind')}"))
+
+    def test_postprocess_zeroes_body_caption_and_image_but_preserves_lists_and_bibliography(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "external-template.docx"
+            indent = (
+                '<w:ind w:left="720" w:right="720" w:firstLine="720" '
+                'w:hanging="360" w:firstLineChars="20" w:leftChars="10" w:rightChars="10"/>'
+            )
+            document = (
+                f'<w:document xmlns:w="{W_NS}"><w:body>'
+                f'<w:p><w:pPr><w:pStyle w:val="Normal"/>{indent}</w:pPr>'
+                '<w:r><w:t>Body paragraph.</w:t></w:r></w:p>'
+                f'<w:p><w:pPr><w:pStyle w:val="Caption"/>{indent}</w:pPr>'
+                '<w:r><w:t>A figure caption.</w:t></w:r></w:p>'
+                f'<w:p><w:pPr><w:pStyle w:val="Normal"/>{indent}</w:pPr>'
+                '<w:r><w:drawing/><w:t> </w:t></w:r></w:p>'
+                f'<w:p><w:pPr><w:pStyle w:val="SMAFFigureImage"/>{indent}</w:pPr>'
+                '<w:r><w:t>hidden alt text</w:t></w:r></w:p>'
+                f'<w:p><w:pPr><w:pStyle w:val="ListParagraph"/>'
+                '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>'
+                f'{indent}</w:pPr><w:r><w:t>Numbered item.</w:t></w:r></w:p>'
+                f'<w:p><w:pPr><w:pStyle w:val="Bibliography"/>{indent}</w:pPr>'
+                '<w:r><w:t>Reference entry.</w:t></w:r></w:p>'
+                '</w:body></w:document>'
+            )
+            style_ids = ("Normal", "Caption", "SMAFFigureImage", "ListParagraph", "Bibliography")
+            styles = f'<w:styles xmlns:w="{W_NS}">' + "".join(
+                f'<w:style w:type="paragraph" w:styleId="{style_id}">'
+                f'<w:pPr>{indent}</w:pPr></w:style>'
+                for style_id in style_ids
+            ) + '</w:styles>'
+            self._write_docx(path, document, styles)
+
+            postprocess_docx(path)
+            with zipfile.ZipFile(path) as archive:
+                document_root = ET.fromstring(archive.read("word/document.xml"))
+                styles_root = ET.fromstring(archive.read("word/styles.xml"))
+
+            body_paragraphs = document_root.find(_w("body")).findall(_w("p"))
+            for index in (0, 1):
+                with self.subTest(paragraph=index):
+                    paragraph_indent = body_paragraphs[index].find(
+                        f"./{_w('pPr')}/{_w('ind')}"
+                    )
+                    self.assertEqual(
+                        [paragraph_indent.get(_w(key)) for key in ("left", "right", "firstLine")],
+                        ["0", "0", "0"],
+                    )
+                    for attribute in ("hanging", "firstLineChars", "leftChars", "rightChars"):
+                        self.assertIsNone(paragraph_indent.get(_w(attribute)))
+
+            for index in (2, 3):
+                paragraph = body_paragraphs[index]
+                ppr = paragraph.find(_w("pPr"))
+                paragraph_indent = ppr.find(_w("ind"))
+                self.assertEqual(ppr.find(_w("jc")).get(_w("val")), "center")
+                self.assertEqual(
+                    [paragraph_indent.get(_w(key)) for key in ("left", "right", "firstLine")],
+                    ["0", "0", "0"],
+                )
+                for attribute in ("hanging", "firstLineChars", "leftChars", "rightChars"):
+                    self.assertIsNone(paragraph_indent.get(_w(attribute)))
+
+            for index in (4, 5):
+                paragraph_indent = body_paragraphs[index].find(
+                    f"./{_w('pPr')}/{_w('ind')}"
+                )
+                self.assertEqual(paragraph_indent.get(_w("firstLine")), "720")
+
+            styles_by_id = {
+                style.get(_w("styleId")): style
+                for style in styles_root.iter(_w("style"))
+            }
+            for style_id in ("Normal", "Caption", "SMAFFigureImage"):
+                style_indent = styles_by_id[style_id].find(f"./{_w('pPr')}/{_w('ind')}")
+                self.assertEqual(style_indent.get(_w("firstLine")), "0")
+            for style_id in ("ListParagraph", "Bibliography"):
+                style_indent = styles_by_id[style_id].find(f"./{_w('pPr')}/{_w('ind')}")
+                self.assertEqual(style_indent.get(_w("firstLine")), "720")
+
+    def test_inserted_figure_uses_actual_wide_margin_section_width_and_is_centered(self):
+        try:
+            import base64
+            from docx import Document
+            from docx.shared import Inches
+        except ImportError:
+            self.skipTest("python-docx is not installed in this environment")
+        from smaf.manuscript import formatting as formatting_module
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "wide-margin-source.docx"
+            image = root / "figure.png"
+            qc = root / "qc.json"
+            output = root / "wide-margin-output.docx"
+            image.write_bytes(base64.b64decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/F/8AAAAASUVORK5CYII="
+            ))
+            doc = Document()
+            section = doc.sections[0]
+            section.left_margin = Inches(1.5)
+            section.right_margin = Inches(1.5)
+            section_width_inches = (
+                section.page_width - section.left_margin - section.right_margin
+            ).inches
+            doc.add_paragraph("The electrochemical response is shown in Figure 1.")
+            doc.save(source)
+            qc.write_text(json.dumps({"status": "PASS"}), encoding="utf-8")
+
+            formatting_module.insert_figure_after_first_citation(
+                source, image, 1, "A figure on a wide-margin page.", qc, output,
+            )
+
+            with zipfile.ZipFile(output) as archive:
+                document_root = ET.fromstring(archive.read("word/document.xml"))
+            image_paragraph = next(
+                paragraph for paragraph in document_root.find(_w("body")).findall(_w("p"))
+                if paragraph.find(f".//{_w('drawing')}") is not None
+            )
+            ppr = image_paragraph.find(_w("pPr"))
+            indent = ppr.find(_w("ind"))
+            self.assertEqual(ppr.find(_w("jc")).get(_w("val")), "center")
+            self.assertEqual(
+                [indent.get(_w(key)) for key in ("left", "right", "firstLine")],
+                ["0", "0", "0"],
+            )
+            extent = image_paragraph.find(
+                ".//{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}extent"
+            )
+            self.assertIsNotNone(extent)
+            actual_width_inches = int(extent.get("cx")) / 914400.0
+            self.assertAlmostEqual(actual_width_inches, section_width_inches, delta=0.01)
